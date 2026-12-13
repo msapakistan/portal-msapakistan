@@ -1,7 +1,7 @@
 # Route Authorization Audit
 
 **Date:** 2026-08-25  
-**Auditor:** Buffy (automated)  
+**Auditor:** Automated review  
 **Scope:** All tRPC routes in `server/routers.ts`
 
 ## Classification Legend

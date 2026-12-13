@@ -653,86 +653,6 @@ export const appRouter = router({
     }),
   }),
 
-  // ============ MEMBERSHIP FORM ROUTES ============
-  membership: router({
-    getLocalCouncils: publicProcedure.query(async () => {
-      return await db.getLocalCouncils();
-    }),
-
-    // ── Persisted Workflow Routes (replaces spreadsheet tracking) ──
-    submitApplication: protectedProcedure
-      .input(z.object({
-        email: z.string().email(),
-        fullName: z.string().min(1),
-        contactNumber: z.string().min(1),
-        age: z.number().min(18),
-        dateOfBirth: z.string(),
-        cnic: z.string().min(13),
-        gender: z.string(),
-        cityOfResidence: z.string(),
-        address: z.string(),
-        reasonForJoining: z.string(),
-        courseLevel: z.string(),
-        courseOfStudy: z.string(),
-        yearOfStudy: z.string(),
-        institute: z.string(),
-        collegeRollNumber: z.string(),
-        paymentAccountName: z.string(),
-        termsAccepted: z.boolean(),
-        undertakingAccepted: z.boolean(),
-      }))
-      .mutation(async ({ ctx, input }) => {
-        const { submitMembershipApplication } = await import("./config/membershipWorkflowService");
-        return submitMembershipApplication({ ...input, submittedBy: ctx.user?.id });
-      }),
-
-    approve: protectedProcedure
-      .input(z.object({ applicationId: z.number(), notes: z.string().optional() }))
-      .mutation(async ({ ctx, input }) => {
-        const user = ctx.user;
-        const role = user?.role;
-
-        // Role check: only official or superadmin can approve.
-        if (!user || !role || !["official", "superadmin"].includes(role)) {
-          throw new TRPCError({
-            code: "FORBIDDEN",
-            message: "You do not have permission to approve membership applications.",
-          });
-        }
-
-        const { approveMembership } = await import("./config/membershipWorkflowService");
-        return approveMembership(input.applicationId, user.id, input.notes);
-      }),
-
-    reject: protectedProcedure
-      .input(z.object({ applicationId: z.number(), reason: z.string().min(1) }))
-      .mutation(async ({ ctx, input }) => {
-        const user = ctx.user;
-        const role = user?.role;
-
-        // Role check: only official or superadmin can reject.
-        if (!user || !role || !["official", "superadmin"].includes(role)) {
-          throw new TRPCError({
-            code: "FORBIDDEN",
-            message: "You do not have permission to reject membership applications.",
-          });
-        }
-
-        const { rejectMembership } = await import("./config/membershipWorkflowService");
-        return rejectMembership(input.applicationId, user.id, input.reason);
-      }),
-
-    pending: protectedProcedure.query(async () => {
-      const { getPendingApplications } = await import("./config/membershipWorkflowService");
-      return getPendingApplications();
-    }),
-
-    stats: protectedProcedure.query(async () => {
-      const { getMembershipStats } = await import("./config/membershipWorkflowService");
-      return getMembershipStats();
-    }),
-  }),
-
   // ============ CARD VERIFICATION (public, QR) ============
   card: router({
     /**
@@ -1238,11 +1158,11 @@ export const appRouter = router({
 
   nefNrf: router({
     // ── NEF (National Enrollment Form) — member routes §16.1-16.3 ──
-    nefSubmissions: protectedProcedure.input(z.object({ status: z.string().optional(), limit: z.number().optional() }).optional()).query(async ({ input }) => {
+    nefSubmissions: officialModuleProcedure("nef").input(z.object({ status: z.string().optional(), limit: z.number().optional() }).optional()).query(async ({ input }) => {
       const { nefNrfEngine } = await import("./config/nefNrfEngine");
       return nefNrfEngine.listNefSubmissions(input ?? {});
     }),
-    getNefSubmission: protectedProcedure.input(z.object({ activityId: z.number() })).query(async ({ input }) => {
+    getNefSubmission: officialModuleProcedure("nef").input(z.object({ activityId: z.number() })).query(async ({ input }) => {
       const { nefNrfEngine } = await import("./config/nefNrfEngine");
       return nefNrfEngine.getNefSubmission(input.activityId);
     }),
@@ -3045,7 +2965,7 @@ export const appRouter = router({
         const { documentsEngine } = await import("./config/documentsEngine");
         return documentsEngine.getStats();
       }),
-      search: publicProcedure.input(z.object({ query: z.string().min(1).max(200) })).query(async ({ input }) => {
+      search: officialModuleProcedure("config").input(z.object({ query: z.string().min(1).max(200) })).query(async ({ input }) => {
         const { documentsEngine } = await import("./config/documentsEngine");
         return documentsEngine.search(input.query);
       }),
@@ -3299,7 +3219,7 @@ export const appRouter = router({
 
     // ── Search ──────────────────────────────────────────────────────────
     search: router({
-      global: publicProcedure.input(z.object({ query: z.string().min(1).max(200), entityTypes: z.array(z.string()).optional(), limit: z.number().optional() })).query(async ({ input }) => {
+      global: officialModuleProcedure("config").input(z.object({ query: z.string().min(1).max(200), entityTypes: z.array(z.string()).optional(), limit: z.number().optional() })).query(async ({ input }) => {
         const { searchEngine } = await import("./config/searchEngine");
         return searchEngine.search(input.query, { entityTypes: input.entityTypes, limit: input.limit });
       }),
@@ -4148,20 +4068,20 @@ export const appRouter = router({
   // ============ CMS / CONTENT MANAGEMENT ============
   cms: router({
     // --- Dashboard ---
-    stats: publicProcedure.query(async () => {
+    stats: officialModuleProcedure("config").query(async () => {
       const { cmsEngine } = await import("./config/cmsEngine");
       return cmsEngine.getStats();
     }),
 
     // --- Pages ---
     pages: router({
-      list: publicProcedure
+      list: officialModuleProcedure("config")
         .input(z.object({ status: z.string().optional(), authorId: z.string().optional(), parentId: z.string().optional() }).optional())
         .query(async ({ input }) => {
           const { cmsEngine } = await import("./config/cmsEngine");
           return cmsEngine.listPages(input);
         }),
-      get: publicProcedure
+      get: officialModuleProcedure("config")
         .input(z.object({ id: z.string().min(1) }))
         .query(async ({ input }) => {
           const { cmsEngine } = await import("./config/cmsEngine");
@@ -4171,9 +4091,11 @@ export const appRouter = router({
         .input(z.object({ slug: z.string().min(1) }))
         .query(async ({ input }) => {
           const { cmsEngine } = await import("./config/cmsEngine");
-          return cmsEngine.getPageBySlug(input.slug);
+          const page = cmsEngine.getPageBySlug(input.slug);
+          // Public callers only ever see published pages (drafts stay private).
+          return page && page.status === "published" ? page : null;
         }),
-      create: publicProcedure
+      create: officialModuleProcedure("config")
         .input(z.object({
           slug: z.string().min(1), title: z.string().min(1),
           content: z.any().nullable().optional(), contentHtml: z.string().nullable().optional(),
@@ -4199,7 +4121,7 @@ export const appRouter = router({
             schema: null, customFields: {}, templateData: {}, publishedAt: null,
           } as any);
         }),
-      update: publicProcedure
+      update: officialModuleProcedure("config")
         .input(z.object({ id: z.string().min(1), data: z.any() }))
         .mutation(async ({ input }) => {
           const { cmsEngine } = await import("./config/cmsEngine");
@@ -4211,25 +4133,25 @@ export const appRouter = router({
           }
           return cmsEngine.updatePage(input.id, sanitizedData);
         }),
-      delete: publicProcedure
+      delete: officialModuleProcedure("config")
         .input(z.object({ id: z.string().min(1) }))
         .mutation(async ({ input }) => {
           const { cmsEngine } = await import("./config/cmsEngine");
           return { success: cmsEngine.deletePage(input.id) };
         }),
-      trash: publicProcedure
+      trash: officialModuleProcedure("config")
         .input(z.object({ id: z.string().min(1) }))
         .mutation(async ({ input }) => {
           const { cmsEngine } = await import("./config/cmsEngine");
           return cmsEngine.trashPage(input.id);
         }),
-      revisions: publicProcedure
+      revisions: officialModuleProcedure("config")
         .input(z.object({ entityType: z.string(), entityId: z.string() }))
         .query(async ({ input }) => {
           const { cmsEngine } = await import("./config/cmsEngine");
           return cmsEngine.getRevisions(input.entityType, input.entityId);
         }),
-      seo: publicProcedure
+      seo: officialModuleProcedure("config")
         .input(z.object({ pageId: z.string() }))
         .query(async ({ input }) => {
           const { cmsEngine } = await import("./config/cmsEngine");
@@ -4239,19 +4161,19 @@ export const appRouter = router({
 
     // --- Posts ---
     posts: router({
-      list: publicProcedure
+      list: officialModuleProcedure("config")
         .input(z.object({ status: z.string().optional(), postType: z.string().optional() }).optional())
         .query(async ({ input }) => {
           const { cmsEngine } = await import("./config/cmsEngine");
           return cmsEngine.listPosts(input);
         }),
-      get: publicProcedure
+      get: officialModuleProcedure("config")
         .input(z.object({ id: z.string().min(1) }))
         .query(async ({ input }) => {
           const { cmsEngine } = await import("./config/cmsEngine");
           return cmsEngine.getPost(input.id);
         }),
-      create: publicProcedure
+      create: officialModuleProcedure("config")
         .input(z.object({
           slug: z.string().min(1), title: z.string().min(1),
           content: z.any().nullable().optional(), contentHtml: z.string().nullable().optional(),
@@ -4268,13 +4190,13 @@ export const appRouter = router({
             publishedAt: null,
           } as any);
         }),
-      update: publicProcedure
+      update: officialModuleProcedure("config")
         .input(z.object({ id: z.string().min(1), data: z.any() }))
         .mutation(async ({ input }) => {
           const { cmsEngine } = await import("./config/cmsEngine");
           return cmsEngine.updatePost(input.id, input.data);
         }),
-      delete: publicProcedure
+      delete: officialModuleProcedure("config")
         .input(z.object({ id: z.string().min(1) }))
         .mutation(async ({ input }) => {
           const { cmsEngine } = await import("./config/cmsEngine");
@@ -4284,23 +4206,23 @@ export const appRouter = router({
 
     // --- Media ---
     media: router({
-      list: publicProcedure
+      list: officialModuleProcedure("config")
         .input(z.object({ folder: z.string().optional(), mimeType: z.string().optional() }).optional())
         .query(async ({ input }) => {
           const { cmsEngine } = await import("./config/cmsEngine");
           return cmsEngine.listMedia(input);
         }),
-      get: publicProcedure
+      get: officialModuleProcedure("config")
         .input(z.object({ id: z.string() }))
         .query(async ({ input }) => {
           const { cmsEngine } = await import("./config/cmsEngine");
           return cmsEngine.getMedia(input.id);
         }),
-      folders: publicProcedure.query(async () => {
+      folders: officialModuleProcedure("config").query(async () => {
         const { cmsEngine } = await import("./config/cmsEngine");
         return cmsEngine.getMediaFolders();
       }),
-      add: publicProcedure
+      add: officialModuleProcedure("config")
         .input(z.object({
           filename: z.string(), originalName: z.string(), mimeType: z.string(),
           size: z.number(), url: z.string(),
@@ -4314,7 +4236,7 @@ export const appRouter = router({
           const { cmsEngine } = await import("./config/cmsEngine");
           return cmsEngine.addMedia(input as any);
         }),
-      delete: publicProcedure
+      delete: officialModuleProcedure("config")
         .input(z.object({ id: z.string() }))
         .mutation(async ({ input }) => {
           const { cmsEngine } = await import("./config/cmsEngine");
@@ -4324,11 +4246,11 @@ export const appRouter = router({
 
     // --- Menus ---
     menus: router({
-      list: publicProcedure.query(async () => {
+      list: officialModuleProcedure("config").query(async () => {
         const { cmsEngine } = await import("./config/cmsEngine");
         return cmsEngine.listMenus();
       }),
-      get: publicProcedure
+      get: officialModuleProcedure("config")
         .input(z.object({ id: z.string() }))
         .query(async ({ input }) => {
           const { cmsEngine } = await import("./config/cmsEngine");
@@ -4340,19 +4262,19 @@ export const appRouter = router({
           const { cmsEngine } = await import("./config/cmsEngine");
           return cmsEngine.getMenuByLocation(input.location);
         }),
-      create: publicProcedure
+      create: officialModuleProcedure("config")
         .input(z.object({ slug: z.string(), name: z.string(), location: z.string().nullable().optional(), items: z.any().optional() }))
         .mutation(async ({ input }) => {
           const { cmsEngine } = await import("./config/cmsEngine");
           return cmsEngine.createMenu({ ...input, items: input.items || [] } as any);
         }),
-      update: publicProcedure
+      update: officialModuleProcedure("config")
         .input(z.object({ id: z.string(), data: z.any() }))
         .mutation(async ({ input }) => {
           const { cmsEngine } = await import("./config/cmsEngine");
           return cmsEngine.updateMenu(input.id, input.data);
         }),
-      delete: publicProcedure
+      delete: officialModuleProcedure("config")
         .input(z.object({ id: z.string() }))
         .mutation(async ({ input }) => {
           const { cmsEngine } = await import("./config/cmsEngine");
@@ -4362,11 +4284,11 @@ export const appRouter = router({
 
     // --- Themes ---
     themes: router({
-      list: publicProcedure.query(async () => {
+      list: officialModuleProcedure("config").query(async () => {
         const { cmsEngine } = await import("./config/cmsEngine");
         return cmsEngine.listThemes();
       }),
-      get: publicProcedure
+      get: officialModuleProcedure("config")
         .input(z.object({ id: z.string() }))
         .query(async ({ input }) => {
           const { cmsEngine } = await import("./config/cmsEngine");
@@ -4376,13 +4298,13 @@ export const appRouter = router({
         const { cmsEngine } = await import("./config/cmsEngine");
         return cmsEngine.getActiveTheme();
       }),
-      activate: publicProcedure
+      activate: officialModuleProcedure("config")
         .input(z.object({ id: z.string() }))
         .mutation(async ({ input }) => {
           const { cmsEngine } = await import("./config/cmsEngine");
           return cmsEngine.activateTheme(input.id);
         }),
-      updateSettings: publicProcedure
+      updateSettings: officialModuleProcedure("config")
         .input(z.object({ id: z.string(), settings: z.any() }))
         .mutation(async ({ input }) => {
           const { cmsEngine } = await import("./config/cmsEngine");
@@ -4392,17 +4314,17 @@ export const appRouter = router({
 
     // --- Plugins ---
     plugins: router({
-      list: publicProcedure.query(async () => {
+      list: officialModuleProcedure("config").query(async () => {
         const { cmsEngine } = await import("./config/cmsEngine");
         return cmsEngine.listPlugins();
       }),
-      activate: publicProcedure
+      activate: officialModuleProcedure("config")
         .input(z.object({ id: z.string() }))
         .mutation(async ({ input }) => {
           const { cmsEngine } = await import("./config/cmsEngine");
           return cmsEngine.activatePlugin(input.id);
         }),
-      deactivate: publicProcedure
+      deactivate: officialModuleProcedure("config")
         .input(z.object({ id: z.string() }))
         .mutation(async ({ input }) => {
           const { cmsEngine } = await import("./config/cmsEngine");
@@ -4412,29 +4334,29 @@ export const appRouter = router({
 
     // --- Forms ---
     forms: router({
-      list: publicProcedure.query(async () => {
+      list: officialModuleProcedure("config").query(async () => {
         const { cmsEngine } = await import("./config/cmsEngine");
         return cmsEngine.listForms();
       }),
-      get: publicProcedure
+      get: officialModuleProcedure("config")
         .input(z.object({ id: z.string() }))
         .query(async ({ input }) => {
           const { cmsEngine } = await import("./config/cmsEngine");
           return cmsEngine.getForm(input.id);
         }),
-      create: publicProcedure
+      create: officialModuleProcedure("config")
         .input(z.object({ slug: z.string(), title: z.string(), fields: z.any().optional(), settings: z.any().optional() }))
         .mutation(async ({ input }) => {
           const { cmsEngine } = await import("./config/cmsEngine");
           return cmsEngine.createForm({ ...input, fields: input.fields || [], settings: input.settings || {} });
         }),
-      submit: publicProcedure
-        .input(z.object({ formId: z.string(), data: z.any() }))
+      submit: rateLimitedProcedure(10, 15 * 60 * 1000)
+        .input(z.object({ formId: z.string().max(100), data: z.record(z.string(), z.unknown()) }))
         .mutation(async ({ input }) => {
           const { cmsEngine } = await import("./config/cmsEngine");
           return cmsEngine.submitForm(input.formId, input.data);
         }),
-      submissions: publicProcedure
+      submissions: officialModuleProcedure("config")
         .input(z.object({ formId: z.string() }))
         .query(async ({ input }) => {
           const { cmsEngine } = await import("./config/cmsEngine");
@@ -4444,11 +4366,11 @@ export const appRouter = router({
 
     // --- Redirects ---
     redirects: router({
-      list: publicProcedure.query(async () => {
+      list: officialModuleProcedure("config").query(async () => {
         const { cmsEngine } = await import("./config/cmsEngine");
         return cmsEngine.listRedirects();
       }),
-      add: publicProcedure
+      add: officialModuleProcedure("config")
         .input(z.object({ from: z.string(), to: z.string(), type: z.enum(["301", "302", "307"]).optional() }))
         .mutation(async ({ input }) => {
           const { cmsEngine } = await import("./config/cmsEngine");
@@ -4460,7 +4382,7 @@ export const appRouter = router({
           const { cmsEngine } = await import("./config/cmsEngine");
           return cmsEngine.checkRedirect(input.path);
         }),
-      delete: publicProcedure
+      delete: officialModuleProcedure("config")
         .input(z.object({ id: z.string() }))
         .mutation(async ({ input }) => {
           const { cmsEngine } = await import("./config/cmsEngine");
@@ -4470,19 +4392,19 @@ export const appRouter = router({
 
     // --- Page Builder ---
     builder: router({
-      widgetTypes: publicProcedure
+      widgetTypes: officialModuleProcedure("config")
         .input(z.object({ category: z.string().optional() }).optional())
         .query(async ({ input }) => {
           const { pageBuilderEngine } = await import("./config/pageBuilderEngine");
           return pageBuilderEngine.getWidgetTypes(input?.category);
         }),
-      templates: publicProcedure
+      templates: officialModuleProcedure("config")
         .input(z.object({ category: z.string().optional() }).optional())
         .query(async ({ input }) => {
           const { pageBuilderEngine } = await import("./config/pageBuilderEngine");
           return pageBuilderEngine.getTemplates(input?.category);
         }),
-      render: publicProcedure
+      render: officialModuleProcedure("config")
         .input(z.object({ content: z.any(), device: z.enum(["desktop", "tablet", "mobile"]).optional() }))
         .query(async ({ input }) => {
           const { pageBuilderEngine } = await import("./config/pageBuilderEngine");
@@ -4492,7 +4414,7 @@ export const appRouter = router({
 
     // --- Widgets ---
     widgets: router({
-      list: publicProcedure
+      list: officialModuleProcedure("config")
         .input(z.object({ sidebar: z.string().optional() }).optional())
         .query(async ({ input }) => {
           const { cmsEngine } = await import("./config/cmsEngine");
@@ -4502,11 +4424,11 @@ export const appRouter = router({
 
     // --- Custom Post Types ---
     postTypes: router({
-      list: publicProcedure.query(async () => {
+      list: officialModuleProcedure("config").query(async () => {
         const { cmsEngine } = await import("./config/cmsEngine");
         return cmsEngine.listPostTypes();
       }),
-      customPosts: publicProcedure
+      customPosts: officialModuleProcedure("config")
         .input(z.object({ typeSlug: z.string() }))
         .query(async ({ input }) => {
           const { cmsEngine } = await import("./config/cmsEngine");
@@ -4519,11 +4441,11 @@ export const appRouter = router({
   cmsAdmin: router({
     // --- Users ---
     users: router({
-      list: publicProcedure.query(async () => {
+      list: officialModuleProcedure("config").query(async () => {
         const { cmsSecurity } = await import("./config/cmsSecurityEngine");
         return cmsSecurity.listUsers();
       }),
-      get: publicProcedure
+      get: officialModuleProcedure("config")
         .input(z.object({ id: z.string() }))
         .query(async ({ input }) => {
           const { cmsSecurity } = await import("./config/cmsSecurityEngine");
