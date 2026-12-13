@@ -16,5 +16,7 @@ services:
         value: https://portal.msapakistan.org
       - key: JWT_SECRET
         generateValue: true
+      - key: ELECTION_SECRET
+        generateValue: true
       - key: DATABASE_URL
         sync: false

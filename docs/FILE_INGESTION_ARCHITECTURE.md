@@ -9,18 +9,18 @@ for ALL modules. No module implements its own upload logic.
 
 ```
 ┌─────────────────────────────────────────────────┐
-│              Asset Ingestion Service             │
-│          (assetIngestionService.ts)              │
+│              Asset Ingestion Service            │
+│          (assetIngestionService.ts)             │
 ├─────────────────────────────────────────────────┤
-│  ┌──────────┐  ┌──────────┐  ┌──────────────┐  │
-│  │  Direct   │  │   URL    │  │   Google     │  │
-│  │  Upload   │  │  Fetch   │  │   Drive      │  │
-│  └────┬─────┘  └────┬─────┘  └──────┬───────┘  │
-│       │              │               │           │
+│  ┌──────────┐  ┌──────────┐  ┌──────────────┐   │
+│  │  Direct  │  │   URL    │  │   Google     │   │
+│  │  Upload  │  │  Fetch   │  │   Drive      │   │
+│  └────┬─────┘  └────┬─────┘  └──────┬───────┘   │ 
+│       │             │               │           │
 │  ┌────▼──────────────▼───────────────▼───────┐  │
-│  │         Validation Pipeline                │  │
-│  │  MIME allowlist → Extension → Magic bytes  │  │
-│  │  Filename sanitization → Size limits       │  │
+│  │         Validation Pipeline               │  │
+│  │  MIME allowlist → Extension → Magic bytes │  │
+│  │  Filename sanitization → Size limits      │  │
 │  └──────────────────┬────────────────────────┘  │
 │                     │                           │
 │  ┌──────────────────▼────────────────────────┐  │
@@ -32,8 +32,8 @@ for ALL modules. No module implements its own upload logic.
 │                     │                           │
 │  ┌──────────────────▼────────────────────────┐  │
 │  │         Storage Provider                  │  │
-│  │  put() → get() → delete() → exists()     │  │
-│  │  getSignedUrl() → copy() → metadata()    │  │
+│  │  put() → get() → delete() → exists()      │  │
+│  │  getSignedUrl() → copy() → metadata()     │  │
 │  └──────────────────┬────────────────────────┘  │
 │                     │                           │
 │  ┌──────────────────▼────────────────────────┐  │
