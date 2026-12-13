@@ -3,7 +3,7 @@
 **Audited Commit:** `9788913800e8a07d579b14c88131c1fca58b867b` (reference point)
 **Actual Checkout:** `5b614c3` — main branch, 2 commits ahead of origin/main
 **Audit Date:** 2026-10-25
-**Auditor:** Codebuff (Buffy)
+**Auditor:** Automated review
 
 ---
 

@@ -989,7 +989,7 @@ A module is DONE when:
 
 ---
 
-# 24. Development Rules for AI/Codebuff
+# 24. Development Rules for AI Tools
 
 All future implementation work must follow these rules.
 
