@@ -128,17 +128,24 @@ export default function AdminGoogleDrive() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => setShowUploadDialog(true)}>
+          <Button variant="outline" size="sm" disabled title="Not connected to Google Drive yet" onClick={() => setShowUploadDialog(true)}>
             <Upload className="mr-1 h-3 w-3" /> Upload
           </Button>
-          <Button variant="outline" size="sm" onClick={() => setShowNewFolderDialog(true)}>
+          <Button variant="outline" size="sm" disabled title="Not connected to Google Drive yet" onClick={() => setShowNewFolderDialog(true)}>
             <Plus className="mr-1 h-3 w-3" /> New Folder
           </Button>
-          <Button size="sm" className="bg-[#138A73] text-white" onClick={() => toast.success("Drive synced with portal!")}>
-            <RefreshCw className="mr-1 h-3 w-3" /> Sync Portal
+          <Button size="sm" className="bg-[#138A73] text-white" disabled title="Not connected to Google Drive yet">
+            <RefreshCw className="mr-1 h-3 w-3" aria-hidden /> Sync Portal
           </Button>
         </div>
       </div>
+
+      <Card role="status" className="border-amber-200 bg-amber-50">
+        <CardContent className="p-4 text-sm text-amber-900">
+          This page isn't connected to Google Drive yet. The files, folders and scripts below are sample data
+          made up by the portal, and syncing or running scripts is switched off. Use Documents for real files.
+        </CardContent>
+      </Card>
 
       {/* Stats */}
       <div className="grid gap-4 md:grid-cols-4">
@@ -326,7 +333,7 @@ export default function AdminGoogleDrive() {
                       {script.status === "deployed" ? <><CheckCircle className="mr-1 h-3 w-3" /> Deployed</> : <><Clock className="mr-1 h-3 w-3" /> Draft</>}
                     </Badge>
                     <div className="flex gap-1">
-                      <Button variant="ghost" size="sm" className="h-7 px-2" onClick={(e) => { e.stopPropagation(); toast.success("Script deployed!"); }}>
+                      <Button variant="ghost" size="sm" className="h-7 px-2" disabled title="Not connected to Google Drive yet" aria-label="Deploy script">
                         <Play className="h-3 w-3" />
                       </Button>
                       <Button variant="ghost" size="sm" className="h-7 px-2" onClick={(e) => { e.stopPropagation(); }}>
@@ -392,7 +399,7 @@ export default function AdminGoogleDrive() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowUploadDialog(false)}>Cancel</Button>
-            <Button className="bg-[#138A73] text-white" onClick={() => { toast.success("Files uploaded!"); setShowUploadDialog(false); }}>Upload</Button>
+            <Button className="bg-[#138A73] text-white" disabled>Upload</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -406,7 +413,7 @@ export default function AdminGoogleDrive() {
           <Input placeholder="Folder name" className="h-9" />
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowNewFolderDialog(false)}>Cancel</Button>
-            <Button className="bg-[#138A73] text-white" onClick={() => { toast.success("Folder created!"); setShowNewFolderDialog(false); }}>Create</Button>
+            <Button className="bg-[#138A73] text-white" disabled>Create</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -484,11 +491,11 @@ function generateReport() {
           </div>
           <DialogFooter className="flex-row">
             <Button variant="outline" onClick={() => setShowScriptEditor(false)}>Close</Button>
-            <Button variant="outline" onClick={() => toast.success("Script saved!")}>
-              <Save className="mr-1 h-3 w-3" /> Save
+            <Button variant="outline" disabled title="Not connected to Google Drive yet">
+              <Save className="mr-1 h-3 w-3" aria-hidden /> Save
             </Button>
-            <Button className="bg-[#138A73] text-white" onClick={() => { toast.success("Script deployed successfully!"); setShowScriptEditor(false); }}>
-              <Play className="mr-1 h-3 w-3" /> Deploy & Run
+            <Button className="bg-[#138A73] text-white" disabled title="Not connected to Google Drive yet">
+              <Play className="mr-1 h-3 w-3" aria-hidden /> Deploy & Run
             </Button>
           </DialogFooter>
         </DialogContent>

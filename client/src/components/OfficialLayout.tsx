@@ -320,6 +320,7 @@ export default function OfficialLayout({
             <button
               onClick={() => handleNavigate("/official")}
               className="flex items-center gap-2.5 rounded-lg transition-opacity hover:opacity-80"
+              aria-label="MSA Pakistan official home"
             >
               <MSAPLogo
                 variant="horizontal-compact"
@@ -337,7 +338,10 @@ export default function OfficialLayout({
           {/* Right: User menu */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="flex items-center gap-2 rounded-xl px-2 py-1.5 hover:bg-[#F0F5F3] transition-colors">
+              <button
+                className="flex items-center gap-2 rounded-xl px-2 py-1.5 hover:bg-[#F0F5F3] transition-colors"
+                aria-label={`Account menu for ${user?.name || "official"}`}
+              >
                 <Avatar className="h-8 w-8 border border-[#D9E4E1] bg-[linear-gradient(135deg,#1B355E,#138A73)]">
                   <AvatarFallback className="bg-transparent text-xs font-bold text-white">
                     {initialsOf(user?.name)}
@@ -416,6 +420,8 @@ export default function OfficialLayout({
                         <button
                           key={item.path}
                           onClick={() => handleNavigate(item.path)}
+                          aria-label={item.label}
+                          aria-current={isActive ? "page" : undefined}
                           title={`${item.label}${badgeLevel && user?.role !== "superadmin" ? ` (${badgeLevel})` : ""}`}
                           className={`relative flex h-10 w-10 items-center justify-center rounded-lg transition-colors ${
                             isActive
@@ -438,6 +444,7 @@ export default function OfficialLayout({
                   <div key={group.label}>
                     <button
                       onClick={() => toggleGroup(group.label)}
+                      aria-expanded={isExpanded}
                       className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-[11px] font-bold uppercase tracking-wider transition-colors ${
                         hasActive
                           ? "text-[#106E5B]"
@@ -453,7 +460,7 @@ export default function OfficialLayout({
                     </button>
                     <div
                       className={`overflow-hidden transition-all duration-200 ${
-                        isExpanded ? "max-h-[500px] opacity-100" : "max-h-0 opacity-0"
+                        isExpanded ? "max-h-[2000px] opacity-100" : "max-h-0 opacity-0"
                       }`}
                     >
                       <div className="ml-1 space-y-0.5 border-l-2 border-[#E7F4F0] pl-3 py-1">
@@ -560,7 +567,7 @@ function SidebarNav({
             </button>
             <div
               className={`overflow-hidden transition-all duration-200 ${
-                isExpanded ? "max-h-[500px] opacity-100" : "max-h-0 opacity-0"
+                isExpanded ? "max-h-[2000px] opacity-100" : "max-h-0 opacity-0"
               }`}
             >
               <div className="ml-1 space-y-0.5 border-l-2 border-[#E7F4F0] pl-3 py-1">
