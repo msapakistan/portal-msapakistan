@@ -2149,11 +2149,47 @@ export type DirectoryMember = {
   profilePhotoUrl: string | null;
 };
 
+// ============================================================================
+// Member privacy (directory visibility)
+// ============================================================================
+
+export type MemberPrivacy = {
+  /** Listed in the member directory at all. */
+  directoryVisible: boolean;
+  /** Email shown to other members in the directory. */
+  showEmail: boolean;
+};
+export type MemberPrivacyRecord = MemberPrivacy & { userId: number };
+
+const DEFAULT_PRIVACY: MemberPrivacy = { directoryVisible: true, showEmail: true };
+const privacyByMember = new Map<number, MemberPrivacyRecord>();
+
+export function getMemberPrivacy(userId: number): MemberPrivacy {
+  const record = privacyByMember.get(userId);
+  return {
+    directoryVisible: record?.directoryVisible ?? DEFAULT_PRIVACY.directoryVisible,
+    showEmail: record?.showEmail ?? DEFAULT_PRIVACY.showEmail,
+  };
+}
+
+export function updateMemberPrivacy(
+  userId: number,
+  fields: Partial<MemberPrivacy>
+): MemberPrivacy | null {
+  if (!getById(userId)) return null;
+  const next: MemberPrivacyRecord = { userId, ...getMemberPrivacy(userId) };
+  if (typeof fields.directoryVisible === "boolean") next.directoryVisible = fields.directoryVisible;
+  if (typeof fields.showEmail === "boolean") next.showEmail = fields.showEmail;
+  privacyByMember.set(userId, next);
+  persistStore();
+  return { directoryVisible: next.directoryVisible, showEmail: next.showEmail };
+}
+
 function toDirectoryMember(user: StoredUser): DirectoryMember {
   return {
     id: user.id,
     name: user.name,
-    email: user.email,
+    email: getMemberPrivacy(user.id).showEmail ? user.email : null,
     membershipId: user.membershipId,
     degree: user.degree,
     discipline: user.discipline,
@@ -2181,6 +2217,7 @@ export function listDirectoryMembers(input: {
 
   return Array.from(usersById.values())
     .filter((u) => u.membershipStatus === "Active")
+    .filter((u) => getMemberPrivacy(u.id).directoryVisible)
     .filter(
       (u) =>
         !q ||
@@ -2204,6 +2241,7 @@ export function getDirectoryMember(id: number): DirectoryMember | null {
   // Mirror listDirectoryMembers: only Active members are directory-visible.
   const user = getById(id);
   if (!user || user.membershipStatus !== "Active") return null;
+  if (!getMemberPrivacy(user.id).directoryVisible) return null;
   return toDirectoryMember(user);
 }
 
@@ -2239,6 +2277,8 @@ export type MemberStoreSnapshot = {
   cvEntries: CvEntry[];
   cards: MemberCardRecord[];
   lifecycleCases: LifecycleCase[];
+  /** Per-member directory privacy choices. Optional for older snapshots. */
+  privacy?: MemberPrivacyRecord[];
 };
 
 function reviveDocument(raw: StoredDocument): StoredDocument {
@@ -2287,6 +2327,7 @@ export function snapshotStoreState(): MemberStoreSnapshot {
     cvEntries: Array.from(cvEntriesByMember.values()).flat(),
     cards: Array.from(cardsByMember.values()),
     lifecycleCases: getAllLifecycleCases(),
+    privacy: Array.from(privacyByMember.values()),
   };
 }
 
@@ -2358,6 +2399,7 @@ export function applyStoreState(snapshot: MemberStoreSnapshot): void {
   cvEntriesByMember.clear();
   cardsByMember.clear();
   lifecycleCasesById.clear();
+  privacyByMember.clear();
 
   nextUserId = snapshot.nextUserId || 1;
   nextDocId = snapshot.nextDocId || 1;
@@ -2381,6 +2423,11 @@ export function applyStoreState(snapshot: MemberStoreSnapshot): void {
 
   for (const card of snapshot.cards ?? []) {
     cardsByMember.set(card.userId, reviveCard(card));
+  }
+  for (const record of snapshot.privacy ?? []) {
+    if (record && typeof record.userId === "number") {
+      privacyByMember.set(record.userId, { ...DEFAULT_PRIVACY, ...record });
+    }
   }
   for (const lifecycleCase of snapshot.lifecycleCases ?? []) {
     lifecycleCasesById.set(lifecycleCase.id, reviveLifecycleCase(lifecycleCase));

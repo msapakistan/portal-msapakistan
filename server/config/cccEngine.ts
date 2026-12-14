@@ -1,0 +1,766 @@
+/**
+ * CCC (Constitution Credential Committee) engine.
+ *
+ * Ported from the CCC Base44 app: bylaws library, AI validation of
+ * submissions against the bylaws, the NGA session lifecycle
+ * (scheduled -> active -> concluded), voter rosters, one voting link per
+ * Local Council, plenary motions and ballots, saved vote records and minutes.
+ *
+ * Storage: an in-memory store snapshotted to `.data/ccc-store.json`
+ * (override with CCC_STORE_FILE). Tests never touch the disk.
+ */
+
+import fs from "node:fs";
+import path from "node:path";
+import { randomBytes } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import {
+  MAJORITIES,
+  OUTCOME_LABEL,
+  plenaryCheck,
+  type MajorityType,
+  type RuleCheck,
+  type VoteOutcome,
+} from "@shared/ccc/voteRules";
+
+// ── Types ────────────────────────────────────────────────────────────────
+
+export type BylawChapter = { part: string; number: string; title: string; articles: string[] };
+
+export type BylawDocument = {
+  id: number;
+  title: string;
+  edition: string;
+  notes: string;
+  fileName: string;
+  textContent: string;
+  isActive: boolean;
+  structure: BylawChapter[];
+  createdAt: string;
+  createdBy: number | null;
+};
+
+export type ValidationVerdict = "valid" | "invalid" | "needs_review";
+export type ValidationRecord = {
+  id: number;
+  itemType: string;
+  title: string;
+  inputText: string;
+  inputFileName: string;
+  bylawId: number;
+  bylawTitle: string;
+  verdict: ValidationVerdict;
+  summary: string;
+  checks: RuleCheck[];
+  createdAt: string;
+  createdBy: number | null;
+};
+
+export type SessionStatus = "scheduled" | "active" | "concluded";
+export type NgaSession = {
+  id: number;
+  title: string;
+  edition: string;
+  venue: string;
+  scheduledFor: string;
+  status: SessionStatus;
+  startedAt: string | null;
+  concludedAt: string | null;
+  minutes: string;
+  minutesUpdatedAt: string | null;
+  createdAt: string;
+};
+
+export type RosterEntry = {
+  id: number;
+  sessionId: number;
+  lcName: string;
+  lcType: string;
+  memberName: string;
+  memberEmail: string;
+  memberPhone: string;
+  designation: string;
+};
+
+export type AccessStatus = "invited" | "active" | "revoked";
+export type LcPlenaryAccess = {
+  id: number;
+  sessionId: number;
+  lcName: string;
+  lcEmail: string;
+  token: string;
+  status: AccessStatus;
+  linkSentAt: string | null;
+  lastAccessAt: string | null;
+};
+
+export type PlenaryMotion = {
+  id: number;
+  sessionId: number;
+  title: string;
+  text: string;
+  majorityType: MajorityType;
+  status: "open" | "closed";
+  openedAt: string;
+  closedAt: string | null;
+};
+
+export type PlenaryBallot = {
+  id: number;
+  sessionId: number;
+  motionId: number;
+  lcName: string;
+  lcEmail: string;
+  vote: "for" | "against" | "abstain";
+  castAt: string;
+};
+
+export type VoteRecord = {
+  id: number;
+  kind: "election" | "plenary";
+  sessionId: number | null;
+  title: string;
+  position: string;
+  panel: { name: string; type: string; delegates: number; weight: number }[];
+  candidates: { name: string; votes: number }[];
+  totalVotingRights: number;
+  present: number;
+  votesFor: number;
+  votesAgainst: number;
+  abstentions: number;
+  majorityType: string;
+  outcome: VoteOutcome;
+  summary: string;
+  bylawTitle: string;
+  checks: RuleCheck[];
+  createdAt: string;
+  createdBy: number | null;
+};
+
+export type CccStore = {
+  version: 1;
+  nextId: number;
+  bylaws: BylawDocument[];
+  validations: ValidationRecord[];
+  sessions: NgaSession[];
+  roster: RosterEntry[];
+  access: LcPlenaryAccess[];
+  motions: PlenaryMotion[];
+  ballots: PlenaryBallot[];
+  votes: VoteRecord[];
+};
+
+// ── Store and persistence ────────────────────────────────────────────────
+
+function emptyStore(): CccStore {
+  return {
+    version: 1,
+    nextId: 1,
+    bylaws: [],
+    validations: [],
+    sessions: [],
+    roster: [],
+    access: [],
+    motions: [],
+    ballots: [],
+    votes: [],
+  };
+}
+
+const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
+const STORE_FILE =
+  process.env.CCC_STORE_FILE ||
+  path.resolve(MODULE_DIR, "..", "..", ".data", "ccc-store.json");
+const persistenceEnabled = () => process.env.NODE_ENV !== "test";
+
+let store: CccStore = loadStore();
+
+function loadStore(): CccStore {
+  if (!persistenceEnabled()) return emptyStore();
+  try {
+    if (!fs.existsSync(STORE_FILE)) return emptyStore();
+    const parsed = JSON.parse(fs.readFileSync(STORE_FILE, "utf8")) as Partial<CccStore>;
+    return { ...emptyStore(), ...parsed, version: 1 };
+  } catch {
+    return emptyStore();
+  }
+}
+
+function save(): void {
+  if (!persistenceEnabled()) return;
+  try {
+    fs.mkdirSync(path.dirname(STORE_FILE), { recursive: true });
+    const tmp = `${STORE_FILE}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(store, null, 2), "utf8");
+    fs.renameSync(tmp, STORE_FILE);
+  } catch {
+    // Persistence is best effort; the in-memory store stays authoritative.
+  }
+}
+
+const nextId = () => store.nextId++;
+const now = () => new Date().toISOString();
+
+export class CccError extends Error {
+  constructor(
+    message: string,
+    public code: "NOT_FOUND" | "BAD_REQUEST" | "CONFLICT" = "BAD_REQUEST"
+  ) {
+    super(message);
+  }
+}
+
+/** Test helper: start from an empty store. */
+export function resetCccStoreForTests(): void {
+  store = emptyStore();
+}
+
+// ── Bylaws ───────────────────────────────────────────────────────────────
+
+export function listBylaws(): BylawDocument[] {
+  return [...store.bylaws].sort((a, b) => b.id - a.id);
+}
+
+export function getBylaw(id: number): BylawDocument {
+  const doc = store.bylaws.find((b) => b.id === id);
+  if (!doc) throw new CccError("Bylaws edition not found.", "NOT_FOUND");
+  return doc;
+}
+
+export function getActiveBylaw(): BylawDocument | null {
+  return store.bylaws.find((b) => b.isActive) ?? null;
+}
+
+/** A new edition becomes the active one immediately. */
+export function createBylaw(
+  input: { title: string; edition?: string; notes?: string; text: string; fileName?: string },
+  userId: number | null
+): BylawDocument {
+  if (!input.text.trim()) throw new CccError("Add the bylaws text.");
+  store.bylaws.forEach((b) => (b.isActive = false));
+  const doc: BylawDocument = {
+    id: nextId(),
+    title: input.title.trim(),
+    edition: input.edition?.trim() ?? "",
+    notes: input.notes?.trim() ?? "",
+    fileName: input.fileName ?? "",
+    textContent: input.text,
+    isActive: true,
+    structure: deriveStructure(input.text),
+    createdAt: now(),
+    createdBy: userId,
+  };
+  store.bylaws.push(doc);
+  save();
+  return doc;
+}
+
+export function setActiveBylaw(id: number): BylawDocument {
+  const doc = getBylaw(id);
+  store.bylaws.forEach((b) => (b.isActive = b.id === id));
+  save();
+  return doc;
+}
+
+export function deleteBylaw(id: number): BylawDocument {
+  const doc = getBylaw(id);
+  store.bylaws = store.bylaws.filter((b) => b.id !== id);
+  save();
+  return doc;
+}
+
+export function setBylawStructure(id: number, structure: BylawChapter[]): void {
+  const doc = getBylaw(id);
+  doc.structure = structure;
+  save();
+}
+
+/**
+ * Chapter/article index read from headings in the text, without AI. Matches
+ * lines such as "Chapter 8 - General Assembly" and "Article 8.4 Majorities".
+ * The AI index (when configured) replaces it with a richer one.
+ */
+export function deriveStructure(text: string): BylawChapter[] {
+  const chapters: BylawChapter[] = [];
+  let part = "Bylaws";
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (/^constitution\b/i.test(line) && line.length < 80) part = "Constitution";
+    else if (/^bylaws?\b/i.test(line) && line.length < 80) part = "Bylaws";
+    const ch = line.match(/^(?:chapter|part)\s+([0-9IVXLC]+)\s*[:.\-–—]?\s*(.*)$/i);
+    if (ch) {
+      chapters.push({ part, number: ch[1], title: ch[2].trim() || `Chapter ${ch[1]}`, articles: [] });
+      continue;
+    }
+    const art = line.match(/^(?:article|section|§)\s*([0-9]+(?:\.[0-9]+)*)\s*[:.\-–—]?\s*(.*)$/i);
+    if (art && chapters.length) {
+      const heading = art[2].trim().slice(0, 80);
+      chapters[chapters.length - 1].articles.push(heading ? `${art[1]} ${heading}` : art[1]);
+    }
+  }
+  return chapters;
+}
+
+// ── Validations ──────────────────────────────────────────────────────────
+
+export function listValidations(limit = 100): ValidationRecord[] {
+  return [...store.validations].sort((a, b) => b.id - a.id).slice(0, limit);
+}
+
+export function saveValidation(
+  input: Omit<ValidationRecord, "id" | "createdAt">
+): ValidationRecord {
+  const record: ValidationRecord = { ...input, id: nextId(), createdAt: now() };
+  store.validations.push(record);
+  save();
+  return record;
+}
+
+// ── NGA sessions ─────────────────────────────────────────────────────────
+
+export function listSessions(): NgaSession[] {
+  return [...store.sessions].sort((a, b) => b.id - a.id);
+}
+
+export function getSession(id: number): NgaSession {
+  const s = store.sessions.find((x) => x.id === id);
+  if (!s) throw new CccError("NGA session not found.", "NOT_FOUND");
+  return s;
+}
+
+/** The active session, or the most recent one when none is active. */
+export function currentSession(): NgaSession | null {
+  const all = listSessions();
+  return all.find((s) => s.status === "active") ?? all[0] ?? null;
+}
+
+export function scheduleSession(input: {
+  title: string;
+  edition?: string;
+  venue?: string;
+  scheduledFor?: string;
+}): NgaSession {
+  if (store.sessions.some((s) => s.status !== "concluded")) {
+    throw new CccError("Conclude the current NGA session before scheduling a new one.", "CONFLICT");
+  }
+  const session: NgaSession = {
+    id: nextId(),
+    title: input.title.trim(),
+    edition: input.edition?.trim() ?? getActiveBylaw()?.edition ?? "",
+    venue: input.venue?.trim() ?? "",
+    scheduledFor: input.scheduledFor ?? "",
+    status: "scheduled",
+    startedAt: null,
+    concludedAt: null,
+    minutes: "",
+    minutesUpdatedAt: null,
+    createdAt: now(),
+  };
+  store.sessions.push(session);
+  save();
+  return session;
+}
+
+export function startSession(id: number): NgaSession {
+  const s = getSession(id);
+  if (s.status !== "scheduled") throw new CccError("Only a scheduled session can be started.");
+  s.status = "active";
+  s.startedAt = now();
+  save();
+  return s;
+}
+
+/** Concluding closes any open motion (recording its result) and unlocks minutes. */
+export function concludeSession(id: number, userId: number | null): NgaSession {
+  const s = getSession(id);
+  if (s.status !== "active") throw new CccError("Only an active session can be concluded.");
+  for (const m of store.motions.filter((x) => x.sessionId === id && x.status === "open")) {
+    closeMotion(m.id, userId);
+  }
+  s.status = "concluded";
+  s.concludedAt = now();
+  save();
+  return s;
+}
+
+export function saveMinutes(id: number, minutes: string): NgaSession {
+  const s = getSession(id);
+  if (s.status !== "concluded") throw new CccError("Minutes open once the session is concluded.");
+  s.minutes = minutes;
+  s.minutesUpdatedAt = now();
+  save();
+  return s;
+}
+
+function requireActive(sessionId: number): NgaSession {
+  const s = getSession(sessionId);
+  if (s.status !== "active") {
+    throw new CccError("This works only while the NGA session is active.");
+  }
+  return s;
+}
+
+// ── Voter roster ─────────────────────────────────────────────────────────
+
+const MAX_DELEGATES = 10;
+
+export function listRoster(sessionId: number): RosterEntry[] {
+  return store.roster.filter((r) => r.sessionId === sessionId);
+}
+
+/**
+ * File a council's delegates. One member per line:
+ * "name, email, phone, designation". Capped at 10 per council.
+ */
+export function fileRoster(input: {
+  sessionId: number;
+  lcName: string;
+  lcType: string;
+  lines: string;
+}): { added: number; skipped: number } {
+  requireActive(input.sessionId);
+  const lcName = input.lcName.trim();
+  if (!lcName) throw new CccError("Enter the council's name.");
+  const existing = listRoster(input.sessionId).filter(
+    (r) => r.lcName.toLowerCase() === lcName.toLowerCase()
+  );
+  const room = Math.max(MAX_DELEGATES - existing.length, 0);
+  const parsed = input.lines
+    .split(/\r?\n/)
+    .map((l) => l.split(",").map((p) => p.trim()))
+    .filter((p) => p[0]);
+  const toAdd = parsed.slice(0, room);
+  for (const [name, email = "", phone = "", designation = ""] of toAdd) {
+    store.roster.push({
+      id: nextId(),
+      sessionId: input.sessionId,
+      lcName: existing[0]?.lcName ?? lcName,
+      lcType: existing[0]?.lcType ?? input.lcType,
+      memberName: name,
+      memberEmail: email,
+      memberPhone: phone,
+      designation,
+    });
+  }
+  save();
+  return { added: toAdd.length, skipped: parsed.length - toAdd.length };
+}
+
+export function removeRosterEntry(id: number): void {
+  const entry = store.roster.find((r) => r.id === id);
+  if (!entry) throw new CccError("Delegate not found.", "NOT_FOUND");
+  requireActive(entry.sessionId);
+  store.roster = store.roster.filter((r) => r.id !== id);
+  save();
+}
+
+// ── Plenary voting links ─────────────────────────────────────────────────
+
+export function listAccess(sessionId: number): LcPlenaryAccess[] {
+  return store.access.filter((a) => a.sessionId === sessionId);
+}
+
+export function addCouncilAccess(input: {
+  sessionId: number;
+  lcName: string;
+  lcEmail: string;
+}): LcPlenaryAccess {
+  getSession(input.sessionId);
+  const lcName = input.lcName.trim();
+  if (
+    listAccess(input.sessionId).some(
+      (a) => a.status !== "revoked" && a.lcName.toLowerCase() === lcName.toLowerCase()
+    )
+  ) {
+    throw new CccError(`${lcName} already has a voting link.`, "CONFLICT");
+  }
+  const row: LcPlenaryAccess = {
+    id: nextId(),
+    sessionId: input.sessionId,
+    lcName,
+    lcEmail: input.lcEmail.trim(),
+    token: randomBytes(24).toString("base64url"),
+    status: "invited",
+    linkSentAt: null,
+    lastAccessAt: null,
+  };
+  store.access.push(row);
+  save();
+  return row;
+}
+
+export function getAccess(id: number): LcPlenaryAccess {
+  const row = store.access.find((a) => a.id === id);
+  if (!row) throw new CccError("Voting link not found.", "NOT_FOUND");
+  return row;
+}
+
+export function revokeAccess(id: number): LcPlenaryAccess {
+  const row = getAccess(id);
+  row.status = "revoked";
+  save();
+  return row;
+}
+
+export function markLinkSent(id: number): void {
+  getAccess(id).linkSentAt = now();
+  save();
+}
+
+// ── Motions and ballots ──────────────────────────────────────────────────
+
+export function listMotions(sessionId: number): PlenaryMotion[] {
+  return store.motions.filter((m) => m.sessionId === sessionId).sort((a, b) => b.id - a.id);
+}
+
+export function listBallots(sessionId: number): PlenaryBallot[] {
+  return store.ballots.filter((b) => b.sessionId === sessionId);
+}
+
+/** Councils with plenary voting rights = links that are not revoked. */
+export function votingRights(sessionId: number): number {
+  return listAccess(sessionId).filter((a) => a.status !== "revoked").length;
+}
+
+export function openMotion(input: {
+  sessionId: number;
+  title: string;
+  text?: string;
+  majorityType: MajorityType;
+}): PlenaryMotion {
+  requireActive(input.sessionId);
+  if (listMotions(input.sessionId).some((m) => m.status === "open")) {
+    throw new CccError("Close the open motion before opening another.", "CONFLICT");
+  }
+  const motion: PlenaryMotion = {
+    id: nextId(),
+    sessionId: input.sessionId,
+    title: input.title.trim(),
+    text: input.text?.trim() ?? "",
+    majorityType: input.majorityType,
+    status: "open",
+    openedAt: now(),
+    closedAt: null,
+  };
+  store.motions.push(motion);
+  save();
+  return motion;
+}
+
+export function tallyMotion(motionId: number) {
+  const motion = store.motions.find((m) => m.id === motionId);
+  if (!motion) throw new CccError("Motion not found.", "NOT_FOUND");
+  const ballots = store.ballots.filter((b) => b.motionId === motionId);
+  const votesFor = ballots.filter((b) => b.vote === "for").length;
+  const votesAgainst = ballots.filter((b) => b.vote === "against").length;
+  const abstentions = ballots.filter((b) => b.vote === "abstain").length;
+  const totalRights = votingRights(motion.sessionId);
+  const check = plenaryCheck({
+    totalRights,
+    present: ballots.length,
+    votesFor,
+    votesAgainst,
+    abstentions,
+    majority: motion.majorityType,
+  });
+  return { motion, ballots, votesFor, votesAgainst, abstentions, totalRights, check };
+}
+
+/** Close voting and save the result as a plenary vote record. */
+export function closeMotion(motionId: number, userId: number | null): VoteRecord {
+  const t = tallyMotion(motionId);
+  if (t.motion.status !== "open") throw new CccError("This motion is already closed.");
+  t.motion.status = "closed";
+  t.motion.closedAt = now();
+  const active = getActiveBylaw();
+  return saveVoteRecord(
+    {
+      kind: "plenary",
+      sessionId: t.motion.sessionId,
+      title: t.motion.title,
+      position: "",
+      panel: [],
+      candidates: [],
+      totalVotingRights: t.totalRights,
+      present: t.ballots.length,
+      votesFor: t.votesFor,
+      votesAgainst: t.votesAgainst,
+      abstentions: t.abstentions,
+      majorityType: t.motion.majorityType,
+      outcome: t.check.outcome,
+      summary: t.check.summary,
+      bylawTitle: active ? bylawLabel(active) : "",
+      checks: t.check.checks,
+    },
+    userId
+  );
+}
+
+// ── Public ballot (the URL token is the credential) ──────────────────────
+
+type Resolved =
+  | { error: string }
+  | { access: LcPlenaryAccess; session: NgaSession; motion: PlenaryMotion | null };
+
+function resolveToken(token: string): Resolved {
+  const access = store.access.find((a) => a.token === token);
+  if (!access) return { error: "This voting link is not valid." };
+  if (access.status === "revoked") return { error: "This voting link has been revoked by the CCC." };
+  const session = store.sessions.find((s) => s.id === access.sessionId);
+  if (!session || session.status !== "active") {
+    return { error: "The NGA session is not open for voting right now." };
+  }
+  const motion =
+    store.motions.find((m) => m.sessionId === session.id && m.status === "open") ?? null;
+  return { access, session, motion };
+}
+
+export function getBallotContext(token: string) {
+  const r = resolveToken(token);
+  if ("error" in r) return { error: r.error };
+  const { access, session, motion } = r;
+  if (access.status === "invited") access.status = "active";
+  access.lastAccessAt = now();
+  save();
+  if (!motion) return { lc: access.lcName, assembly: session.title, motion: null, voted: null };
+  const existing = store.ballots.find(
+    (b) => b.motionId === motion.id && b.lcName === access.lcName
+  );
+  return {
+    lc: access.lcName,
+    assembly: session.title,
+    motion: {
+      id: motion.id,
+      title: motion.title,
+      text: motion.text,
+      majorityType: motion.majorityType,
+      majorityLabel: MAJORITIES.find((m) => m.value === motion.majorityType)?.label ?? "",
+    },
+    voted: existing?.vote ?? null,
+  };
+}
+
+/** One ballot per council per motion, enforced here, never in the browser. */
+export function castBallot(token: string, vote: PlenaryBallot["vote"]) {
+  const r = resolveToken(token);
+  if ("error" in r) return { error: r.error };
+  const { access, session, motion } = r;
+  if (!motion) return { error: "No motion is open for voting right now." };
+  const existing = store.ballots.find(
+    (b) => b.motionId === motion.id && b.lcName === access.lcName
+  );
+  if (existing) {
+    return { error: `${access.lcName} has already voted on this motion.`, voted: existing.vote };
+  }
+  store.ballots.push({
+    id: nextId(),
+    sessionId: session.id,
+    motionId: motion.id,
+    lcName: access.lcName,
+    lcEmail: access.lcEmail,
+    vote,
+    castAt: now(),
+  });
+  save();
+  return { lc: access.lcName, vote };
+}
+
+// ── Vote records ─────────────────────────────────────────────────────────
+
+export function listVoteRecords(kind?: VoteRecord["kind"], limit = 20): VoteRecord[] {
+  return store.votes
+    .filter((v) => !kind || v.kind === kind)
+    .sort((a, b) => b.id - a.id)
+    .slice(0, limit);
+}
+
+export function saveVoteRecord(
+  input: Omit<VoteRecord, "id" | "createdAt" | "createdBy">,
+  userId: number | null
+): VoteRecord {
+  const record: VoteRecord = { ...input, id: nextId(), createdAt: now(), createdBy: userId };
+  store.votes.push(record);
+  save();
+  return record;
+}
+
+// ── Minutes ──────────────────────────────────────────────────────────────
+
+export function bylawLabel(doc: BylawDocument): string {
+  return `${doc.title}${doc.edition ? ` (${doc.edition})` : ""}`;
+}
+
+/** Facts for the minutes, shared by the AI draft and the plain template. */
+export function minutesFacts(sessionId: number) {
+  const session = getSession(sessionId);
+  const councils = new Map<string, { type: string; members: string[] }>();
+  for (const r of listRoster(sessionId)) {
+    const g = councils.get(r.lcName) ?? { type: r.lcType, members: [] };
+    g.members.push(`${r.memberName}${r.designation ? ` (${r.designation})` : ""}`);
+    councils.set(r.lcName, g);
+  }
+  const attendance =
+    Array.from(councils.entries())
+      .map(([name, g]) => `${name} — ${g.type}, ${g.members.length} delegate(s): ${g.members.join(", ")}`)
+      .join("\n") || "No voter lists were filed.";
+  const rights = votingRights(sessionId);
+  const motionLines =
+    listMotions(sessionId)
+      .reverse()
+      .map((m) => {
+        const t = tallyMotion(m.id);
+        return `- "${m.title}" (${m.majorityType} majority, ${m.status}) — for ${t.votesFor}, against ${t.votesAgainst}, abstaining ${t.abstentions}. Councils voting: ${t.ballots.map((b) => b.lcName).join(", ") || "none"}. Outcome: ${OUTCOME_LABEL[t.check.outcome]}. ${t.check.summary}`;
+      })
+      .join("\n") || "No plenary motions were put to the house.";
+  const electionLines =
+    listVoteRecords("election")
+      .filter((v) => v.sessionId === sessionId || v.sessionId === null)
+      .map((v) => `- ${v.title || v.position}: ${v.summary} (${OUTCOME_LABEL[v.outcome]}).`)
+      .join("\n") || "No election results were recorded.";
+  const validationLines =
+    listValidations(20)
+      .map((v) => `- ${v.itemType}: ${v.title || "(untitled)"} — ${v.verdict}.`)
+      .join("\n") || "No items were validated.";
+  return { session, rights, attendance, motionLines, electionLines, validationLines };
+}
+
+/** A plain Markdown draft built only from the record (used when AI is off). */
+export function templateMinutes(sessionId: number): string {
+  const f = minutesFacts(sessionId);
+  const s = f.session;
+  const nr = (v: string | null | undefined) => v || "not recorded";
+  const when = (v: string | null | undefined) =>
+    v
+      ? new Date(v).toLocaleString("en-GB", {
+          timeZone: "Asia/Karachi",
+          dateStyle: "long",
+          timeStyle: "short",
+        }) + " PKT"
+      : "not recorded";
+  return `# Minutes — ${s.title}
+
+${s.edition ? `Bylaws edition in force: ${s.edition}  \n` : ""}Venue: ${nr(s.venue)}
+
+## 1. Session and quorum
+- Scheduled for: ${nr(s.scheduledFor)}
+- Started: ${when(s.startedAt)}
+- Concluded: ${when(s.concludedAt)}
+- Councils with plenary voting rights: ${f.rights}
+
+## 2. Attendance — voter panels filed
+${f.attendance}
+
+## 3. Elections
+${f.electionLines}
+
+## 4. Plenary motions
+${f.motionLines}
+
+## 5. CCC validations
+${f.validationLines}
+
+## 6. Close
+The session was concluded at ${when(s.concludedAt)}.
+`;
+}

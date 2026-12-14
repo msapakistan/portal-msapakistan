@@ -132,6 +132,20 @@ export async function loadStoreFromDb(): Promise<MemberStoreSnapshot | null> {
       const sigRow = (sigRows as any[])[0];
       const presidentSignatureUrl = sigRow?.value || null;
 
+      // ── Member privacy choices (JSON in the configuration table) ───────
+      const [privacyRows] = await conn.query(
+        "SELECT value FROM configuration WHERE `key` = ?",
+        ["memberPrivacy"]
+      );
+      let privacy: MemberStoreSnapshot["privacy"] = [];
+      try {
+        const raw = (privacyRows as any[])[0]?.value;
+        const parsed = raw ? JSON.parse(raw) : [];
+        privacy = Array.isArray(parsed) ? parsed : [];
+      } catch {
+        privacy = [];
+      }
+
       return {
         version: 1,
         savedAt: new Date().toISOString(),
@@ -144,6 +158,7 @@ export async function loadStoreFromDb(): Promise<MemberStoreSnapshot | null> {
         cvEntries: dbCvEntries,
         cards: dbCards,
         lifecycleCases: dbLifecycleCases,
+        privacy,
       };
     } finally {
       conn.release();
@@ -250,6 +265,13 @@ export async function saveStoreToDb(snapshot: MemberStoreSnapshot): Promise<void
       await conn.query(
         "INSERT INTO configuration (`key`, `value`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)",
         ["presidentSignatureUrl", snapshot.presidentSignatureUrl || ""]
+      );
+    }
+
+    if (snapshot.privacy) {
+      await conn.query(
+        "INSERT INTO configuration (`key`, `value`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)",
+        ["memberPrivacy", JSON.stringify(snapshot.privacy)]
       );
     }
 

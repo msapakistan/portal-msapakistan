@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
 import { User, Lock, Bell, Shield, LogOut, Save, Edit2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { useLocation } from "wouter";
@@ -48,12 +49,49 @@ export default function Settings() {
     });
   }, [profile]);
 
+  // Notification channels the server stores (notification_preferences).
+  const notificationPrefsQuery = trpc.myNotifications.preferences.useQuery();
   const [notifications, setNotifications] = useState({
-    emailNotifications: true,
-    opportunityAlerts: true,
-    votingReminders: true,
-    weeklyDigest: true,
-    eventInvitations: true,
+    emailEnabled: true,
+    inAppEnabled: true,
+  });
+  useEffect(() => {
+    const p = notificationPrefsQuery.data;
+    if (p) {
+      setNotifications({
+        emailEnabled: p.emailEnabled ?? true,
+        inAppEnabled: p.inAppEnabled ?? true,
+      });
+    }
+  }, [notificationPrefsQuery.data]);
+  const saveNotifications = trpc.myNotifications.updatePreferences.useMutation({
+    onSuccess: () => {
+      toast.success("Notification preferences saved");
+      void notificationPrefsQuery.refetch();
+    },
+    onError: (err) => toast.error(err.message || "Could not save your notification preferences."),
+  });
+
+  // Directory privacy, enforced by the server's directory listing.
+  const privacyQuery = trpc.member.getPrivacy.useQuery();
+  const [privacy, setPrivacy] = useState({ directoryVisible: true, showEmail: true });
+  useEffect(() => {
+    if (privacyQuery.data) setPrivacy(privacyQuery.data);
+  }, [privacyQuery.data]);
+  const savePrivacy = trpc.member.updatePrivacy.useMutation({
+    onSuccess: (data) => {
+      setPrivacy(data);
+      toast.success("Privacy settings saved");
+    },
+    onError: (err) => toast.error(err.message || "Could not save your privacy settings."),
+  });
+
+  const changePassword = trpc.auth.changePassword.useMutation({
+    onSuccess: () => {
+      toast.success("Password changed. Other devices have been signed out.");
+      setPasswords({ currentPassword: "", newPassword: "", confirmPassword: "" });
+    },
+    onError: (err) => toast.error(err.message || "Could not change your password."),
   });
 
   const [passwords, setPasswords] = useState({
@@ -74,12 +112,18 @@ export default function Settings() {
   };
 
   const handleChangePassword = () => {
-    if (passwords.newPassword !== passwords.confirmPassword) {
-      toast.error("Passwords do not match");
+    if (!passwords.currentPassword || !passwords.newPassword) {
+      toast.error("Enter your current password and a new password.");
       return;
     }
-    toast.success("Password changed successfully!");
-    setPasswords({ currentPassword: "", newPassword: "", confirmPassword: "" });
+    if (passwords.newPassword !== passwords.confirmPassword) {
+      toast.error("The new passwords don't match.");
+      return;
+    }
+    changePassword.mutate({
+      currentPassword: passwords.currentPassword,
+      newPassword: passwords.newPassword,
+    });
   };
 
   const handleLogout = async () => {
@@ -249,77 +293,41 @@ export default function Settings() {
                 <CardDescription>Choose how you want to receive updates</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="flex items-center justify-between rounded-xl border border-[#E7EFEC] bg-[#F6F9F8] p-4">
+                <div className="flex items-center justify-between gap-4 rounded-xl border border-[#E7EFEC] bg-[#F6F9F8] p-4">
                   <div>
-                    <p className="font-semibold text-[#1B355E]">Email Notifications</p>
-                    <p className="text-sm text-[#66788D]">Receive important updates via email</p>
+                    <Label htmlFor="settings-email-notifications" className="font-semibold text-[#1B355E]">Email notifications</Label>
+                    <p className="text-sm text-[#66788D]">Announcements, event invitations, voting reminders and opportunity alerts by email</p>
                   </div>
                   <Switch
-                    checked={notifications.emailNotifications}
+                    id="settings-email-notifications"
+                    checked={notifications.emailEnabled}
                     onCheckedChange={(checked) =>
-                      setNotifications((prev) => ({ ...prev, emailNotifications: checked }))
+                      setNotifications((prev) => ({ ...prev, emailEnabled: checked }))
                     }
                   />
                 </div>
 
-                <div className="flex items-center justify-between rounded-xl border border-[#E7EFEC] bg-[#F6F9F8] p-4">
+                <div className="flex items-center justify-between gap-4 rounded-xl border border-[#E7EFEC] bg-[#F6F9F8] p-4">
                   <div>
-                    <p className="font-semibold text-[#1B355E]">Opportunity Alerts</p>
-                    <p className="text-sm text-[#66788D]">Get notified about new opportunities</p>
+                    <Label htmlFor="settings-inapp-notifications" className="font-semibold text-[#1B355E]">In-portal notifications</Label>
+                    <p className="text-sm text-[#66788D]">Show updates in the portal's notification bell</p>
                   </div>
                   <Switch
-                    checked={notifications.opportunityAlerts}
+                    id="settings-inapp-notifications"
+                    checked={notifications.inAppEnabled}
                     onCheckedChange={(checked) =>
-                      setNotifications((prev) => ({ ...prev, opportunityAlerts: checked }))
-                    }
-                  />
-                </div>
-
-                <div className="flex items-center justify-between rounded-xl border border-[#E7EFEC] bg-[#F6F9F8] p-4">
-                  <div>
-                    <p className="font-semibold text-[#1B355E]">Voting Reminders</p>
-                    <p className="text-sm text-[#66788D]">Reminders for upcoming votes</p>
-                  </div>
-                  <Switch
-                    checked={notifications.votingReminders}
-                    onCheckedChange={(checked) =>
-                      setNotifications((prev) => ({ ...prev, votingReminders: checked }))
-                    }
-                  />
-                </div>
-
-                <div className="flex items-center justify-between rounded-xl border border-[#E7EFEC] bg-[#F6F9F8] p-4">
-                  <div>
-                    <p className="font-semibold text-[#1B355E]">Weekly Digest</p>
-                    <p className="text-sm text-[#66788D]">Summary of weekly activities</p>
-                  </div>
-                  <Switch
-                    checked={notifications.weeklyDigest}
-                    onCheckedChange={(checked) =>
-                      setNotifications((prev) => ({ ...prev, weeklyDigest: checked }))
-                    }
-                  />
-                </div>
-
-                <div className="flex items-center justify-between rounded-xl border border-[#E7EFEC] bg-[#F6F9F8] p-4">
-                  <div>
-                    <p className="font-semibold text-[#1B355E]">Event Invitations</p>
-                    <p className="text-sm text-[#66788D]">Invitations to MSAP events</p>
-                  </div>
-                  <Switch
-                    checked={notifications.eventInvitations}
-                    onCheckedChange={(checked) =>
-                      setNotifications((prev) => ({ ...prev, eventInvitations: checked }))
+                      setNotifications((prev) => ({ ...prev, inAppEnabled: checked }))
                     }
                   />
                 </div>
 
                 <Button
-                  onClick={() => toast.success("Notification preferences saved!")}
+                  onClick={() => saveNotifications.mutate(notifications)}
+                  disabled={saveNotifications.isPending}
                   className="msap-primary-action mt-4 w-full text-white"
                 >
                   <Save className="mr-2 h-4 w-4" />
-                  Save Preferences
+                  {saveNotifications.isPending ? "Saving…" : "Save preferences"}
                 </Button>
               </CardContent>
             </Card>
@@ -334,11 +342,13 @@ export default function Settings() {
               </CardHeader>
               <CardContent className="space-y-4">
                 <div>
-                  <label className="mb-2 block text-sm font-semibold text-[#1B355E]">
+                  <label htmlFor="settings-currentPassword" className="mb-2 block text-sm font-semibold text-[#1B355E]">
                     Current Password
                   </label>
                   <Input
+                    id="settings-currentPassword"
                     type="password"
+                    autoComplete="current-password"
                     placeholder="Enter current password"
                     value={passwords.currentPassword}
                     onChange={(e) => setPasswords((prev) => ({ ...prev, currentPassword: e.target.value }))}
@@ -346,11 +356,13 @@ export default function Settings() {
                 </div>
 
                 <div>
-                  <label className="mb-2 block text-sm font-semibold text-[#1B355E]">
+                  <label htmlFor="settings-newPassword" className="mb-2 block text-sm font-semibold text-[#1B355E]">
                     New Password
                   </label>
                   <Input
+                    id="settings-newPassword"
                     type="password"
+                    autoComplete="new-password"
                     placeholder="Enter new password"
                     value={passwords.newPassword}
                     onChange={(e) => setPasswords((prev) => ({ ...prev, newPassword: e.target.value }))}
@@ -358,23 +370,27 @@ export default function Settings() {
                 </div>
 
                 <div>
-                  <label className="mb-2 block text-sm font-semibold text-[#1B355E]">
+                  <label htmlFor="settings-confirmPassword" className="mb-2 block text-sm font-semibold text-[#1B355E]">
                     Confirm Password
                   </label>
                   <Input
+                    id="settings-confirmPassword"
                     type="password"
+                    autoComplete="new-password"
                     placeholder="Confirm new password"
                     value={passwords.confirmPassword}
                     onChange={(e) => setPasswords((prev) => ({ ...prev, confirmPassword: e.target.value }))}
                   />
                 </div>
 
+                <p className="text-xs text-[#66788D]">At least 8 characters, with a letter and a number.</p>
                 <Button
                   onClick={handleChangePassword}
+                  disabled={changePassword.isPending}
                   className="msap-primary-action w-full text-white"
                 >
                   <Lock className="mr-2 h-4 w-4" />
-                  Change Password
+                  {changePassword.isPending ? "Changing…" : "Change Password"}
                 </Button>
               </CardContent>
             </Card>
@@ -405,43 +421,38 @@ export default function Settings() {
                 <CardDescription>Control your privacy and visibility</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="flex items-center justify-between rounded-xl border border-[#E7EFEC] bg-[#F6F9F8] p-4">
+                <div className="flex items-center justify-between gap-4 rounded-xl border border-[#E7EFEC] bg-[#F6F9F8] p-4">
                   <div>
-                    <p className="font-semibold text-[#1B355E]">Profile Visibility</p>
-                    <p className="text-sm text-[#66788D]">Allow other members to see your profile</p>
+                    <Label htmlFor="settings-directory-visible" className="font-semibold text-[#1B355E]">Show me in the member directory</Label>
+                    <p className="text-sm text-[#66788D]">Other members can find your name, institution and local council</p>
                   </div>
-                  <Switch defaultChecked />
+                  <Switch
+                    id="settings-directory-visible"
+                    checked={privacy.directoryVisible}
+                    onCheckedChange={(checked) => setPrivacy((prev) => ({ ...prev, directoryVisible: checked }))}
+                  />
                 </div>
 
-                <div className="flex items-center justify-between rounded-xl border border-[#E7EFEC] bg-[#F6F9F8] p-4">
+                <div className="flex items-center justify-between gap-4 rounded-xl border border-[#E7EFEC] bg-[#F6F9F8] p-4">
                   <div>
-                    <p className="font-semibold text-[#1B355E]">Show Contact Info</p>
-                    <p className="text-sm text-[#66788D]">Display email and phone in directory</p>
+                    <Label htmlFor="settings-show-email" className="font-semibold text-[#1B355E]">Show my email in the directory</Label>
+                    <p className="text-sm text-[#66788D]">Hide it to keep your email visible only to officials</p>
                   </div>
-                  <Switch defaultChecked />
-                </div>
-
-                <div className="flex items-center justify-between rounded-xl border border-[#E7EFEC] bg-[#F6F9F8] p-4">
-                  <div>
-                    <p className="font-semibold text-[#1B355E]">Show Position History</p>
-                    <p className="text-sm text-[#66788D]">Display your past positions</p>
-                  </div>
-                  <Switch defaultChecked />
-                </div>
-
-                <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-4">
-                  <p className="text-sm text-blue-700">
-                    Your data is encrypted and stored securely. We never share your information with
-                    third parties.
-                  </p>
+                  <Switch
+                    id="settings-show-email"
+                    checked={privacy.showEmail}
+                    disabled={!privacy.directoryVisible}
+                    onCheckedChange={(checked) => setPrivacy((prev) => ({ ...prev, showEmail: checked }))}
+                  />
                 </div>
 
                 <Button
-                  onClick={() => toast.success("Privacy settings saved!")}
+                  onClick={() => savePrivacy.mutate(privacy)}
+                  disabled={savePrivacy.isPending}
                   className="msap-primary-action mt-4 w-full text-white"
                 >
                   <Save className="mr-2 h-4 w-4" />
-                  Save Settings
+                  {savePrivacy.isPending ? "Saving…" : "Save settings"}
                 </Button>
               </CardContent>
             </Card>

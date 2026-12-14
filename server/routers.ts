@@ -11,6 +11,7 @@ import {
   moduleEditProcedure,
 } from "./_core/trpc";
 import { z } from "zod";
+import { cccRouter } from "./cccRouter";
 import { TRPCError } from "@trpc/server";
 import * as db from "./db";
 import { sdk } from "./_core/sdk";
@@ -333,6 +334,79 @@ export const appRouter = router({
       }),
 
     /**
+     * Change the signed-in user's password. Requires the current password,
+     * applies the same strength rules as setup, signs out every other session
+     * (session epoch bump) and re-issues this browser's session cookie.
+     */
+    changePassword: rateLimitedProcedure(10, 15 * 60 * 1000)
+      .input(
+        z.object({
+          currentPassword: z.string().min(1).max(1024),
+          newPassword: z.string().min(1).max(1024),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        if (!ctx.user) {
+          throw new TRPCError({ code: "UNAUTHORIZED", message: UNAUTHED_ERR_MSG });
+        }
+        const user = memberAccounts.findUserById(ctx.user.id);
+        const currentOk =
+          !!user?.passwordHash &&
+          (await verifyPassword(input.currentPassword, user.passwordHash));
+        if (!user || user.active === false || !currentOk) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Your current password is incorrect.",
+          });
+        }
+        if (input.newPassword === input.currentPassword) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Choose a new password that is different from the current one.",
+          });
+        }
+        const validation = validatePassword(input.newPassword);
+        if (!validation.valid) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: validation.errors.join(" "),
+          });
+        }
+
+        const passwordHash = await hashPassword(input.newPassword);
+        const updated = memberAccounts.completePasswordSetup(user.id, passwordHash);
+        if (!updated) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "Could not change your password. Please try again.",
+          });
+        }
+
+        const sessionToken = await sdk.createSessionToken(updated.openId, {
+          name: updated.name || updated.email || "",
+          expiresInMs: MEMBER_SESSION_MAX_AGE_MS,
+          version: updated.sessionEpoch ?? 0,
+        });
+        ctx.res.cookie(COOKIE_NAME, sessionToken, {
+          ...getSessionCookieOptions(ctx.req),
+          maxAge: MEMBER_SESSION_MAX_AGE_MS,
+        });
+
+        void logAuditEvent({
+          userId: user.id,
+          actorEmail: user.email,
+          action: "auth.password_change",
+          category: "security",
+          entityType: "user",
+          entityId: user.id,
+          ipAddress: ctx.req.socket?.remoteAddress,
+          correlationId: generateCorrelationId(),
+        });
+
+        return { success: true };
+      }),
+
+    /**
      * Lightweight token check for the /set-password page greeting.
      * Reveals only the member's name/ID, never token material.
      */
@@ -534,6 +608,26 @@ export const appRouter = router({
       }
       return memberAccounts.buildPortalProfile(ctx.user);
     }),
+
+    /** The signed-in member's directory privacy choices. */
+    getPrivacy: protectedProcedure.query(({ ctx }) =>
+      memberAccounts.getMemberPrivacy(ctx.user!.id)
+    ),
+
+    updatePrivacy: protectedProcedure
+      .input(
+        z.object({
+          directoryVisible: z.boolean().optional(),
+          showEmail: z.boolean().optional(),
+        })
+      )
+      .mutation(({ ctx, input }) => {
+        const updated = memberAccounts.updateMemberPrivacy(ctx.user!.id, input);
+        if (!updated) {
+          throw new TRPCError({ code: "NOT_FOUND", message: "Account not found." });
+        }
+        return updated;
+      }),
 
     updateProfile: protectedProcedure
       .input(
@@ -1141,6 +1235,8 @@ export const appRouter = router({
     }),
   }),
 
+  ccc: cccRouter,
+
   plenary: router({
     list: protectedProcedure.input(z.object({ status: z.string().optional(), limit: z.number().optional() }).optional()).query(async ({ input }) => {
       const { plenaryEngine } = await import("./config/plenaryEngine");
@@ -1300,7 +1396,7 @@ export const appRouter = router({
       const { getUserPreferences } = await import("./config/notificationEngine");
       return getUserPreferences(ctx.user!.id);
     }),
-    updatePreferences: protectedProcedure.input(z.object({ emailEnabled: z.boolean().optional(), smsEnabled: z.boolean().optional(), pushEnabled: z.boolean().optional() })).mutation(async ({ ctx, input }) => {
+    updatePreferences: protectedProcedure.input(z.object({ emailEnabled: z.boolean().optional(), smsEnabled: z.boolean().optional(), pushEnabled: z.boolean().optional(), inAppEnabled: z.boolean().optional() })).mutation(async ({ ctx, input }) => {
       const { updatePreferences } = await import("./config/notificationEngine");
       return updatePreferences(ctx.user!.id, input);
     }),

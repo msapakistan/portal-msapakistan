@@ -26,6 +26,8 @@ import MembershipSubmitted from "./pages/MembershipSubmitted";
 import AdminMembershipApplications from "./pages/AdminMembershipApplications";
 import Login from "./pages/Login";
 import OfficialLogin from "./pages/OfficialLogin";
+import CouncilVote from "./pages/CouncilVote";
+import AdminCcc from "./pages/AdminCcc";
 import OfficialHome from "./pages/OfficialHome";
 import OfficialsManagement from "./pages/OfficialsManagement";
 import AdminGovernanceConfig from "./pages/AdminGovernanceConfig";
@@ -97,6 +99,7 @@ function Router() {
       <Route path={"/official/login"} component={OfficialLogin} />
       <Route path={"/set-password"} component={SetPassword} />
       <Route path={"/verify"} component={VerifyCard} />
+      <Route path="/vote/:token" component={CouncilVote} />
       {/* SSO Callback from WordPress */}
       <Route path={"/sso/callback"} component={SSOCallback} />
 
@@ -480,7 +483,7 @@ function Router() {
         <OfficialLayout><AdminNga /></OfficialLayout>
       </Route>
       <Route path="/admin/nga/ccc">
-        <OfficialLayout><AdminNga /></OfficialLayout>
+        <OfficialLayout><AdminCcc /></OfficialLayout>
       </Route>
       <Route path="/admin/nga/decisions">
         <OfficialLayout><AdminNga /></OfficialLayout>
