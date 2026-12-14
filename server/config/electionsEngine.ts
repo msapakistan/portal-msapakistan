@@ -46,7 +46,7 @@ import {
 export interface CreateElectionInput {
   title: string;
   description?: string;
-  type: "presidential" | "board" | "national_team" | "regional" | "chapter" | "committee" | "referendum";
+  type: "presidential" | "board" | "national_team" | "regional" | "chapter" | "committee" | "referendum" | "supco" | "nga_officer";
   organizationId?: number;
   votingMethod: {
     type: "plurality" | "majority" | "ranked_choice" | "runoff" | "weighted" | "secret_ballot" | "consensus" | "unanimity";

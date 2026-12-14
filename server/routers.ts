@@ -104,6 +104,16 @@ function shouldReconcile(identifier: string): boolean {
   return true;
 }
 
+/** Elections are stored only in the database; say so instead of failing silently. */
+function requireElectionsDb() {
+  if (!db.getDb()) {
+    throw new TRPCError({
+      code: "PRECONDITION_FAILED",
+      message: "Elections need the database, which isn't connected on this server.",
+    });
+  }
+}
+
 export const appRouter = router({
   // ============ AUTH ROUTES ============
   auth: router({
@@ -2224,21 +2234,95 @@ export const appRouter = router({
     }),
 
     elections: router({
-      list: officialModuleProcedure("config").input(z.object({ status: z.string().optional(), type: z.string().optional(), limit: z.number().optional() }).optional()).query(async ({ input }) => {
+      list: officialModuleProcedure("elections").input(z.object({ status: z.string().optional(), type: z.string().optional(), limit: z.number().optional() }).optional()).query(async ({ input }) => {
         const { listElections } = await import("./config/electionsEngine");
         return listElections(input ?? {});
       }),
-      stats: officialModuleProcedure("config").query(async () => {
+      stats: officialModuleProcedure("elections").query(async () => {
         const { getElectionStats } = await import("./config/electionsEngine");
         return getElectionStats();
       }),
-      get: officialModuleProcedure("config").input(z.object({ electionId: z.number() })).query(async ({ input }) => {
+      get: officialModuleProcedure("elections").input(z.object({ electionId: z.number() })).query(async ({ input }) => {
         const { getElection } = await import("./config/electionsEngine");
         return getElection(input.electionId);
       }),
-      create: officialModuleProcedure("config").input(z.object({ title: z.string(), description: z.string().optional(), type: z.enum(["presidential", "board", "national_team", "regional", "chapter", "committee", "referendum"]), votingStart: z.date(), votingEnd: z.date(), nominationsStart: z.date().optional(), nominationsEnd: z.date().optional(), votingMethod: z.string().optional(), requireEndorsement: z.boolean().optional(), disputePeriodDays: z.number().optional() })).mutation(async ({ ctx, input }) => {
+      create: officialModuleProcedure("elections").input(z.object({ title: z.string(), description: z.string().optional(), type: z.enum(["presidential", "board", "national_team", "regional", "chapter", "committee", "referendum", "supco", "nga_officer"]), votingStart: z.date(), votingEnd: z.date(), nominationsStart: z.date().optional(), nominationsEnd: z.date().optional(), votingMethod: z.string().optional(), requireEndorsement: z.boolean().optional(), disputePeriodDays: z.number().optional() })).mutation(async ({ ctx, input }) => {
         const { createElection } = await import("./config/electionsEngine");
-        return createElection({ title: input.title, description: input.description, type: input.type, votingMethod: { type: (input.votingMethod ?? "plurality") as any }, votingStart: input.votingStart, votingEnd: input.votingEnd, nominationsStart: input.nominationsStart, nominationsEnd: input.nominationsEnd, resultConfig: { disputePeriodDays: input.disputePeriodDays } }, ctx.user?.id);
+        requireElectionsDb();
+        const created = await createElection({ title: input.title, description: input.description, type: input.type, votingMethod: { type: (input.votingMethod ?? "plurality") as any }, votingStart: input.votingStart, votingEnd: input.votingEnd, nominationsStart: input.nominationsStart, nominationsEnd: input.nominationsEnd, resultConfig: { disputePeriodDays: input.disputePeriodDays }, nominationConfig: { requireEndorsement: input.requireEndorsement } }, ctx.user?.id);
+        if (!created) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "The election could not be saved." });
+        return created;
+      }),
+
+      /** Whether elections can be saved on this server (they live only in the database). */
+      availability: officialModuleProcedure("elections").query(() => ({ database: Boolean(db.getDb()) })),
+      /** Election with its candidates (named from the member store) and result. */
+      detail: officialModuleProcedure("elections").input(z.object({ electionId: z.number() })).query(async ({ input }) => {
+        const { getElection, getTurnout, listElectionDisputes } = await import("./config/electionsEngine");
+        const data = await getElection(input.electionId);
+        if (!data) return null;
+        const named = data.candidates.map((c: any) => {
+          const u = memberAccounts.findUserById(c.userId);
+          return { ...c, name: u?.name ?? `Member #${c.userId}`, email: u?.email ?? null, council: (u as any)?.localCouncil ?? (u as any)?.institution ?? null };
+        });
+        return { ...data, candidates: named, turnout: await getTurnout(input.electionId), disputes: await listElectionDisputes({ electionId: input.electionId }) };
+      }),
+      setStatus: officialModuleProcedure("elections").input(z.object({ electionId: z.number(), status: z.enum(["draft", "published", "nominations_open", "nominations_closed", "campaigning", "voting_active", "disputes", "published_results", "archived"]) })).mutation(async ({ ctx, input }) => {
+        requireElectionsDb();
+        const { updateElectionStatus } = await import("./config/electionsEngine");
+        if (!(await updateElectionStatus(input.electionId, input.status, ctx.user?.id))) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "The election status could not be changed." });
+        }
+        return { success: true };
+      }),
+      nominate: officialModuleProcedure("elections").input(z.object({ electionId: z.number(), member: z.string().min(3).max(200), position: z.string().max(255).optional(), statement: z.string().max(5000).optional() })).mutation(async ({ input }) => {
+        requireElectionsDb();
+        const user = memberAccounts.findUserByIdentity(input.member.trim());
+        if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "No member has that email or membership ID." });
+        const { nominateCandidate } = await import("./config/electionsEngine");
+        const result = await nominateCandidate({ electionId: input.electionId, userId: user.id, position: input.position, nominationData: input.statement ? { statement: input.statement } : undefined });
+        if (!result) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Nomination refused: the election must be published or open for nominations, the member must be eligible and not already nominated." });
+        }
+        return result;
+      }),
+      reviewCandidate: officialModuleProcedure("elections").input(z.object({ candidateId: z.number(), approved: z.boolean() })).mutation(async ({ ctx, input }) => {
+        requireElectionsDb();
+        const { verifyCandidate } = await import("./config/electionsEngine");
+        if (!(await verifyCandidate(input.candidateId, ctx.user!.id, input.approved))) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "The candidate could not be updated." });
+        }
+        return { success: true };
+      }),
+      count: officialModuleProcedure("elections").input(z.object({ electionId: z.number() })).mutation(async ({ input }) => {
+        requireElectionsDb();
+        const { countVotes } = await import("./config/electionsEngine");
+        const r = await countVotes(input.electionId);
+        if (!r.success) throw new TRPCError({ code: "BAD_REQUEST", message: r.error ?? "Votes could not be counted." });
+        return r;
+      }),
+      certify: officialModuleProcedure("elections").input(z.object({ electionId: z.number() })).mutation(async ({ ctx, input }) => {
+        requireElectionsDb();
+        const { certifyResults } = await import("./config/electionsEngine");
+        if (!(await certifyResults(input.electionId, ctx.user!.id))) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Count the votes before certifying." });
+        }
+        return { success: true };
+      }),
+      fileDispute: officialModuleProcedure("elections").input(z.object({ electionId: z.number(), type: z.enum(["recount", "eligibility", "process", "result"]), description: z.string().min(10).max(5000), evidence: z.string().max(5000).optional() })).mutation(async ({ ctx, input }) => {
+        requireElectionsDb();
+        const { fileDispute } = await import("./config/electionsEngine");
+        const r = await fileDispute(input.electionId, ctx.user!.id, input.type, input.description, input.evidence);
+        if (!r) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "The dispute could not be saved." });
+        return r;
+      }),
+      resolveDispute: officialModuleProcedure("elections").input(z.object({ disputeId: z.number(), resolution: z.string().min(5).max(5000), dismiss: z.boolean().default(false) })).mutation(async ({ ctx, input }) => {
+        requireElectionsDb();
+        const { resolveDispute } = await import("./config/electionsEngine");
+        if (!(await resolveDispute(input.disputeId, ctx.user!.id, input.resolution, input.dismiss))) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "The dispute could not be resolved." });
+        }
+        return { success: true };
       }),
     }),
 
