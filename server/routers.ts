@@ -706,6 +706,28 @@ export const appRouter = router({
         return card;
       }),
 
+      /** Upload (or remove, with null) the member's card photo. */
+      setPhoto: rateLimitedProcedure(10, 15 * 60 * 1000)
+        .input(z.object({ dataUrl: z.string().min(20).max(300_000).nullable() }))
+        .mutation(async ({ ctx, input }) => {
+          if (!ctx.user) {
+            throw new TRPCError({ code: "UNAUTHORIZED", message: UNAUTHED_ERR_MSG });
+          }
+          const updated = memberAccounts.setMemberPhoto(ctx.user.id, input.dataUrl);
+          if (!updated) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: "The photo must be a JPEG or PNG under 300 KB.",
+            });
+          }
+          void logAuditForUser(ctx.user, input.dataUrl ? "card.photo_uploaded" : "card.photo_removed", {
+            category: "card",
+            entityType: "member_card",
+            entityId: ctx.user.id,
+          });
+          return { success: true, card: await memberAccounts.buildMemberCard(ctx.user.id) };
+        }),
+
       /**
        * Submit a hand-drawn signature for National Office approval. The card
        * is (re)issued only after approval - never on submission.

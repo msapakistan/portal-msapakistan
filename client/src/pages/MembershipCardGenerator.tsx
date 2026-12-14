@@ -20,6 +20,8 @@ import {
   PenLine,
   ShieldCheck,
   ShieldX,
+  Camera,
+  Upload,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -277,6 +279,13 @@ export default function MembershipCardGenerator() {
               </CardContent>
             </Card>
 
+            {/* Member photo */}
+            <CardPhotoPanel
+              photoUrl={card.photoUrl}
+              issued={card.issued}
+              onChanged={() => cardQuery.refetch()}
+            />
+
             {/* Holder signature */}
             <Card className="msap-card">
               <CardHeader>
@@ -404,9 +413,9 @@ export default function MembershipCardGenerator() {
                 </p>
                 <p className="flex gap-2">
                   <Layers className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#106E5B]" />
-                  Guilloché lines, microtext, metallic-foil seal, serial number, back-side barcode and
-                  the HMAC QR deter forgery. The National President&apos;s handwritten signature is set by
-                  the National Office.
+                  The QR code on the back is signed by the National Office, so anyone can scan it to
+                  confirm the card is genuine. The serial number and the National President&apos;s
+                  signature, set by the National Office, appear on every issued card.
                 </p>
               </CardContent>
             </Card>
@@ -508,5 +517,137 @@ export default function MembershipCardGenerator() {
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * Crop the chosen image to the card's 4:5 photo frame and shrink it to a
+ * small JPEG, so it uploads quickly and prints sharply at card size.
+ */
+async function toCardPhoto(file: File): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("That file isn't an image we can read."));
+      el.src = url;
+    });
+    const W = 360, H = 450;
+    const scale = Math.max(W / img.naturalWidth, H / img.naturalHeight);
+    const sw = W / scale, sh = H / scale;
+    const sx = (img.naturalWidth - sw) / 2, sy = (img.naturalHeight - sh) / 2;
+    const canvas = document.createElement("canvas");
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, W, H);
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, W, H);
+    let quality = 0.88;
+    let out = canvas.toDataURL("image/jpeg", quality);
+    while (out.length > 280_000 && quality > 0.5) {
+      quality -= 0.1;
+      out = canvas.toDataURL("image/jpeg", quality);
+    }
+    return out;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function CardPhotoPanel({
+  photoUrl,
+  issued,
+  onChanged,
+}: {
+  photoUrl: string;
+  issued: boolean;
+  onChanged: () => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [preparing, setPreparing] = useState(false);
+  const setPhoto = trpc.member.card.setPhoto.useMutation({
+    onSuccess: (_r, vars) => {
+      toast.success(
+        vars.dataUrl
+          ? issued
+            ? "Photo saved. Request a re-issue below to put it on your issued card."
+            : "Photo saved and added to your card."
+          : "Photo removed."
+      );
+      onChanged();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+  const busy = preparing || setPhoto.isPending;
+
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      toast.error("Please choose a photo (JPEG or PNG).");
+      return;
+    }
+    if (file.size > 15_000_000) {
+      toast.error("That photo is over 15 MB. Please choose a smaller one.");
+      return;
+    }
+    setPreparing(true);
+    try {
+      setPhoto.mutate({ dataUrl: await toCardPhoto(file) });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't read that photo.");
+    } finally {
+      setPreparing(false);
+      if (inputRef.current) inputRef.current.value = "";
+    }
+  };
+
+  return (
+    <Card className="msap-card">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-[#1B355E]">
+          <Camera className="h-5 w-5 text-[#138A73]" aria-hidden /> Card photo
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <div className="flex items-start gap-4">
+          <div className="flex h-[100px] w-[80px] shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[#D9E4E1] bg-[#E3E8F0]">
+            {photoUrl ? (
+              <img src={photoUrl} alt="Your card photo" className="h-full w-full object-cover" />
+            ) : (
+              <Camera className="h-6 w-6 text-[#8A9BAE]" aria-hidden />
+            )}
+          </div>
+          <p className="text-sm leading-6 text-[#5D7086]">
+            Use a recent passport-style photo: your face centred, a plain light background, no filters.
+            It is cropped to the card&apos;s photo frame automatically.
+          </p>
+        </div>
+        <input
+          ref={inputRef}
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          className="sr-only"
+          id="card-photo-input"
+          onChange={(e) => pick(e.target.files?.[0])}
+        />
+        <div className="flex flex-wrap gap-2">
+          <Button
+            className="bg-[#138A73] text-white hover:bg-[#106E5B]"
+            disabled={busy}
+            onClick={() => inputRef.current?.click()}
+          >
+            <Upload className="mr-1.5 h-4 w-4" aria-hidden />
+            {busy ? "Saving…" : photoUrl ? "Change photo" : "Upload photo"}
+          </Button>
+          {photoUrl && (
+            <Button variant="outline" disabled={busy} onClick={() => setPhoto.mutate({ dataUrl: null })}>
+              Remove
+            </Button>
+          )}
+        </div>
+      </CardContent>
+    </Card>
   );
 }

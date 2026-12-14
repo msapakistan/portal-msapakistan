@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  setMemberPhoto,
+  isValidPhotoDataUrl,
   buildMemberCard,
   computeCardExpiry,
   DEFAULT_CARD_VALIDITY,
@@ -530,5 +532,35 @@ describe("computeCardExpiry", () => {
   });
   it("the default rule is MSA Pakistan's", () => {
     expect(getCardValidityPolicy()).toEqual(DEFAULT_CARD_VALIDITY);
+  });
+});
+
+describe("member card photo", () => {
+  beforeEach(() => resetMemberStoreForTests());
+  const JPEG = "data:image/jpeg;base64," + "A".repeat(200);
+
+  it("accepts a small JPEG or PNG and shows it on the draft card", async () => {
+    const user = createMember("MSAP-PHOTO-0001", "photo1@example.com");
+    expect(setMemberPhoto(user.id, JPEG)?.profilePhotoUrl).toBe(JPEG);
+    expect((await buildMemberCard(user.id))?.photoUrl).toBe(JPEG);
+    expect(setMemberPhoto(user.id, null)?.profilePhotoUrl).toBeNull();
+    expect((await buildMemberCard(user.id))?.photoUrl).toBe("");
+  });
+
+  it("rejects other formats and oversized images", () => {
+    const user = createMember("MSAP-PHOTO-0002", "photo2@example.com");
+    expect(isValidPhotoDataUrl("data:image/gif;base64,AAAA")).toBe(false);
+    expect(isValidPhotoDataUrl("https://example.com/me.jpg")).toBe(false);
+    expect(setMemberPhoto(user.id, "data:image/jpeg;base64," + "A".repeat(300_001))).toBeNull();
+  });
+
+  it("after issue, a new photo waits for re-issue approval", async () => {
+    const user = createMember("MSAP-PHOTO-0003", "photo3@example.com");
+    await submitHolderSignature(user.id, PNG_1PX);
+    await reviewCardSignature(user.id, "approve");
+    setMemberPhoto(user.id, JPEG);
+    const card = await buildMemberCard(user.id);
+    expect(card?.photoUrl).toBe("");
+    expect(card?.dataChangedSinceIssuance).toBe(true);
   });
 });

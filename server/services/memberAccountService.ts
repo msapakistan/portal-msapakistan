@@ -1287,6 +1287,32 @@ export function updateMemberProfile(
   return updated;
 }
 
+const MAX_PHOTO_BYTES = 300_000;
+
+/** A JPEG or PNG data URL small enough to store and print. */
+export function isValidPhotoDataUrl(dataUrl: string): boolean {
+  return (
+    /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(dataUrl) &&
+    dataUrl.length <= MAX_PHOTO_BYTES
+  );
+}
+
+/**
+ * Set or remove the member's own card photo. Before the card is issued the
+ * draft shows it at once; after issue the card keeps its approved photo
+ * until the National Office approves a re-issue, like any other change.
+ */
+export function setMemberPhoto(userId: number, dataUrl: string | null): StoredUser | null {
+  const user = getById(userId);
+  if (!user) return null;
+  if (dataUrl !== null && !isValidPhotoDataUrl(dataUrl)) return null;
+  const updated: StoredUser = { ...user, profilePhotoUrl: dataUrl, updatedAt: new Date() };
+  unindexUser(user);
+  indexUser(updated);
+  persistStore();
+  return updated;
+}
+
 // ============================================================================
 // CV entries (in-memory, mirrors the cv_entries table)
 // ============================================================================
