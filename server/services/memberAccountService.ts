@@ -530,6 +530,21 @@ export function canAccessModule(
 ): boolean {
   if (!user) return false;
   if (user.role === "superadmin") return true;
+  // The bylaws position map names the card module "cards"; the Card Queue
+  // API and grant list call it "card-queue". They are the same module.
+  if (module === "card-queue" || module === "cards") {
+    return (
+      canAccessSingleModule(user, "card-queue") ||
+      canAccessSingleModule(user, "cards")
+    );
+  }
+  return canAccessSingleModule(user, module);
+}
+
+function canAccessSingleModule(
+  user: Pick<StoredUser, "role" | "moduleAccess" | "officialPosition" | "termEnd">,
+  module: string
+): boolean {
   if (module === "officials") return false; // super admin only
   if (user.role === "admin") {
     return (OFFICIAL_MODULES as readonly string[]).includes(module);

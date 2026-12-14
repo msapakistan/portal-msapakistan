@@ -748,6 +748,22 @@ describe("officials & module access (super-admin provisioned)", () => {
     expect(canAccessModule(null, "card-queue")).toBe(false);
   });
 
+  it("gives the Card Queue to positions the bylaws map grants cards", () => {
+    const president = { role: "official", officialPosition: "president", moduleAccess: [] };
+    const supco = { role: "official", officialPosition: "supco", moduleAccess: [] };
+    const vpf = { role: "official", officialPosition: "vpf", moduleAccess: [] };
+    const expired = {
+      role: "official",
+      officialPosition: "president",
+      moduleAccess: [],
+      termEnd: new Date(Date.now() - 86_400_000),
+    };
+    expect(canAccessModule(president, "card-queue")).toBe(true);
+    expect(canAccessModule(supco, "card-queue")).toBe(true);
+    expect(canAccessModule(vpf, "card-queue")).toBe(false);
+    expect(canAccessModule(expired, "card-queue")).toBe(false);
+  });
+
   it("setOfficialModuleAccess replaces grants and drops unknown keys", () => {
     const result = createOfficial({
       name: "Official",
