@@ -120,7 +120,7 @@ export default function AdminInstitutions() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#5D7086]" />
           <Input
             className="pl-9"
-            placeholder="Search institutions..."
+            aria-label="Search institutions" placeholder="Search institutions..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />

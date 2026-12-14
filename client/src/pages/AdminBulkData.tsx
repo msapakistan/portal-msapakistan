@@ -389,7 +389,7 @@ export default function AdminBulkData() {
         <div className="flex-1" />
         <div className="relative">
           <Search className="absolute left-2 top-2 h-4 w-4 text-[#8A9BAE]" />
-          <Input placeholder="Search rows..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)}
+          <Input aria-label="Search rows" placeholder="Search rows..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)}
             className="h-8 w-64 pl-8 text-sm" />
         </div>
         <Button variant="outline" size="sm" onClick={() => setShowColumnSettings(true)}>

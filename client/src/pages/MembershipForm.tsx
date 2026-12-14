@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
-import { useEffect, useMemo, useState } from "react";
+import type { ReactElement, ReactNode } from "react";
+import { Children, cloneElement, isValidElement, useEffect, useId, useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { MSAPLogo } from "@/components/MSAPLogo";
 import "@/styles/msap-brand.css";
@@ -407,11 +407,39 @@ function SectionHeading({ eyebrow, title, description }: { eyebrow: string; titl
 }
 
 function Field({ label, required, hint, children }: { label: string; required?: boolean; hint?: string; children: ReactNode }) {
+  // Tie the visible label (and hint) to the control so screen readers announce
+  // them, and clicking the label focuses the field.
+  const id = useId();
+  const labelId = `${id}-label`;
+  const hintId = hint ? `${id}-hint` : undefined;
+  const only = Children.count(children) === 1 && isValidElement(children) ? (children as ReactElement<Record<string, unknown>>) : null;
+  const a11y = { "aria-required": required || undefined, "aria-describedby": hintId };
+  let content: ReactNode = children;
+  let labelFor: string | undefined;
+  let grouped = true;
+  if (only && (only.type === Input || only.type === Textarea) && !only.props.id) {
+    content = cloneElement(only, { id, ...a11y });
+    labelFor = id;
+    grouped = false;
+  } else if (only && only.type === Select) {
+    content = cloneElement(only, {
+      children: Children.map(only.props.children as ReactNode, (child) =>
+        isValidElement(child) && child.type === SelectTrigger
+          ? cloneElement(child as ReactElement<Record<string, unknown>>, { id, ...a11y })
+          : child
+      ),
+    });
+    labelFor = id;
+    grouped = false;
+  } else if (only && only.type === RadioGroup) {
+    content = cloneElement(only, { "aria-labelledby": labelId, ...a11y });
+    grouped = false;
+  }
   return (
-    <div className="space-y-2">
-      <Label className="text-sm font-semibold text-[#1B355E]">{label} {required && <span className="msap-required">*</span>}</Label>
-      {children}
-      {hint && <p className="text-xs leading-5 text-[#66788D]">{hint}</p>}
+    <div className="space-y-2" role={grouped ? "group" : undefined} aria-labelledby={grouped ? labelId : undefined} aria-describedby={grouped ? hintId : undefined}>
+      <Label id={labelId} htmlFor={labelFor} className="text-sm font-semibold text-[#1B355E]">{label} {required && <span className="msap-required">*</span>}</Label>
+      {content}
+      {hint && <p id={hintId} className="text-xs leading-5 text-[#66788D]">{hint}</p>}
     </div>
   );
 }
@@ -435,7 +463,7 @@ function CollegePicker({ value, onChange }: { value: string; onChange: (value: s
           value={query}
           onChange={(event) => { setQuery(event.target.value); setOpen(true); if (!event.target.value) onChange(""); }}
           onFocus={() => setOpen(true)}
-          placeholder="Search your medical college / institute"
+          aria-label="Search your medical college / institute" placeholder="Search your medical college / institute"
           className="h-12 pl-10 pr-10"
         />
         <ChevronDown size={17} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[#66788D]" />

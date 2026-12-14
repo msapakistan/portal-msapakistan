@@ -126,7 +126,7 @@ export default function AdminImpersonation() {
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#5D7086]" />
         <Input
           className="pl-9"
-          placeholder="Search impersonation sessions..."
+          aria-label="Search impersonation sessions" placeholder="Search impersonation sessions..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
         />

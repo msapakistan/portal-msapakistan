@@ -23,6 +23,7 @@ import {
   Search,
   XCircle,
 } from "lucide-react";
+import { AccessDenied } from "@/components/AccessDenied";
 
 type KindFilter = "all" | "signature" | "reissue";
 type StatusFilter = "all" | "pending" | "approved" | "rejected";
@@ -113,8 +114,7 @@ export default function AdminCardQueue() {
   }
 
   if (!user || !canAccessModule(user, "card-queue")) {
-    navigate("/official");
-    return null;
+    return <AccessDenied />;
   }
 
   const items = queue.data ?? [];

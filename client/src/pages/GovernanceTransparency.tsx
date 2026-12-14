@@ -121,7 +121,7 @@ export default function GovernanceTransparency() {
               <Input
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search bylaws..."
+                aria-label="Search bylaws" placeholder="Search bylaws..."
                 className="pl-9 w-48 sm:w-64 text-sm"
               />
             </div>

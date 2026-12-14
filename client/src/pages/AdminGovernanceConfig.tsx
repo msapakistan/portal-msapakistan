@@ -53,6 +53,7 @@ import {
   Sparkles,
   Info,
 } from "lucide-react";
+import { AccessDenied } from "@/components/AccessDenied";
 
 // ── Domain icon mapping ───────────────────────────────────────────
 const DOMAIN_ICONS: Record<string, React.ElementType> = {
@@ -392,8 +393,7 @@ export default function AdminGovernanceConfig() {
   }
 
   if (!user || !canAccessModule(user, "config")) {
-    navigate("/official");
-    return null;
+    return <AccessDenied />;
   }
 
   // ── Handlers ────────────────────────────────────────────────────
@@ -463,7 +463,7 @@ export default function AdminGovernanceConfig() {
               <Input
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search parameters..."
+                aria-label="Search parameters" placeholder="Search parameters..."
                 className="pl-9 w-56 text-sm"
               />
             </div>

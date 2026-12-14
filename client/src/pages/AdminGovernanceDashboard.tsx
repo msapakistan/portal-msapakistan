@@ -30,6 +30,7 @@ import {
   ArrowUpRight,
   Settings,
 } from "lucide-react";
+import { AccessDenied } from "@/components/AccessDenied";
 
 // ── Status badge color mapping ────────────────────────────────────
 const STATUS_COLORS: Record<string, string> = {
@@ -109,8 +110,7 @@ export default function AdminGovernanceDashboard() {
   }
 
   if (!user || !canAccessModule(user, "config")) {
-    navigate("/official");
-    return null;
+    return <AccessDenied />;
   }
 
   const data = dashboardQuery.data;

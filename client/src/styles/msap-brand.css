@@ -1026,6 +1026,15 @@
     animation: none !important;
   }
 
+  .msap-reveal,
+  .msap-reveal-stagger > .msap-reveal,
+  .msap-page > *:first-child {
+    opacity: 1 !important;
+    transform: none !important;
+    animation: none !important;
+    transition: none !important;
+  }
+
   .msap-step-content {
     animation: none !important;
   }
@@ -1056,5 +1065,14 @@
 
   .msap-card-interactive:active {
     transform: none;
+  }
+}
+/* Never print or hand crawlers half-faded content. */
+@media print {
+  .msap-reveal,
+  .msap-reveal-stagger > .msap-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    animation: none !important;
   }
 }

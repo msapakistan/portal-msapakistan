@@ -193,6 +193,21 @@ export function canAccessModule(
 ): boolean {
   if (!user) return false;
   if (user.role === "superadmin") return true;
+  // The Card Queue page and API use "card-queue"; nav and role maps use
+  // "cards". Treat them as one module so the sidebar link and the page agree.
+  if (module === "card-queue" || module === "cards") {
+    return (
+      canAccessSingleModule(user, "cards") ||
+      canAccessSingleModule(user, "card-queue")
+    );
+  }
+  return canAccessSingleModule(user, module);
+}
+
+function canAccessSingleModule(
+  user: PortalUserLike,
+  module: string
+): boolean {
   if (module === "officials") return false;
   if (user.role === "admin") {
     return (OFFICIAL_MODULES as readonly string[]).includes(

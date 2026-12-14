@@ -26,6 +26,7 @@ import {
   Shield,
   Loader2,
 } from "lucide-react";
+import { AccessDenied } from "@/components/AccessDenied";
 
 export default function AdminFeatureFlags() {
   const { user, loading } = useAuth();
@@ -74,8 +75,7 @@ export default function AdminFeatureFlags() {
   }
 
   if (!user || user.role !== "superadmin") {
-    navigate("/official");
-    return null;
+    return <AccessDenied />;
   }
 
   const flags = flagsQuery.data || [];
@@ -204,8 +204,8 @@ export default function AdminFeatureFlags() {
             </DialogHeader>
             <div className="space-y-4 py-2">
               <div>
-                <Label className="text-xs font-semibold text-[#66788D]">Key (unique identifier)</Label>
-                <Input
+                <Label htmlFor="admin-feature-flags-key-unique-identifier" className="text-xs font-semibold text-[#66788D]">Key (unique identifier)</Label>
+                <Input id="admin-feature-flags-key-unique-identifier"
                   value={newFlag.key}
                   onChange={(e) => setNewFlag((p) => ({ ...p, key: e.target.value }))}
                   placeholder="my.new.feature"
@@ -213,8 +213,8 @@ export default function AdminFeatureFlags() {
                 />
               </div>
               <div>
-                <Label className="text-xs font-semibold text-[#66788D]">Display Name</Label>
-                <Input
+                <Label htmlFor="admin-feature-flags-display-name" className="text-xs font-semibold text-[#66788D]">Display Name</Label>
+                <Input id="admin-feature-flags-display-name"
                   value={newFlag.name}
                   onChange={(e) => setNewFlag((p) => ({ ...p, name: e.target.value }))}
                   placeholder="My New Feature"
@@ -222,8 +222,8 @@ export default function AdminFeatureFlags() {
                 />
               </div>
               <div>
-                <Label className="text-xs font-semibold text-[#66788D]">Description</Label>
-                <Textarea
+                <Label htmlFor="admin-feature-flags-description" className="text-xs font-semibold text-[#66788D]">Description</Label>
+                <Textarea id="admin-feature-flags-description"
                   value={newFlag.description}
                   onChange={(e) => setNewFlag((p) => ({ ...p, description: e.target.value }))}
                   placeholder="What does this flag control?"

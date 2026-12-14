@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { useLocation } from "wouter";
+import { AccessDenied } from "@/components/AccessDenied";
 
 type Official = {
   id: number;
@@ -197,8 +198,7 @@ export default function OfficialsManagement() {
   }
 
   if (!user || !isSuperAdmin(user.role)) {
-    navigate("/official");
-    return null;
+    return <AccessDenied />;
   }
 
   const items = officials.data ?? [];
@@ -260,9 +260,9 @@ export default function OfficialsManagement() {
                 <Input id="off-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="official@msapakistan.org" className="h-10" />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs font-bold text-[#1B355E]">Position</Label>
+                <Label htmlFor="officials-management-position" className="text-xs font-bold text-[#1B355E]">Position</Label>
                 <Select value={position} onValueChange={setPosition}>
-                  <SelectTrigger className="h-10">
+                  <SelectTrigger id="officials-management-position" className="h-10">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -273,9 +273,9 @@ export default function OfficialsManagement() {
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs font-bold text-[#1B355E]">Account type</Label>
+                <Label htmlFor="officials-management-account-type" className="text-xs font-bold text-[#1B355E]">Account type</Label>
                 <Select value={role} onValueChange={(v) => setRole(v as "official" | "admin")}>
-                  <SelectTrigger className="h-10">
+                  <SelectTrigger id="officials-management-account-type" className="h-10">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -292,9 +292,9 @@ export default function OfficialsManagement() {
               )}
               {["npo", "norp", "nora", "nome", "nore", "neo", "nowa"].includes(position) && (
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-bold text-[#1B355E]">Standing Committee (§12.1)</Label>
+                  <Label htmlFor="officials-management-standing-committee-12-1" className="text-xs font-bold text-[#1B355E]">Standing Committee (§12.1)</Label>
                   <Select value={domain} onValueChange={setDomain}>
-                    <SelectTrigger className="h-10"><SelectValue placeholder="Select SC" /></SelectTrigger>
+                    <SelectTrigger id="officials-management-standing-committee-12-1" className="h-10"><SelectValue placeholder="Select SC" /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="SCOPH">SCOPH — Public Health</SelectItem>
                       <SelectItem value="SCORA">SCORA — Sexual & Reproductive Health</SelectItem>
@@ -551,8 +551,8 @@ function OfficialRow({
         <div className="space-y-5 border-t border-[#E7EFEC] bg-[#FBFDFC] px-4 py-5">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             <div className="space-y-1.5">
-              <Label className="text-xs font-bold text-[#1B355E]">Name</Label>
-              <Input
+              <Label htmlFor="officials-management-name" className="text-xs font-bold text-[#1B355E]">Name</Label>
+              <Input id="officials-management-name"
                 value={nameDraft}
                 onChange={(e) => setNameDraft(e.target.value)}
                 className="h-10"
@@ -575,8 +575,8 @@ function OfficialRow({
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs font-bold text-[#1B355E]">Domain</Label>
-              <Input
+              <Label htmlFor="officials-management-domain" className="text-xs font-bold text-[#1B355E]">Domain</Label>
+              <Input id="officials-management-domain"
                 value={domainDraft}
                 onChange={(e) => setDomainDraft(e.target.value)}
                 placeholder="Optional"
@@ -584,8 +584,8 @@ function OfficialRow({
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs font-bold text-[#1B355E]">Local Council</Label>
-              <Input
+              <Label htmlFor="officials-management-local-council" className="text-xs font-bold text-[#1B355E]">Local Council</Label>
+              <Input id="officials-management-local-council"
                 value={councilDraft}
                 onChange={(e) => setCouncilDraft(e.target.value)}
                 placeholder="Optional"

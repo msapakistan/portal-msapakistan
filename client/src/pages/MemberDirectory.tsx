@@ -111,7 +111,7 @@ export default function MemberDirectory() {
             <div className="relative">
               <Search className="absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-[#8A9BAE]" />
               <Input
-                placeholder="Search members by name, email, or institution..."
+                aria-label="Search members by name, email, or institution" placeholder="Search members by name, email, or institution..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="h-12 pl-10"

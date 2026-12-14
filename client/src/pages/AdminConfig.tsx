@@ -22,6 +22,7 @@ import {
   Zap,
   FileText,
 } from "lucide-react";
+import { AccessDenied } from "@/components/AccessDenied";
 
 export default function AdminConfig() {
   const { user, loading } = useAuth();
@@ -123,8 +124,7 @@ export default function AdminConfig() {
   }
 
   if (!user || !canAccessModule(user, "config")) {
-    navigate("/official");
-    return null;
+    return <AccessDenied />;
   }
 
   // ── Handlers ──────────────────────────────────────────────────────
@@ -176,8 +176,9 @@ export default function AdminConfig() {
         style={{ backgroundColor: form[field] || "#1B355E" }}
       />
       <div className="flex-1">
-        <Label className="text-xs text-[#66788D]">{label}</Label>
+        <Label htmlFor={`admin-config-color-${field}`} className="text-xs text-[#66788D]">{label}</Label>
         <Input
+          id={`admin-config-color-${field}`}
           value={form[field] || ""}
           onChange={(e) => setForm((p) => ({ ...p, [field]: e.target.value }))}
           placeholder="#000000"
@@ -252,8 +253,8 @@ export default function AdminConfig() {
               <CardContent className="space-y-6">
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
-                    <Label className="text-xs font-semibold text-[#66788D]">Organization Name</Label>
-                    <Input
+                    <Label htmlFor="admin-config-organization-name" className="text-xs font-semibold text-[#66788D]">Organization Name</Label>
+                    <Input id="admin-config-organization-name"
                       value={brandingForm.orgName || ""}
                       onChange={(e) => setBrandingForm((p) => ({ ...p, orgName: e.target.value }))}
                       placeholder="MSA Pakistan"
@@ -261,8 +262,8 @@ export default function AdminConfig() {
                     />
                   </div>
                   <div>
-                    <Label className="text-xs font-semibold text-[#66788D]">Short Name</Label>
-                    <Input
+                    <Label htmlFor="admin-config-short-name" className="text-xs font-semibold text-[#66788D]">Short Name</Label>
+                    <Input id="admin-config-short-name"
                       value={brandingForm.orgShortName || ""}
                       onChange={(e) => setBrandingForm((p) => ({ ...p, orgShortName: e.target.value }))}
                       placeholder="MSAP"
@@ -270,8 +271,8 @@ export default function AdminConfig() {
                     />
                   </div>
                   <div className="sm:col-span-2">
-                    <Label className="text-xs font-semibold text-[#66788D]">Full Name</Label>
-                    <Input
+                    <Label htmlFor="admin-config-full-name" className="text-xs font-semibold text-[#66788D]">Full Name</Label>
+                    <Input id="admin-config-full-name"
                       value={brandingForm.orgFullName || ""}
                       onChange={(e) => setBrandingForm((p) => ({ ...p, orgFullName: e.target.value }))}
                       placeholder="Medical Students' Association of Pakistan"
@@ -279,8 +280,8 @@ export default function AdminConfig() {
                     />
                   </div>
                   <div>
-                    <Label className="text-xs font-semibold text-[#66788D]">Contact Email</Label>
-                    <Input
+                    <Label htmlFor="admin-config-contact-email" className="text-xs font-semibold text-[#66788D]">Contact Email</Label>
+                    <Input id="admin-config-contact-email"
                       type="email"
                       value={brandingForm.orgEmail || ""}
                       onChange={(e) => setBrandingForm((p) => ({ ...p, orgEmail: e.target.value }))}
@@ -289,8 +290,8 @@ export default function AdminConfig() {
                     />
                   </div>
                   <div>
-                    <Label className="text-xs font-semibold text-[#66788D]">Website</Label>
-                    <Input
+                    <Label htmlFor="admin-config-website" className="text-xs font-semibold text-[#66788D]">Website</Label>
+                    <Input id="admin-config-website"
                       value={brandingForm.orgWebsite || ""}
                       onChange={(e) => setBrandingForm((p) => ({ ...p, orgWebsite: e.target.value }))}
                       placeholder="https://example.com"
@@ -298,8 +299,8 @@ export default function AdminConfig() {
                     />
                   </div>
                   <div>
-                    <Label className="text-xs font-semibold text-[#66788D]">President Name</Label>
-                    <Input
+                    <Label htmlFor="admin-config-president-name" className="text-xs font-semibold text-[#66788D]">President Name</Label>
+                    <Input id="admin-config-president-name"
                       value={brandingForm.presidentName || ""}
                       onChange={(e) => setBrandingForm((p) => ({ ...p, presidentName: e.target.value }))}
                       placeholder="Kumail Danial"
@@ -307,8 +308,8 @@ export default function AdminConfig() {
                     />
                   </div>
                   <div>
-                    <Label className="text-xs font-semibold text-[#66788D]">President Title</Label>
-                    <Input
+                    <Label htmlFor="admin-config-president-title" className="text-xs font-semibold text-[#66788D]">President Title</Label>
+                    <Input id="admin-config-president-title"
                       value={brandingForm.presidentTitle || ""}
                       onChange={(e) => setBrandingForm((p) => ({ ...p, presidentTitle: e.target.value }))}
                       placeholder="National President"
@@ -354,16 +355,16 @@ export default function AdminConfig() {
               <CardContent className="space-y-4">
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
-                    <Label className="text-xs font-semibold text-[#66788D]">Sender Name</Label>
-                    <Input
+                    <Label htmlFor="admin-config-sender-name" className="text-xs font-semibold text-[#66788D]">Sender Name</Label>
+                    <Input id="admin-config-sender-name"
                       value={emailForm.senderName || ""}
                       onChange={(e) => setEmailForm((p) => ({ ...p, senderName: e.target.value }))}
                       className="mt-1"
                     />
                   </div>
                   <div>
-                    <Label className="text-xs font-semibold text-[#66788D]">Sender Email</Label>
-                    <Input
+                    <Label htmlFor="admin-config-sender-email" className="text-xs font-semibold text-[#66788D]">Sender Email</Label>
+                    <Input id="admin-config-sender-email"
                       type="email"
                       value={emailForm.senderEmail || ""}
                       onChange={(e) => setEmailForm((p) => ({ ...p, senderEmail: e.target.value }))}
@@ -371,8 +372,8 @@ export default function AdminConfig() {
                     />
                   </div>
                   <div>
-                    <Label className="text-xs font-semibold text-[#66788D]">Support Email</Label>
-                    <Input
+                    <Label htmlFor="admin-config-support-email" className="text-xs font-semibold text-[#66788D]">Support Email</Label>
+                    <Input id="admin-config-support-email"
                       type="email"
                       value={emailForm.supportEmail || ""}
                       onChange={(e) => setEmailForm((p) => ({ ...p, supportEmail: e.target.value }))}
@@ -396,8 +397,8 @@ export default function AdminConfig() {
                   </div>
                 </div>
                 <div>
-                  <Label className="text-xs font-semibold text-[#66788D]">Footer Text</Label>
-                  <Textarea
+                  <Label htmlFor="admin-config-footer-text" className="text-xs font-semibold text-[#66788D]">Footer Text</Label>
+                  <Textarea id="admin-config-footer-text"
                     value={emailForm.footerText || ""}
                     onChange={(e) => setEmailForm((p) => ({ ...p, footerText: e.target.value }))}
                     placeholder="Best regards,<br/>Team Name"

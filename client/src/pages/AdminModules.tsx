@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Loader2, Calendar, FileText, Users, DollarSign, MessageSquare, FolderKanban, BarChart3, Building, Activity, TrendingUp, Clock, CheckCircle2 } from "lucide-react";
+import { AccessDenied } from "@/components/AccessDenied";
 
 function StatCard({ icon: Icon, label, value, color }: { icon: any; label: string; value: number | string; color?: string }) {
   return (
@@ -71,7 +72,7 @@ export default function AdminModules() {
   if (loading) {
     return <div className="msap-page min-h-screen flex items-center justify-center"><div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#138A73]" /></div>;
   }
-  if (!user || !canAccessModule(user, "config")) { navigate("/official"); return null; }
+  if (!user || !canAccessModule(user, "config")) { return <AccessDenied />; }
 
   const act = actStats.data;
   const doc = docStats.data;

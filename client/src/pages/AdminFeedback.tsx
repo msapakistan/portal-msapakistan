@@ -64,7 +64,7 @@ export default function AdminFeedback() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#5D7086]" />
-          <Input className="pl-9" placeholder="Search feedback..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
+          <Input className="pl-9" aria-label="Search feedback" placeholder="Search feedback..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
         </div>
         <Select value={typeFilter} onValueChange={setTypeFilter}>
           <SelectTrigger className="w-[160px]"><SelectValue placeholder="All Types" /></SelectTrigger>

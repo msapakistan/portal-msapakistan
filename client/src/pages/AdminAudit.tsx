@@ -34,6 +34,7 @@ import {
   Clock,
   Activity,
 } from "lucide-react";
+import { AccessDenied } from "@/components/AccessDenied";
 
 const ACTION_CATEGORIES = [
   { value: "all", label: "All Categories" },
@@ -123,8 +124,7 @@ export default function AdminAudit() {
   }
 
   if (!user || user.role !== "superadmin") {
-    navigate("/official");
-    return null;
+    return <AccessDenied />;
   }
 
   const events = auditQuery.data || [];
@@ -193,10 +193,10 @@ export default function AdminAudit() {
           <CardContent className="p-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
               <div className="flex-1">
-                <Label className="text-xs font-semibold text-[#66788D]">Search</Label>
+                <Label htmlFor="admin-audit-search" className="text-xs font-semibold text-[#66788D]">Search</Label>
                 <div className="relative mt-1">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#8A9BAE]" />
-                  <Input
+                  <Input id="admin-audit-search"
                     value={filters.search}
                     onChange={(e) => setFilters((p) => ({ ...p, search: e.target.value, offset: 0 }))}
                     placeholder="Search actions, emails, reasons..."

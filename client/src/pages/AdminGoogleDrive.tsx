@@ -187,7 +187,7 @@ export default function AdminGoogleDrive() {
             <div className="flex items-center gap-2">
               <div className="relative">
                 <Search className="absolute left-2 top-2 h-4 w-4 text-[#8A9BAE]" />
-                <Input placeholder="Search files..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)}
+                <Input aria-label="Search files" placeholder="Search files..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)}
                   className="h-8 w-64 pl-8 text-sm" />
               </div>
               <div className="flex rounded-lg border border-[#D9E4E1] p-0.5">

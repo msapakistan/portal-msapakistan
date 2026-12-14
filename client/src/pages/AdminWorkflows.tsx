@@ -133,7 +133,7 @@ export default function AdminWorkflows() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#5D7086]" />
-          <Input className="pl-9" placeholder="Search workflows..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
+          <Input className="pl-9" aria-label="Search workflows" placeholder="Search workflows..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
         </div>
         <Select value={entityFilter} onValueChange={setEntityFilter}>
           <SelectTrigger className="w-[160px]"><SelectValue placeholder="All Entities" /></SelectTrigger>

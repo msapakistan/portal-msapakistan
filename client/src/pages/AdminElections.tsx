@@ -250,7 +250,7 @@ export default function AdminElections() {
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#5D7086]" />
-              <Input className="pl-9" placeholder="Search elections..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
+              <Input className="pl-9" aria-label="Search elections" placeholder="Search elections..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
             </div>
             <Select value={statusFilter} onValueChange={setStatusFilter}>
               <SelectTrigger className="w-[200px]"><SelectValue placeholder="All Statuses" /></SelectTrigger>

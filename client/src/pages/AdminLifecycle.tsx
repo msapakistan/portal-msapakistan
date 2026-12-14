@@ -31,6 +31,7 @@ import {
   X,
   XCircle,
 } from "lucide-react";
+import { AccessDenied } from "@/components/AccessDenied";
 
 type Action = "suspend" | "terminate" | "reinstate";
 type CaseStatus = "pending" | "approved" | "rejected" | "cancelled";
@@ -220,8 +221,7 @@ export default function AdminLifecycle() {
     );
   }
   if (!user || !canAccessModule(user, "lifecycle")) {
-    navigate("/official");
-    return null;
+    return <AccessDenied />;
   }
 
   const items = list.data ?? [];
@@ -293,9 +293,9 @@ export default function AdminLifecycle() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-bold text-[#1B355E]">Action</Label>
+                  <Label htmlFor="admin-lifecycle-action" className="text-xs font-bold text-[#1B355E]">Action</Label>
                   <Select value={actionKind} onValueChange={(v) => setActionKind(v as Action)}>
-                    <SelectTrigger className="h-10">
+                    <SelectTrigger id="admin-lifecycle-action" className="h-10">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
