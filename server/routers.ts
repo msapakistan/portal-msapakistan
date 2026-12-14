@@ -104,6 +104,16 @@ function shouldReconcile(identifier: string): boolean {
   return true;
 }
 
+/** Plenary records are stored only in the database; say so instead of failing silently. */
+function requirePlenaryDb() {
+  if (!db.getDb()) {
+    throw new TRPCError({
+      code: "PRECONDITION_FAILED",
+      message: "The Plenary Console needs the database, which isn't connected on this server. Council voting in NGA › CCC Review works without it.",
+    });
+  }
+}
+
 /** Elections are stored only in the database; say so instead of failing silently. */
 function requireElectionsDb() {
   if (!db.getDb()) {
@@ -2327,23 +2337,98 @@ export const appRouter = router({
     }),
 
     plenary: router({
-      listSessions: officialModuleProcedure("config").input(z.object({ status: z.string().optional(), limit: z.number().optional() }).optional()).query(async ({ input }) => {
+      /** Whether plenary records can be saved here (they live only in the database). */
+      availability: officialModuleProcedure("plenary").query(() => ({ database: Boolean(db.getDb()) })),
+      listSessions: officialModuleProcedure("plenary").input(z.object({ status: z.string().optional(), limit: z.number().optional() }).optional()).query(async ({ input }) => {
         const { plenaryEngine } = await import("./config/plenaryEngine");
         return plenaryEngine.listSessions(input ?? {});
       }),
-      getSession: officialModuleProcedure("config").input(z.object({ sessionId: z.number() })).query(async ({ input }) => {
+      getSession: officialModuleProcedure("plenary").input(z.object({ sessionId: z.number() })).query(async ({ input }) => {
         const { plenaryEngine } = await import("./config/plenaryEngine");
-        return plenaryEngine.getSession(input.sessionId);
+        const session = await plenaryEngine.getSession(input.sessionId);
+        if (!session) return null;
+        const nameOf = (id?: number | null) => (id ? memberAccounts.findUserById(id)?.name ?? `Member #${id}` : null);
+        return {
+          ...session,
+          chairName: nameOf(session.chairId),
+          secretaryName: nameOf(session.secretaryId),
+          motions: session.motions.map((m: any) => ({ ...m, proposedByName: nameOf(m.proposedById), secondedByName: nameOf(m.secondedById) })),
+        };
       }),
-      createSession: officialModuleProcedure("config").input(z.object({ title: z.string(), description: z.string().optional(), type: z.string().optional(), scheduledStart: z.date(), scheduledEnd: z.date(), chairId: z.number(), secretaryId: z.number(), quorumRequired: z.number().optional() })).mutation(async ({ ctx, input }) => {
+      createSession: officialModuleProcedure("plenary").input(z.object({ title: z.string().min(3).max(255), description: z.string().max(5000).optional(), type: z.enum(["regular", "special", "emergency", "annual"]), scheduledStart: z.date(), scheduledEnd: z.date(), quorumRequired: z.number().min(1).max(100).optional() })).mutation(async ({ ctx, input }) => {
+        requirePlenaryDb();
+        if (input.scheduledEnd <= input.scheduledStart) throw new TRPCError({ code: "BAD_REQUEST", message: "The session must end after it starts." });
         const { plenaryEngine } = await import("./config/plenaryEngine");
-        return plenaryEngine.createSession({ ...input, createdById: ctx.user?.id });
+        const r = await plenaryEngine.createSession({ ...input, chairId: ctx.user!.id, secretaryId: ctx.user!.id, createdById: ctx.user!.id });
+        if (!r) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "The session could not be saved." });
+        return r;
       }),
-      listResolutions: officialModuleProcedure("config").input(z.object({ status: z.string().optional(), limit: z.number().optional() }).optional()).query(async ({ input }) => {
+      setSessionStatus: officialModuleProcedure("plenary").input(z.object({ sessionId: z.number(), status: z.enum(["scheduled", "in_progress", "suspended", "adjourned", "completed"]) })).mutation(async ({ input }) => {
+        requirePlenaryDb();
+        const { plenaryEngine } = await import("./config/plenaryEngine");
+        if (!(await plenaryEngine.setSessionStatus(input.sessionId, input.status))) throw new TRPCError({ code: "BAD_REQUEST", message: "The session could not be updated." });
+        return { success: true };
+      }),
+      proposeMotion: officialModuleProcedure("plenary").input(z.object({ sessionId: z.number(), text: z.string().min(5).max(10000), type: z.enum(["main", "amendment", "procedural", "point_of_order", "closure", "adjournment"]).default("main"), amendmentTo: z.number().optional() })).mutation(async ({ ctx, input }) => {
+        requirePlenaryDb();
+        const { plenaryEngine } = await import("./config/plenaryEngine");
+        const r = await plenaryEngine.proposeMotion(input.sessionId, { text: input.text, type: input.type, amendmentTo: input.amendmentTo, proposedById: ctx.user!.id });
+        if (!r) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "The motion could not be saved." });
+        return r;
+      }),
+      motionAction: officialModuleProcedure("plenary").input(z.object({ motionId: z.number(), action: z.enum(["second", "debate", "withdraw"]) })).mutation(async ({ ctx, input }) => {
+        requirePlenaryDb();
+        const { plenaryEngine } = await import("./config/plenaryEngine");
+        const ok =
+          input.action === "second" ? await plenaryEngine.secondMotion(input.motionId, ctx.user!.id)
+          : input.action === "debate" ? await plenaryEngine.startDebate(input.motionId)
+          : await plenaryEngine.withdrawMotion(input.motionId);
+        if (!ok) throw new TRPCError({ code: "BAD_REQUEST", message: "The motion could not be updated." });
+        return { success: true };
+      }),
+      /** Councils with plenary voting rights: the current NGA session's non-revoked voting links (Bylaws 8.7.1). */
+      votingCouncils: officialModuleProcedure("plenary").query(async () => {
+        const ccc = await import("./config/cccEngine");
+        const session = ccc.currentSession();
+        if (!session) return { sessionTitle: null, councils: [] as string[] };
+        return { sessionTitle: session.title, councils: ccc.listAccess(session.id).filter((a) => a.status !== "revoked").map((a) => a.lcName) };
+      }),
+      recordVote: officialModuleProcedure("plenary").input(z.object({
+        sessionId: z.number(),
+        motionId: z.number(),
+        majority: z.enum(["simple", "absolute", "relative", "two_thirds"]),
+        totalRights: z.number().int().min(1).max(1000),
+        present: z.number().int().min(0).max(1000),
+        yes: z.number().int().min(0),
+        no: z.number().int().min(0),
+        abstain: z.number().int().min(0),
+        roll: z.array(z.object({ council: z.string().max(200), vote: z.enum(["yes", "no", "abstain"]) })).max(1000).optional(),
+      })).mutation(async ({ ctx, input }) => {
+        requirePlenaryDb();
+        const { plenaryCheck } = await import("@shared/ccc/voteRules");
+        if (input.yes + input.no + input.abstain > input.present) throw new TRPCError({ code: "BAD_REQUEST", message: "More votes than councils present." });
+        if (input.present > input.totalRights) throw new TRPCError({ code: "BAD_REQUEST", message: "More councils present than hold voting rights." });
+        const check = plenaryCheck({ totalRights: input.totalRights, present: input.present, votesFor: input.yes, votesAgainst: input.no, abstentions: input.abstain, majority: input.majority });
+        const adopted = check.outcome === "passed";
+        const quorumMet = input.present >= Math.ceil(input.totalRights / 3);
+        const { plenaryEngine } = await import("./config/plenaryEngine");
+        const r = await plenaryEngine.recordVote({ sessionId: input.sessionId, motionId: input.motionId, method: input.roll?.length ? `roll_call:${input.majority}` : input.majority, totalEligible: input.totalRights, present: input.present, yes: input.yes, no: input.no, abstain: input.abstain, adopted, quorumMet, roll: input.roll });
+        if (!r) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "The vote could not be saved." });
+        await logAuditEvent({ userId: ctx.user!.id, action: "plenary.vote_recorded", entityType: "motion", entityId: input.motionId, category: "governance", after: { adopted, yes: input.yes, no: input.no, abstain: input.abstain } } as any);
+        return { ...r, adopted, checks: check.checks };
+      }),
+      createResolution: officialModuleProcedure("plenary").input(z.object({ sessionId: z.number(), motionId: z.number(), number: z.string().min(1).max(50), title: z.string().min(3).max(255), text: z.string().min(5).max(20000) })).mutation(async ({ input }) => {
+        requirePlenaryDb();
+        const { plenaryEngine } = await import("./config/plenaryEngine");
+        const r = await plenaryEngine.createResolution(input.sessionId, input.motionId, { number: input.number, title: input.title, text: input.text });
+        if (!r) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "The resolution could not be saved." });
+        return r;
+      }),
+      listResolutions: officialModuleProcedure("plenary").input(z.object({ status: z.string().optional(), limit: z.number().optional() }).optional()).query(async ({ input }) => {
         const { plenaryEngine } = await import("./config/plenaryEngine");
         return plenaryEngine.listResolutions(input ?? {});
       }),
-      stats: officialModuleProcedure("config").query(async () => {
+      stats: officialModuleProcedure("plenary").query(async () => {
         const { plenaryEngine } = await import("./config/plenaryEngine");
         return plenaryEngine.getStats();
       }),

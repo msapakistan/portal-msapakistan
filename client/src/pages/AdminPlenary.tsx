@@ -1,187 +1,217 @@
 import { trpc } from "@/lib/trpc";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
-import {
-  Loader2, Plus, Vote, FileText, Users, Gavel, CheckCircle2,
-  Clock, MessageSquare, AlertTriangle, Eye, Play, Pause,
-  StopCircle, ChevronRight, Hand, ListOrdered, ScrollText,
-  Shield, ArrowUp, ArrowDown, Minus,
+  Loader2, Plus, FileText, Users, Gavel, CheckCircle2, Clock, Play, Pause, StopCircle,
+  ListOrdered, ScrollText, ArrowUp, ArrowDown, Minus, Download,
 } from "lucide-react";
 import { toast } from "sonner";
+import { MAJORITIES, plenaryCheck } from "@shared/ccc/voteRules";
 
-// ─── Types ──────────────────────────────────────────────────────────────
-type MotionStatus = "draft" | "proposed" | "seconded" | "debate" | "amendment" | "vote" | "adopted" | "rejected" | "withdrawn" | "postponed";
-type ProceduralMotion = "adjourn" | "closure" | "postpone" | "referral" | "reconsider" | "suspend" | "point_of_order" | "vote_of_no_confidence";
-type VoteMethod = "simple_majority" | "absolute_majority" | "two_thirds" | "consensus" | "roll_call" | "secret_ballot";
+// ─── Constants ──────────────────────────────────────────────────────────
+const SESSION_TYPES = [
+  { value: "regular", label: "Regular plenary" },
+  { value: "special", label: "Special plenary" },
+  { value: "emergency", label: "Emergency plenary" },
+  { value: "annual", label: "NGA — annual general assembly (§8.1)" },
+] as const;
+
+const MOTION_TYPES = [
+  { value: "main", label: "Main motion" },
+  { value: "amendment", label: "Amendment" },
+  { value: "procedural", label: "Procedural motion (§8.4.11)" },
+  { value: "closure", label: "Closure of debate (§8.4.11(b))" },
+  { value: "adjournment", label: "Adjournment (§8.4.11(d))" },
+  { value: "point_of_order", label: "Point of order (§8.5)" },
+] as const;
+
+const SESSION_STATUS_COLORS: Record<string, string> = {
+  proposed: "bg-gray-100 text-gray-700",
+  scheduled: "bg-blue-100 text-blue-700",
+  in_progress: "bg-emerald-100 text-emerald-700",
+  suspended: "bg-amber-100 text-amber-700",
+  adjourned: "bg-slate-100 text-slate-600",
+  completed: "bg-slate-100 text-slate-600",
+};
 
 const MOTION_STATUS_COLORS: Record<string, string> = {
-  draft: "bg-gray-100 text-gray-700",
   proposed: "bg-blue-100 text-blue-700",
   seconded: "bg-indigo-100 text-indigo-700",
-  debate: "bg-yellow-100 text-yellow-700",
-  amendment: "bg-purple-100 text-purple-700",
-  vote: "bg-orange-100 text-orange-700",
+  under_debate: "bg-yellow-100 text-yellow-700",
+  voting: "bg-orange-100 text-orange-700",
   adopted: "bg-emerald-100 text-emerald-700",
   rejected: "bg-red-100 text-red-700",
   withdrawn: "bg-gray-100 text-gray-500",
-  postponed: "bg-amber-100 text-amber-700",
 };
 
-const SESSION_STATUS_COLORS: Record<string, string> = {
-  draft: "bg-gray-100 text-gray-700",
-  scheduled: "bg-blue-100 text-blue-700",
-  in_progress: "bg-emerald-100 text-emerald-700",
-  paused: "bg-amber-100 text-amber-700",
-  completed: "bg-slate-100 text-slate-600",
-  cancelled: "bg-red-100 text-red-700",
-};
+type Majority = "simple" | "absolute" | "relative" | "two_thirds";
+type RollVote = "yes" | "no" | "abstain";
 
-const PROCEDURAL_MOTIONS: { value: ProceduralMotion; label: string; bylaw: string }[] = [
-  { value: "adjourn", label: "Adjourn", bylaw: "§8.4.11(d)" },
-  { value: "closure", label: "Closure of Debate", bylaw: "§8.4.11(b)" },
-  { value: "postpone", label: "Postpone", bylaw: "§8.4.11(g)" },
-  { value: "referral", label: "Refer to Committee", bylaw: "§8.4.11" },
-  { value: "reconsider", label: "Reconsider", bylaw: "§8.4.11" },
-  { value: "suspend", label: "Suspend Bylaw Paragraph", bylaw: "§8.4.11(l)" },
-  { value: "point_of_order", label: "Point of Order", bylaw: "§8.5" },
-  { value: "vote_of_no_confidence", label: "Vote of No Confidence", bylaw: "§8.4.11(p)" },
-];
-
-const VOTE_METHODS: { value: VoteMethod; label: string }[] = [
-  { value: "simple_majority", label: "Simple Majority (>50%)" },
-  { value: "absolute_majority", label: "Absolute Majority (>50% of total)" },
-  { value: "two_thirds", label: "Two-Thirds Supermajority (§17)" },
-  { value: "consensus", label: "Consensus (No Objection)" },
-  { value: "roll_call", label: "Roll-Call Vote (§8.4.11)" },
-  { value: "secret_ballot", label: "Secret Ballot" },
-];
+const label = (s?: string | null) => (s ?? "").replace(/_/g, " ");
+const onError = (e: { message: string }) => toast.error(e.message);
+const when = (v?: string | Date | null) =>
+  v ? new Date(v).toLocaleString("en-GB", { timeZone: "Asia/Karachi", dateStyle: "medium", timeStyle: "short" }) + " PKT" : "—";
 
 // ─── Component ──────────────────────────────────────────────────────────
 export default function AdminPlenary() {
   const [selectedTab, setSelectedTab] = useState("sessions");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [selectedId, setSelectedId] = useState<number | null>(null);
   const [createSessionOpen, setCreateSessionOpen] = useState(false);
   const [createMotionOpen, setCreateMotionOpen] = useState(false);
-  const [speakerQueueOpen, setSpeakerQueueOpen] = useState(false);
-  const [proceduralMotionOpen, setProceduralMotionOpen] = useState(false);
-  const [rollCallOpen, setRollCallOpen] = useState(false);
-  const [activeSession, setActiveSession] = useState<any>(null);
+  const [voteMotion, setVoteMotion] = useState<any>(null);
+  const [resolutionFor, setResolutionFor] = useState<any>(null);
 
   const [newSession, setNewSession] = useState({
-    title: "", description: "", type: "ordinary",
-    scheduledStart: "", scheduledEnd: "",
-    quorumRequired: 33,
+    title: "", description: "", type: "regular" as (typeof SESSION_TYPES)[number]["value"],
+    scheduledStart: "", scheduledEnd: "", quorumRequired: 33,
   });
-
-  const [newMotion, setNewMotion] = useState({
-    title: "", text: "", type: "resolution",
-    voteMethod: "simple_majority" as VoteMethod,
-    sponsorId: 0, seconderId: 0,
-  });
-
-  const [speakerEntry, setSpeakerEntry] = useState({ delegateId: 0, name: "", priority: "normal" });
-  const [proceduralVote, setProceduralVote] = useState({ type: "" as ProceduralMotion, reason: "" });
-  // §8.7.1: Plenary voting matrix — Permanent/Temporary LC = 1 vote, Candidate LC/CI = 0 votes
-  type DelegateType = "permanent_lc" | "temporary_lc" | "candidate_lc" | "ci";
-  const DELEGATE_TYPES: { id: string; name: string; type: DelegateType; plenaryVotes: number }[] = [
-    { id: "kemu", name: "KEMU LC", type: "permanent_lc", plenaryVotes: 1 },
-    { id: "aku", name: "AKU LC", type: "permanent_lc", plenaryVotes: 1 },
-    { id: "sims", name: "SIMS LC", type: "permanent_lc", plenaryVotes: 1 },
-    { id: "isra", name: "ISRA LC", type: "permanent_lc", plenaryVotes: 1 },
-    { id: "zmdc", name: "ZMDC LC", type: "temporary_lc", plenaryVotes: 1 },
-    { id: "lums", name: "LUMS LC", type: "temporary_lc", plenaryVotes: 1 },
-    { id: "ci_rawalpindi", name: "Rawalpindi CI", type: "ci", plenaryVotes: 0 },
-    { id: "ci_islamabad", name: "Islamabad CI", type: "ci", plenaryVotes: 0 },
-  ];
-  const [rollCallVotes, setRollCallVotes] = useState<Record<string, "yes" | "no" | "abstain">>({});
+  const [newMotion, setNewMotion] = useState({ text: "", type: "main" as (typeof MOTION_TYPES)[number]["value"] });
+  const [vote, setVote] = useState({ majority: "simple" as Majority, mode: "roll" as "roll" | "count", totalRights: 0, present: 0, yes: 0, no: 0, abstain: 0 });
+  const [roll, setRoll] = useState<Record<string, RollVote>>({});
+  const [resolution, setResolution] = useState({ number: "", title: "", text: "" });
+  const [speakerName, setSpeakerName] = useState("");
+  const [speakerPriority, setSpeakerPriority] = useState("normal");
+  const [speakers, setSpeakers] = useState<Array<{ id: number; name: string; priority: string }>>([]);
 
   // ─── Queries ────────────────────────────────────────────────────────
-  const sessionsQuery = trpc.admin.plenary.listSessions.useQuery({
-    status: statusFilter === "all" ? undefined : statusFilter,
-    limit: 50,
-  });
+  const utils = trpc.useUtils();
+  const availability = trpc.admin.plenary.availability.useQuery();
+  const noDatabase = availability.data?.database === false;
+  const sessionsQuery = trpc.admin.plenary.listSessions.useQuery({ status: statusFilter === "all" ? undefined : statusFilter, limit: 50 });
   const resolutionsQuery = trpc.admin.plenary.listResolutions.useQuery({ limit: 50 });
-  const statsQuery = trpc.admin.plenary.stats.useQuery();
+  const detail = trpc.admin.plenary.getSession.useQuery({ sessionId: selectedId ?? 0 }, { enabled: selectedId !== null });
+  const councils = trpc.admin.plenary.votingCouncils.useQuery();
+  const refresh = () => utils.admin.plenary.invalidate();
 
   const createSession = trpc.admin.plenary.createSession.useMutation({
-    onSuccess: () => {
-      toast.success("Session created");
+    onSuccess: (r) => {
+      toast.success("Session scheduled");
       setCreateSessionOpen(false);
-      sessionsQuery.refetch();
-      setNewSession({ title: "", description: "", type: "ordinary", scheduledStart: "", scheduledEnd: "", quorumRequired: 33 });
+      setSelectedId(r.id);
+      setNewSession({ title: "", description: "", type: "regular", scheduledStart: "", scheduledEnd: "", quorumRequired: 33 });
+      void refresh();
     },
-    onError: (err: any) => toast.error(err.message),
+    onError,
+  });
+  const setSessionStatus = trpc.admin.plenary.setSessionStatus.useMutation({ onSuccess: () => { toast.success("Session updated"); void refresh(); }, onError });
+  const proposeMotion = trpc.admin.plenary.proposeMotion.useMutation({
+    onSuccess: () => { toast.success("Motion proposed"); setCreateMotionOpen(false); setNewMotion({ text: "", type: "main" }); void refresh(); },
+    onError,
+  });
+  const motionAction = trpc.admin.plenary.motionAction.useMutation({ onSuccess: () => void refresh(), onError });
+  const recordVote = trpc.admin.plenary.recordVote.useMutation({
+    onSuccess: (r) => { toast.success(r.adopted ? "Motion adopted" : "Motion not adopted"); setVoteMotion(null); setRoll({}); void refresh(); },
+    onError,
+  });
+  const createResolution = trpc.admin.plenary.createResolution.useMutation({
+    onSuccess: () => { toast.success("Resolution recorded"); setResolutionFor(null); void refresh(); },
+    onError,
   });
 
   const sessions = (sessionsQuery.data ?? []) as any[];
   const resolutions = (resolutionsQuery.data ?? []) as any[];
-  const totalSessions = sessions.length;
-  const activeSessions = sessions.filter((s: any) => s.status === "in_progress").length;
-  const totalResolutions = resolutions.length;
-  const adoptedResolutions = resolutions.filter((r: any) => r.status === "adopted").length;
-  const pendingMotions = resolutions.filter((r: any) => ["proposed", "seconded", "debate"].includes(r.status)).length;
+  const session = detail.data as any;
+  const motions = (session?.motions ?? []) as any[];
+  const votes = (session?.votes ?? []) as any[];
+  const councilNames = councils.data?.councils ?? [];
 
-  // ─── Speaker Queue (simulated) ─────────────────────────────────────
-  const [speakerQueue, setSpeakerQueue] = useState<Array<{ id: number; name: string; priority: string; timeLimit: number; spokeAt?: string }>>([]);
-  let speakerIdCounter = 0;
+  // ─── Vote counting (shared bylaws rules, same as CCC Review) ───────
+  const counted =
+    vote.mode === "roll"
+      ? {
+          totalRights: councilNames.length,
+          present: Object.keys(roll).length,
+          yes: Object.values(roll).filter((v) => v === "yes").length,
+          no: Object.values(roll).filter((v) => v === "no").length,
+          abstain: Object.values(roll).filter((v) => v === "abstain").length,
+        }
+      : { totalRights: vote.totalRights, present: vote.present, yes: vote.yes, no: vote.no, abstain: vote.abstain };
+  const check = plenaryCheck({
+    totalRights: counted.totalRights,
+    present: counted.present,
+    votesFor: counted.yes,
+    votesAgainst: counted.no,
+    abstentions: counted.abstain,
+    majority: vote.majority,
+  });
 
-  const addToSpeakerQueue = () => {
-    if (!speakerEntry.name) return;
-    setSpeakerQueue(prev => [...prev, {
-      id: ++speakerIdCounter,
-      name: speakerEntry.name,
-      priority: speakerEntry.priority,
-      timeLimit: speakerEntry.priority === "point_of_order" ? 1 : 3,
-    }]);
-    setSpeakerEntry({ delegateId: 0, name: "", priority: "normal" });
-    toast.success("Added to speaker queue");
+  const openVote = (motion: any) => {
+    setVote((v) => ({ ...v, mode: councilNames.length ? "roll" : "count", totalRights: councilNames.length || v.totalRights }));
+    setRoll({});
+    setVoteMotion(motion);
   };
 
-  const removeFromSpeakerQueue = (id: number) => {
-    setSpeakerQueue(prev => prev.filter(s => s.id !== id));
+  const submitVote = () => {
+    if (!session || !voteMotion) return;
+    recordVote.mutate({
+      sessionId: session.id,
+      motionId: voteMotion.id,
+      majority: vote.majority,
+      ...counted,
+      roll: vote.mode === "roll" ? Object.entries(roll).map(([council, v]) => ({ council, vote: v })) : undefined,
+    });
   };
 
-  const callNextSpeaker = () => {
-    if (speakerQueue.length === 0) return;
-    const next = speakerQueue[0];
-    setSpeakerQueue(prev => prev.slice(1));
-    toast.info(`Floor: ${next.name} (${next.priority})`);
-  };
-
-  // ─── Roll-Call Voting (simulated) ──────────────────────────────────
-  const castRollCallVote = (delegate: string, vote: "yes" | "no" | "abstain") => {
-    setRollCallVotes(prev => ({ ...prev, [delegate]: vote }));
-  };
-
-  const tallyRollCall = () => {
-    let yes = 0, no = 0, abstain = 0, totalWeight = 0;
-    for (const delegate of DELEGATE_TYPES) {
-      const vote = rollCallVotes[delegate.id];
-      if (vote) {
-        totalWeight += delegate.plenaryVotes;
-        if (vote === "yes") yes += delegate.plenaryVotes;
-        else if (vote === "no") no += delegate.plenaryVotes;
-        else abstain += delegate.plenaryVotes;
+  const minutesMarkdown = () => {
+    if (!session) return "";
+    const lines = [
+      `# Minutes: ${session.title}`,
+      "",
+      `- Type: ${label(session.type)}`,
+      `- Scheduled: ${when(session.scheduledStart)} to ${when(session.scheduledEnd)}`,
+      `- Opened: ${when(session.actualStart)}`,
+      `- Closed: ${when(session.actualEnd)}`,
+      `- Chair: ${session.chairName ?? "—"}; Secretary: ${session.secretaryName ?? "—"}`,
+      `- Quorum required: ${session.quorumRequired ?? 33}%`,
+      "",
+      "## Motions",
+      "",
+    ];
+    if (!motions.length) lines.push("No motions were moved.");
+    [...motions].reverse().forEach((m, i) => {
+      lines.push(`${i + 1}. **${label(m.type)}** (${label(m.status)}): ${m.text}`);
+      lines.push(`   - Moved by ${m.proposedByName ?? "—"}${m.secondedByName ? `, seconded by ${m.secondedByName}` : ""}`);
+      const v = votes.find((x) => x.motionId === m.id);
+      if (v) {
+        lines.push(`   - Vote (${label(v.method)}): ${v.result.yes} for, ${v.result.no} against, ${v.result.abstain} abstaining, ${v.result.absent} absent; quorum ${v.quorumMet ? "met" : "not met"}; ${v.result.adopted ? "adopted" : "not adopted"}.`);
+        const rollCall = (v.votes ?? []).filter((r: any) => r.council);
+        if (rollCall.length) lines.push(`   - Roll call: ${rollCall.map((r: any) => `${r.council} ${r.vote}`).join("; ")}`);
       }
+    });
+    const resos = (session.resolutions ?? []) as any[];
+    if (resos.length) {
+      lines.push("", "## Resolutions", "");
+      resos.forEach((r) => lines.push(`- **${r.number}: ${r.title}**: ${r.text}`));
     }
-    return { yes, no, abstain, total: totalWeight, votedCount: Object.keys(rollCallVotes).length };
+    return lines.join("\n");
   };
 
-  const getStatusColor = (status: string) => SESSION_STATUS_COLORS[status] ?? "bg-gray-100 text-gray-600";
-  const getMotionStatusColor = (status: string) => MOTION_STATUS_COLORS[status] ?? "bg-gray-100 text-gray-600";
+  const downloadMinutes = () => {
+    const url = URL.createObjectURL(new Blob([minutesMarkdown()], { type: "text/markdown" }));
+    const a = Object.assign(document.createElement("a"), { href: url, download: `${session.title.replace(/[^\w-]+/g, "-")}-minutes.md` });
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const pickSession = (id: number, tab = "motions") => {
+    setSelectedId(id);
+    setSelectedTab(tab);
+  };
+
+  const needsSession = (
+    <Card className="py-10 text-center">
+      <CardContent className="text-[#5D7086]">Pick a session on the Sessions tab first.</CardContent>
+    </Card>
+  );
 
   return (
     <div className="py-6 space-y-6">
@@ -190,38 +220,35 @@ export default function AdminPlenary() {
         <div>
           <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-[#106E5B]">Governance</p>
           <h1 className="mt-1.5 text-3xl font-extrabold tracking-tight text-[#1B355E]">Plenary Console</h1>
-          <p className="mt-2 text-[#66788D]">§8.4: Parliamentary proceedings, motions, speaker queue, roll-call voting</p>
+          <p className="mt-2 text-[#66788D]">§8.4: sessions, motions, speakers, roll-call votes, resolutions and minutes</p>
         </div>
-        <div className="flex gap-2">
-          <Button variant="outline" onClick={() => setSpeakerQueueOpen(true)}>
-            <Hand className="h-4 w-4 mr-2" /> Speaker Queue
-          </Button>
-          <Button variant="outline" onClick={() => setProceduralMotionOpen(true)}>
-            <AlertTriangle className="h-4 w-4 mr-2" /> Procedural Motion
-          </Button>
-          <Button variant="outline" onClick={() => setRollCallOpen(true)}>
-            <ListOrdered className="h-4 w-4 mr-2" /> Roll-Call Vote
-          </Button>
-          <Button className="bg-[#138A73] hover:bg-[#106E5B] text-white" onClick={() => setCreateSessionOpen(true)}>
-            <Plus className="h-4 w-4 mr-2" /> New Session
-          </Button>
-        </div>
+        <Button className="bg-[#138A73] hover:bg-[#106E5B] text-white" disabled={noDatabase} onClick={() => setCreateSessionOpen(true)}>
+          <Plus className="h-4 w-4 mr-2" aria-hidden /> New Session
+        </Button>
       </div>
 
+      {noDatabase && (
+        <Card role="status" className="border-amber-200 bg-amber-50">
+          <CardContent className="p-4 text-sm text-amber-900">
+            The Plenary Console saves to the portal's database, which isn't connected on this server, so nothing here can be saved yet.
+            Council voting with private links in NGA › CCC Review works without it.
+          </CardContent>
+        </Card>
+      )}
+
       {/* Stats */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
-          { label: "Sessions", value: totalSessions, icon: Users, color: "text-[#106E5B]", bg: "bg-[#E7F4F0]" },
-          { label: "In Progress", value: activeSessions, icon: Play, color: "text-emerald-600", bg: "bg-emerald-50" },
-          { label: "Resolutions", value: totalResolutions, icon: FileText, color: "text-blue-600", bg: "bg-blue-50" },
-          { label: "Adopted", value: adoptedResolutions, icon: CheckCircle2, color: "text-green-600", bg: "bg-green-50" },
-          { label: "Pending", value: pendingMotions, icon: Clock, color: "text-amber-600", bg: "bg-amber-50" },
+          { label: "Sessions", value: sessions.length, icon: Users, color: "text-[#106E5B]", bg: "bg-[#E7F4F0]" },
+          { label: "In progress", value: sessions.filter((s) => s.status === "in_progress").length, icon: Play, color: "text-emerald-600", bg: "bg-emerald-50" },
+          { label: "Resolutions", value: resolutions.length, icon: FileText, color: "text-blue-600", bg: "bg-blue-50" },
+          { label: "Voting councils", value: councilNames.length, icon: CheckCircle2, color: "text-green-600", bg: "bg-green-50" },
         ].map((stat) => (
           <Card key={stat.label}>
             <CardContent className="p-4">
               <div className="flex items-center gap-3">
                 <div className={`flex h-10 w-10 items-center justify-center rounded-lg ${stat.bg}`}>
-                  <stat.icon className={`h-5 w-5 ${stat.color}`} />
+                  <stat.icon className={`h-5 w-5 ${stat.color}`} aria-hidden />
                 </div>
                 <div>
                   <p className="text-2xl font-bold text-[#1B355E]">{stat.value}</p>
@@ -235,72 +262,75 @@ export default function AdminPlenary() {
 
       {/* Tabs */}
       <Tabs value={selectedTab} onValueChange={setSelectedTab}>
-        <TabsList className="border border-[#D9E4E1] bg-[#E9F0EE]">
-          <TabsTrigger value="sessions">Sessions</TabsTrigger>
-          <TabsTrigger value="motions">Motions & Resolutions</TabsTrigger>
-          <TabsTrigger value="speaker_queue">Speaker Queue</TabsTrigger>
-          <TabsTrigger value="votes">Voting Record</TabsTrigger>
-          <TabsTrigger value="minutes">Minutes</TabsTrigger>
-        </TabsList>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <TabsList className="border border-[#D9E4E1] bg-[#E9F0EE]">
+            <TabsTrigger value="sessions">Sessions</TabsTrigger>
+            <TabsTrigger value="motions">Motions</TabsTrigger>
+            <TabsTrigger value="speaker_queue">Speakers</TabsTrigger>
+            <TabsTrigger value="votes">Voting Record</TabsTrigger>
+            <TabsTrigger value="minutes">Minutes</TabsTrigger>
+          </TabsList>
+          {session && <p className="text-sm text-[#5D7086]">Working on: <strong className="text-[#1B355E]">{session.title}</strong></p>}
+        </div>
 
-        {/* ─── Sessions Tab ──────────────────────────────────────── */}
+        {/* ─── Sessions ─── */}
         <TabsContent value="sessions" className="space-y-4">
-          <div className="flex items-center gap-4">
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="w-48"><SelectValue placeholder="Filter by status" /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Statuses</SelectItem>
-                <SelectItem value="draft">Draft</SelectItem>
-                <SelectItem value="scheduled">Scheduled</SelectItem>
-                <SelectItem value="in_progress">In Progress</SelectItem>
-                <SelectItem value="completed">Completed</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+          <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <SelectTrigger className="w-48" aria-label="Filter by status"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All statuses</SelectItem>
+              {Object.keys(SESSION_STATUS_COLORS).map((s) => <SelectItem key={s} value={s}>{label(s)}</SelectItem>)}
+            </SelectContent>
+          </Select>
 
           {sessionsQuery.isLoading ? (
-            <Card className="py-16 text-center"><CardContent><Loader2 className="mx-auto h-8 w-8 animate-spin text-[#138A73]" /></CardContent></Card>
+            <Card className="py-16 text-center"><CardContent><Loader2 className="mx-auto h-8 w-8 animate-spin text-[#138A73]" aria-label="Loading" /></CardContent></Card>
           ) : sessions.length === 0 ? (
-            <Card className="py-12 text-center"><CardContent><Gavel className="mx-auto mb-4 h-12 w-12 text-[#8A9BAE]" /><p className="text-[#5D7086]">No plenary sessions yet.</p></CardContent></Card>
+            <Card className="py-12 text-center"><CardContent><Gavel className="mx-auto mb-4 h-12 w-12 text-[#8A9BAE]" aria-hidden /><p className="text-[#5D7086]">No plenary sessions yet.</p></CardContent></Card>
           ) : (
             <div className="space-y-4">
-              {sessions.map((session: any) => (
-                <Card key={session.id} className="hover:shadow-md transition-shadow">
+              {sessions.map((s) => (
+                <Card key={s.id} className={s.id === selectedId ? "border-[#138A73]" : ""}>
                   <CardContent className="p-6">
                     <div className="flex items-start justify-between mb-3">
                       <div className="flex-1">
-                        <h3 className="text-lg font-semibold text-[#1B355E]">{session.title}</h3>
-                        {session.description && <p className="text-sm text-[#5D7086] mt-1">{session.description}</p>}
+                        <h3 className="text-lg font-semibold text-[#1B355E]">{s.title}</h3>
+                        {s.description && <p className="text-sm text-[#5D7086] mt-1">{s.description}</p>}
                       </div>
                       <div className="flex gap-2">
-                        <Badge className={`border ${getStatusColor(session.status)}`}>{session.status?.replace(/_/g, " ")}</Badge>
-                        {session.type === "annual" && <Badge className="border bg-blue-100 text-blue-700 border-blue-200">§8.1 NGA</Badge>}
-                        {session.type === "presidents_session" && <Badge className="border bg-purple-100 text-purple-700 border-purple-200">§8.9</Badge>}
+                        <Badge className={SESSION_STATUS_COLORS[s.status] ?? ""}>{label(s.status)}</Badge>
+                        {s.type === "annual" && <Badge className="bg-blue-100 text-blue-700">§8.1 NGA</Badge>}
                       </div>
                     </div>
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm text-[#5D7086]">
-                      <div><span className="text-[#8A9BAE]">Start:</span> {new Date(session.scheduledStart).toLocaleString()}</div>
-                      <div><span className="text-[#8A9BAE]">End:</span> {new Date(session.scheduledEnd).toLocaleString()}</div>
-                      <div><span className="text-[#8A9BAE]">Type:</span> {session.type?.replace(/_/g, " ")}</div>
-                      <div><span className="text-[#8A9BAE]">Quorum:</span> {session.quorumRequired}%</div>
+                      <div><span className="text-[#8A9BAE]">Start:</span> {when(s.scheduledStart)}</div>
+                      <div><span className="text-[#8A9BAE]">End:</span> {when(s.scheduledEnd)}</div>
+                      <div><span className="text-[#8A9BAE]">Type:</span> {label(s.type)}</div>
+                      <div><span className="text-[#8A9BAE]">Quorum:</span> {s.quorumRequired ?? 33}%</div>
                     </div>
-                    {session.status === "scheduled" && (
-                      <div className="mt-4 flex gap-2">
-                        <Button size="sm" className="bg-emerald-600 text-white hover:bg-emerald-700" onClick={() => toast.success("Session started")}>
-                          <Play className="h-3 w-3 mr-1" /> Start Session
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      <Button size="sm" variant="outline" onClick={() => pickSession(s.id)}>Open motions</Button>
+                      {["proposed", "scheduled", "suspended"].includes(s.status) && (
+                        <Button size="sm" className="bg-emerald-600 text-white hover:bg-emerald-700" disabled={setSessionStatus.isPending} onClick={() => setSessionStatus.mutate({ sessionId: s.id, status: "in_progress" })}>
+                          <Play className="h-3 w-3 mr-1" aria-hidden /> {s.status === "suspended" ? "Resume" : "Start session"}
                         </Button>
-                      </div>
-                    )}
-                    {session.status === "in_progress" && (
-                      <div className="mt-4 flex gap-2">
-                        <Button size="sm" variant="outline" onClick={() => toast.info("Session paused")}>
-                          <Pause className="h-3 w-3 mr-1" /> Pause
-                        </Button>
-                        <Button size="sm" className="bg-red-600 text-white hover:bg-red-700" onClick={() => toast.success("Session ended")}>
-                          <StopCircle className="h-3 w-3 mr-1" /> End Session
-                        </Button>
-                      </div>
-                    )}
+                      )}
+                      {s.status === "in_progress" && (
+                        <>
+                          <Button size="sm" variant="outline" disabled={setSessionStatus.isPending} onClick={() => setSessionStatus.mutate({ sessionId: s.id, status: "suspended" })}>
+                            <Pause className="h-3 w-3 mr-1" aria-hidden /> Suspend
+                          </Button>
+                          <Button
+                            size="sm"
+                            className="bg-red-600 text-white hover:bg-red-700"
+                            disabled={setSessionStatus.isPending}
+                            onClick={() => window.confirm(`Close "${s.title}"? This records the end time.`) && setSessionStatus.mutate({ sessionId: s.id, status: "completed" })}
+                          >
+                            <StopCircle className="h-3 w-3 mr-1" aria-hidden /> Close session
+                          </Button>
+                        </>
+                      )}
+                    </div>
                   </CardContent>
                 </Card>
               ))}
@@ -308,354 +338,365 @@ export default function AdminPlenary() {
           )}
         </TabsContent>
 
-        {/* ─── Motions Tab ──────────────────────────────────────── */}
+        {/* ─── Motions ─── */}
         <TabsContent value="motions" className="space-y-4">
-          <div className="flex justify-between items-center">
-            <h3 className="text-lg font-semibold text-[#1B355E]">Motions & Resolutions</h3>
-            <Button size="sm" className="bg-[#138A73] text-white" onClick={() => setCreateMotionOpen(true)}>
-              <Plus className="h-3 w-3 mr-1" /> New Motion
-            </Button>
-          </div>
-          {resolutionsQuery.isLoading ? (
-            <Card className="py-16 text-center"><CardContent><Loader2 className="mx-auto h-8 w-8 animate-spin text-[#138A73]" /></CardContent></Card>
-          ) : resolutions.length === 0 ? (
-            <Card className="py-12 text-center"><CardContent><FileText className="mx-auto mb-4 h-12 w-12 text-[#8A9BAE]" /><p className="text-[#5D7086]">No motions yet. Propose one to get started.</p></CardContent></Card>
-          ) : (
-            <div className="space-y-3">
-              {resolutions.map((res: any) => (
-                <Card key={res.id} className="hover:shadow-md transition-shadow">
-                  <CardContent className="p-5">
-                    <div className="flex items-start justify-between">
-                      <div className="flex-1">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-xs text-[#106E5B] bg-[#E7F4F0] px-2 py-0.5 rounded">{res.number}</span>
-                          <h4 className="font-semibold text-[#1B355E]">{res.title}</h4>
-                        </div>
-                        <p className="text-sm text-[#5D7086] mt-1 line-clamp-2">{res.text}</p>
-                        <div className="flex gap-3 mt-2 text-xs text-[#8A9BAE]">
-                          {res.sponsor && <span>Sponsor: {res.sponsor}</span>}
-                          {res.voteMethod && <span>Vote: {res.voteMethod}</span>}
-                        </div>
-                      </div>
-                      <Badge className={`ml-3 border ${getMotionStatusColor(res.status)}`}>{res.status}</Badge>
-                    </div>
-                    {/* Quick Actions */}
-                    {res.status === "proposed" && (
-                      <div className="mt-3 flex gap-2 border-t border-[#E7F4F0] pt-3">
-                        <Button size="sm" variant="outline" onClick={() => toast.success("Motion seconded")}>Second</Button>
-                        <Button size="sm" variant="outline" onClick={() => toast.info("Motion withdrawn")}>Withdraw</Button>
-                      </div>
-                    )}
-                    {res.status === "seconded" && (
-                      <div className="mt-3 flex gap-2 border-t border-[#E7F4F0] pt-3">
-                        <Button size="sm" className="bg-blue-600 text-white" onClick={() => toast.success("Debate opened")}>Open Debate</Button>
-                        <Button size="sm" variant="outline" onClick={() => toast.info("Amendment proposed")}>Propose Amendment</Button>
-                      </div>
-                    )}
-                    {res.status === "debate" && (
-                      <div className="mt-3 flex gap-2 border-t border-[#E7F4F0] pt-3">
-                        <Button size="sm" className="bg-orange-600 text-white" onClick={() => toast.success("Vote called")}>Call Vote</Button>
-                        <Button size="sm" variant="outline" onClick={() => toast.info("Closure motion")}>Closure</Button>
-                        <Button size="sm" variant="outline" onClick={() => toast.info("Postponed")}>Postpone</Button>
-                      </div>
-                    )}
-                    {res.status === "vote" && (
-                      <div className="mt-3 flex gap-2 border-t border-[#E7F4F0] pt-3">
-                        <Button size="sm" className="bg-emerald-600 text-white" onClick={() => toast.success("Motion adopted")}>Adopt</Button>
-                        <Button size="sm" className="bg-red-600 text-white" onClick={() => toast.success("Motion rejected")}>Reject</Button>
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
+          {!session ? needsSession : (
+            <>
+              <div className="flex justify-between items-center">
+                <h3 className="text-lg font-semibold text-[#1B355E]">Motions</h3>
+                <Button
+                  size="sm"
+                  className="bg-[#138A73] text-white"
+                  disabled={session.status !== "in_progress"}
+                  title={session.status === "in_progress" ? undefined : "Start the session to take motions"}
+                  onClick={() => setCreateMotionOpen(true)}
+                >
+                  <Plus className="h-3 w-3 mr-1" aria-hidden /> Move a motion
+                </Button>
+              </div>
+              {motions.length === 0 ? (
+                <Card className="py-12 text-center"><CardContent><FileText className="mx-auto mb-4 h-12 w-12 text-[#8A9BAE]" aria-hidden /><p className="text-[#5D7086]">No motions yet.</p></CardContent></Card>
+              ) : (
+                <div className="space-y-3">
+                  {motions.map((m) => {
+                    const done = ["adopted", "rejected", "withdrawn"].includes(m.status);
+                    const hasResolution = (session.resolutions ?? []).some((r: any) => r.motionId === m.id);
+                    return (
+                      <Card key={m.id}>
+                        <CardContent className="p-5">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex-1">
+                              <Badge variant="outline" className="capitalize mb-1">{label(m.type)}</Badge>
+                              <p className="text-sm text-[#33475B] whitespace-pre-wrap">{m.text}</p>
+                              <p className="text-xs text-[#8A9BAE] mt-2">
+                                Moved by {m.proposedByName ?? "—"}{m.secondedByName ? ` · seconded by ${m.secondedByName}` : ""}
+                              </p>
+                            </div>
+                            <Badge className={MOTION_STATUS_COLORS[m.status] ?? ""}>{label(m.status)}</Badge>
+                          </div>
+                          {!done && session.status === "in_progress" && (
+                            <div className="mt-3 flex flex-wrap gap-2 border-t border-[#E7F4F0] pt-3">
+                              {m.status === "proposed" && <Button size="sm" variant="outline" disabled={motionAction.isPending} onClick={() => motionAction.mutate({ motionId: m.id, action: "second" })}>Second</Button>}
+                              {m.status === "seconded" && <Button size="sm" className="bg-blue-600 text-white" disabled={motionAction.isPending} onClick={() => motionAction.mutate({ motionId: m.id, action: "debate" })}>Open debate</Button>}
+                              {["seconded", "under_debate"].includes(m.status) && <Button size="sm" className="bg-orange-600 text-white" onClick={() => openVote(m)}>Take the vote</Button>}
+                              <Button size="sm" variant="outline" disabled={motionAction.isPending} onClick={() => window.confirm("Withdraw this motion?") && motionAction.mutate({ motionId: m.id, action: "withdraw" })}>Withdraw</Button>
+                            </div>
+                          )}
+                          {m.status === "adopted" && !hasResolution && (
+                            <div className="mt-3 border-t border-[#E7F4F0] pt-3">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  setResolution({ number: `NGA/${new Date().getFullYear()}/${String((resolutions.length ?? 0) + 1).padStart(2, "0")}`, title: "", text: m.text });
+                                  setResolutionFor(m);
+                                }}
+                              >
+                                Record as resolution
+                              </Button>
+                            </div>
+                          )}
+                        </CardContent>
+                      </Card>
+                    );
+                  })}
+                </div>
+              )}
+            </>
           )}
         </TabsContent>
 
-        {/* ─── Speaker Queue Tab ─────────────────────────────────── */}
+        {/* ─── Speakers ─── */}
         <TabsContent value="speaker_queue" className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle className="text-lg text-[#1B355E] flex items-center gap-2">
-                <ListOrdered className="h-5 w-5" /> Speaker Queue ({speakerQueue.length})
-              </CardTitle>
+              <CardTitle className="text-lg text-[#1B355E] flex items-center gap-2"><ListOrdered className="h-5 w-5" aria-hidden /> Speakers ({speakers.length})</CardTitle>
+              <CardDescription>The chair's working list for this screen. It isn't saved, so keep this tab open during the session.</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="flex gap-2 mb-4">
-                <Input placeholder="Delegate name" value={speakerEntry.name} onChange={(e) => setSpeakerEntry({ ...speakerEntry, name: e.target.value })} className="flex-1" />
-                <Select value={speakerEntry.priority} onValueChange={(v) => setSpeakerEntry({ ...speakerEntry, priority: v })}>
-                  <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
+              <div className="flex flex-col gap-2 mb-4 sm:flex-row">
+                <Input aria-label="Delegate name" placeholder="Delegate name" value={speakerName} onChange={(e) => setSpeakerName(e.target.value)} className="flex-1" />
+                <Select value={speakerPriority} onValueChange={setSpeakerPriority}>
+                  <SelectTrigger className="sm:w-48" aria-label="Kind of intervention"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="normal">Normal</SelectItem>
-                    <SelectItem value="right_of_reply">Right of Reply</SelectItem>
-                    <SelectItem value="point_of_order">Point of Order (§8.5)</SelectItem>
+                    <SelectItem value="normal">Speaker</SelectItem>
+                    <SelectItem value="right_of_reply">Right of reply</SelectItem>
+                    <SelectItem value="point_of_order">Point of order (§8.5)</SelectItem>
                   </SelectContent>
                 </Select>
-                <Button onClick={addToSpeakerQueue} disabled={!speakerEntry.name}>Add</Button>
-                <Button variant="outline" onClick={callNextSpeaker} disabled={speakerQueue.length === 0}>Call Next</Button>
+                <Button
+                  disabled={!speakerName.trim()}
+                  onClick={() => {
+                    const entry = { id: Date.now(), name: speakerName.trim(), priority: speakerPriority };
+                    // Points of order go to the front of the list (§8.5).
+                    setSpeakers((prev) => (speakerPriority === "point_of_order" ? [entry, ...prev] : [...prev, entry]));
+                    setSpeakerName("");
+                    setSpeakerPriority("normal");
+                  }}
+                >
+                  Add
+                </Button>
+                <Button variant="outline" disabled={!speakers.length} onClick={() => setSpeakers((prev) => prev.slice(1))}>Next speaker</Button>
               </div>
-              {speakerQueue.length === 0 ? (
-                <p className="text-center py-8 text-[#5D7086]">Speaker queue is empty</p>
+              {speakers.length === 0 ? (
+                <p className="text-center py-8 text-[#5D7086]">No one is waiting to speak.</p>
               ) : (
-                <div className="space-y-2">
-                  {speakerQueue.map((speaker, idx) => (
-                    <div key={speaker.id} className={`flex items-center gap-3 rounded-lg border p-3 ${idx === 0 ? "border-[#138A73] bg-[#F0FAF7]" : "border-[#E7F4F0]"}`}>
+                <ol className="space-y-2">
+                  {speakers.map((sp, idx) => (
+                    <li key={sp.id} className={`flex items-center gap-3 rounded-lg border p-3 ${idx === 0 ? "border-[#138A73] bg-[#F0FAF7]" : "border-[#E7F4F0]"}`}>
                       <span className="text-lg font-bold text-[#1B355E] w-8 text-center">{idx + 1}</span>
                       <div className="flex-1">
-                        <p className="font-medium text-[#1B355E]">{speaker.name}</p>
-                        <p className="text-xs text-[#5D7086]">{speaker.priority.replace(/_/g, " ")} • {speaker.timeLimit}min limit</p>
+                        <p className="font-medium text-[#1B355E]">{sp.name}</p>
+                        <p className="text-xs text-[#5D7086]">{label(sp.priority === "normal" ? "speaker" : sp.priority)}</p>
                       </div>
-                      {idx === 0 && <Badge className="bg-emerald-100 text-emerald-700">Speaking</Badge>}
-                      <Button size="sm" variant="ghost" onClick={() => removeFromSpeakerQueue(speaker.id)}>×</Button>
-                    </div>
+                      {idx === 0 && <Badge className="bg-emerald-100 text-emerald-700">Has the floor</Badge>}
+                      <Button size="sm" variant="ghost" aria-label={`Remove ${sp.name}`} onClick={() => setSpeakers((prev) => prev.filter((x) => x.id !== sp.id))}>×</Button>
+                    </li>
                   ))}
-                </div>
+                </ol>
               )}
             </CardContent>
           </Card>
         </TabsContent>
 
-        {/* ─── Voting Record Tab ─────────────────────────────────── */}
+        {/* ─── Voting record ─── */}
         <TabsContent value="votes" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-lg text-[#1B355E]">Voting Record</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-sm text-[#5D7086] mb-4">All adopted and rejected resolutions with voting tallies</p>
-              {resolutions.filter(r => ["adopted", "rejected"].includes(r.status)).length === 0 ? (
-                <p className="text-center py-8 text-[#5D7086]">No completed votes yet</p>
-              ) : (
-                <div className="space-y-3">
-                  {resolutions.filter(r => ["adopted", "rejected"].includes(r.status)).map((res: any) => (
-                    <div key={res.id} className="flex items-center gap-4 rounded-lg border border-[#E7F4F0] p-4">
-                      <div className={`rounded-lg p-2.5 ${res.status === "adopted" ? "bg-emerald-50" : "bg-red-50"}`}>
-                        {res.status === "adopted" ? <CheckCircle2 className="h-5 w-5 text-emerald-600" /> : <AlertTriangle className="h-5 w-5 text-red-600" />}
-                      </div>
-                      <div className="flex-1">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-xs text-[#106E5B] bg-[#E7F4F0] px-2 py-0.5 rounded">{res.number}</span>
-                          <h4 className="font-semibold text-[#1B355E]">{res.title}</h4>
+          {!session ? needsSession : (
+            <Card>
+              <CardHeader><CardTitle className="text-lg text-[#1B355E]">Voting Record</CardTitle></CardHeader>
+              <CardContent>
+                {votes.length === 0 ? (
+                  <p className="text-center py-8 text-[#5D7086]">No votes taken in this session yet.</p>
+                ) : (
+                  <div className="space-y-3">
+                    {votes.map((v) => {
+                      const m = motions.find((x) => x.id === v.motionId);
+                      const rollCall = (v.votes ?? []).filter((r: any) => r.council);
+                      return (
+                        <div key={v.id} className="rounded-lg border border-[#E7F4F0] p-4">
+                          <div className="flex items-center gap-2">
+                            <Badge className={v.result.adopted ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-700"}>{v.result.adopted ? "Adopted" : "Not adopted"}</Badge>
+                            <span className="text-xs text-[#5D7086]">{label(v.method)} · {when(v.endedAt)}</span>
+                          </div>
+                          <p className="mt-2 text-sm text-[#33475B] line-clamp-2">{m?.text ?? `Motion #${v.motionId}`}</p>
+                          <p className="mt-1 text-xs text-[#5D7086]">
+                            {v.result.yes} for · {v.result.no} against · {v.result.abstain} abstaining · {v.result.absent} absent · quorum {v.quorumMet ? "met" : "not met"}
+                          </p>
+                          {rollCall.length > 0 && (
+                            <p className="mt-1 text-xs text-[#5D7086]">Roll call: {rollCall.map((r: any) => `${r.council} ${r.vote}`).join("; ")}</p>
+                          )}
                         </div>
-                        <div className="flex gap-4 mt-1 text-xs text-[#5D7086]">
-                          <span>Method: {res.voteMethod || "simple_majority"}</span>
-                          <span>Status: <Badge className={`text-[10px] ${res.status === "adopted" ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-700"}`}>{res.status}</Badge></span>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
+                      );
+                    })}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
         </TabsContent>
 
-        {/* ─── Minutes Tab ──────────────────────────────────────── */}
+        {/* ─── Minutes ─── */}
         <TabsContent value="minutes" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-lg text-[#1B355E] flex items-center gap-2">
-                <ScrollText className="h-5 w-5" /> Session Minutes
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-sm text-[#5D7086] mb-4">§110: Structured minutes with attendance, motions, speakers, votes, and decisions</p>
-              {sessions.length === 0 ? (
-                <p className="text-center py-8 text-[#5D7086]">No sessions to generate minutes for</p>
-              ) : (
-                <div className="space-y-3">
-                  {sessions.map((session: any) => (
-                    <div key={session.id} className="flex items-center justify-between rounded-lg border border-[#E7F4F0] p-4">
-                      <div>
-                        <h4 className="font-semibold text-[#1B355E]">{session.title}</h4>
-                        <p className="text-xs text-[#5D7086]">{new Date(session.scheduledStart).toLocaleDateString()} • {session.status}</p>
-                      </div>
-                      <Button size="sm" variant="outline" onClick={() => toast.info("Minutes generation coming soon")}>
-                        <ScrollText className="h-3 w-3 mr-1" /> Generate
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
+          {!session ? needsSession : (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg text-[#1B355E] flex items-center gap-2"><ScrollText className="h-5 w-5" aria-hidden /> Minutes</CardTitle>
+                <CardDescription>Drafted from the session record: times, motions, movers, votes and resolutions.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <Textarea aria-label="Minutes draft" readOnly rows={16} value={minutesMarkdown()} className="font-mono text-xs" />
+                <Button variant="outline" onClick={downloadMinutes}><Download className="h-4 w-4 mr-2" aria-hidden /> Download minutes (.md)</Button>
+              </CardContent>
+            </Card>
+          )}
         </TabsContent>
       </Tabs>
 
-      {/* ─── Create Session Dialog ─────────────────────────────── */}
+      {/* ─── Create Session ─── */}
       <Dialog open={createSessionOpen} onOpenChange={setCreateSessionOpen}>
         <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
-          <DialogHeader><DialogTitle>Create Plenary Session</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>Schedule a plenary session</DialogTitle></DialogHeader>
           <div className="space-y-4 py-4">
-            <div><label className="text-sm font-medium text-[#1B355E]">Title *</label><Input value={newSession.title} onChange={(e) => setNewSession({ ...newSession, title: e.target.value })} placeholder="Session title" className="mt-1" /></div>
-            <div><label className="text-sm font-medium text-[#1B355E]">Description</label><Textarea value={newSession.description} onChange={(e) => setNewSession({ ...newSession, description: e.target.value })} rows={2} className="mt-1" /></div>
-            <div><label className="text-sm font-medium text-[#1B355E]">Type</label>
-              <Select value={newSession.type} onValueChange={(v) => setNewSession({ ...newSession, type: v })}>
-                <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="ordinary">Ordinary Plenary</SelectItem>
-                  <SelectItem value="extraordinary">Extraordinary Plenary</SelectItem>
-                  <SelectItem value="annual">NGA — Annual General Assembly (§8.1)</SelectItem>
-                  <SelectItem value="presidents_session">Presidents' Session (§8.9)</SelectItem>
-                  <SelectItem value="standing_committee">Standing Committee (§10.2)</SelectItem>
-                </SelectContent>
+            <div className="space-y-1"><Label htmlFor="ps-title">Title *</Label><Input id="ps-title" value={newSession.title} onChange={(e) => setNewSession({ ...newSession, title: e.target.value })} /></div>
+            <div className="space-y-1"><Label htmlFor="ps-desc">Description</Label><Textarea id="ps-desc" value={newSession.description} onChange={(e) => setNewSession({ ...newSession, description: e.target.value })} rows={2} /></div>
+            <div className="space-y-1">
+              <Label htmlFor="ps-type">Type</Label>
+              <Select value={newSession.type} onValueChange={(v) => setNewSession({ ...newSession, type: v as typeof newSession.type })}>
+                <SelectTrigger id="ps-type"><SelectValue /></SelectTrigger>
+                <SelectContent>{SESSION_TYPES.map((t) => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}</SelectContent>
               </Select>
             </div>
-            <div><label className="text-sm font-medium text-[#1B355E]">Quorum Required (%)</label><Input type="number" value={newSession.quorumRequired} onChange={(e) => setNewSession({ ...newSession, quorumRequired: Number(e.target.value) })} className="mt-1" /></div>
+            <div className="space-y-1"><Label htmlFor="ps-quorum">Quorum required (%)</Label><Input id="ps-quorum" type="number" min={1} max={100} value={newSession.quorumRequired} onChange={(e) => setNewSession({ ...newSession, quorumRequired: Number(e.target.value) })} /></div>
             <div className="grid grid-cols-2 gap-4">
-              <div><label className="text-sm font-medium text-[#1B355E]">Start *</label><Input type="datetime-local" value={newSession.scheduledStart} onChange={(e) => setNewSession({ ...newSession, scheduledStart: e.target.value })} className="mt-1" /></div>
-              <div><label className="text-sm font-medium text-[#1B355E]">End *</label><Input type="datetime-local" value={newSession.scheduledEnd} onChange={(e) => setNewSession({ ...newSession, scheduledEnd: e.target.value })} className="mt-1" /></div>
+              <div className="space-y-1"><Label htmlFor="ps-start">Start *</Label><Input id="ps-start" type="datetime-local" value={newSession.scheduledStart} onChange={(e) => setNewSession({ ...newSession, scheduledStart: e.target.value })} /></div>
+              <div className="space-y-1"><Label htmlFor="ps-end">End *</Label><Input id="ps-end" type="datetime-local" value={newSession.scheduledEnd} onChange={(e) => setNewSession({ ...newSession, scheduledEnd: e.target.value })} /></div>
             </div>
+            <p className="text-xs text-[#5D7086]">You'll be recorded as chair and secretary.</p>
             <div className="flex justify-end gap-2">
               <Button variant="outline" onClick={() => setCreateSessionOpen(false)}>Cancel</Button>
-              <Button className="bg-[#138A73] text-white" onClick={() => createSession.mutate({
-                ...newSession,
-                scheduledStart: new Date(newSession.scheduledStart),
-                scheduledEnd: new Date(newSession.scheduledEnd),
-                chairId: 1, secretaryId: 1,
-              })} disabled={!newSession.title || !newSession.scheduledStart || createSession.isPending}>
-                {createSession.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null} Create
+              <Button
+                className="bg-[#138A73] text-white"
+                disabled={newSession.title.trim().length < 3 || !newSession.scheduledStart || !newSession.scheduledEnd || createSession.isPending}
+                onClick={() =>
+                  createSession.mutate({
+                    title: newSession.title.trim(),
+                    description: newSession.description || undefined,
+                    type: newSession.type,
+                    quorumRequired: newSession.quorumRequired,
+                    scheduledStart: new Date(newSession.scheduledStart),
+                    scheduledEnd: new Date(newSession.scheduledEnd),
+                  })
+                }
+              >
+                {createSession.isPending && <Loader2 className="h-4 w-4 animate-spin mr-2" aria-hidden />} Schedule
               </Button>
             </div>
           </div>
         </DialogContent>
       </Dialog>
 
-      {/* ─── Create Motion Dialog ──────────────────────────────── */}
+      {/* ─── Move a motion ─── */}
       <Dialog open={createMotionOpen} onOpenChange={setCreateMotionOpen}>
         <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
-          <DialogHeader><DialogTitle>Propose Motion</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>Move a motion</DialogTitle></DialogHeader>
           <div className="space-y-4 py-4">
-            <div><label className="text-sm font-medium text-[#1B355E]">Title *</label><Input value={newMotion.title} onChange={(e) => setNewMotion({ ...newMotion, title: e.target.value })} placeholder="Motion title" className="mt-1" /></div>
-            <div><label className="text-sm font-medium text-[#1B355E]">Text *</label><Textarea value={newMotion.text} onChange={(e) => setNewMotion({ ...newMotion, text: e.target.value })} rows={4} placeholder="Full text of the motion..." className="mt-1" /></div>
-            <div><label className="text-sm font-medium text-[#1B355E]">Type</label>
-              <Select value={newMotion.type} onValueChange={(v) => setNewMotion({ ...newMotion, type: v })}>
-                <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="resolution">Resolution</SelectItem>
-                  <SelectItem value="bylaw_change">Bylaw Change Proposal (§17)</SelectItem>
-                  <SelectItem value="bylaw_suspension">Bylaw Suspension (§17.1)</SelectItem>
-                  <SelectItem value="motion">Simple Motion</SelectItem>
-                </SelectContent>
+            <div className="space-y-1">
+              <Label htmlFor="pm-type">Kind of motion</Label>
+              <Select value={newMotion.type} onValueChange={(v) => setNewMotion({ ...newMotion, type: v as typeof newMotion.type })}>
+                <SelectTrigger id="pm-type"><SelectValue /></SelectTrigger>
+                <SelectContent>{MOTION_TYPES.map((t) => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}</SelectContent>
               </Select>
             </div>
-            <div><label className="text-sm font-medium text-[#1B355E]">Vote Method</label>
-              <Select value={newMotion.voteMethod} onValueChange={(v: any) => setNewMotion({ ...newMotion, voteMethod: v })}>
-                <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {VOTE_METHODS.map(m => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
+            <div className="space-y-1"><Label htmlFor="pm-text">Text of the motion *</Label><Textarea id="pm-text" value={newMotion.text} onChange={(e) => setNewMotion({ ...newMotion, text: e.target.value })} rows={5} /></div>
             <div className="flex justify-end gap-2">
               <Button variant="outline" onClick={() => setCreateMotionOpen(false)}>Cancel</Button>
-              <Button className="bg-[#138A73] text-white" onClick={() => { toast.success("Motion proposed"); setCreateMotionOpen(false); }} disabled={!newMotion.title || !newMotion.text}>
-                Propose Motion
+              <Button className="bg-[#138A73] text-white" disabled={!session || newMotion.text.trim().length < 5 || proposeMotion.isPending} onClick={() => session && proposeMotion.mutate({ sessionId: session.id, text: newMotion.text.trim(), type: newMotion.type })}>
+                Move motion
               </Button>
             </div>
           </div>
         </DialogContent>
       </Dialog>
 
-      {/* ─── Speaker Queue Dialog ──────────────────────────────── */}
-      <Dialog open={speakerQueueOpen} onOpenChange={setSpeakerQueueOpen}>
-        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
-          <DialogHeader><DialogTitle>Speaker Queue — §8.4</DialogTitle></DialogHeader>
-          <div className="space-y-4 py-4">
-            <p className="text-sm text-[#5D7086]">Chair controls: open/close speakers, speaking time, priority categories, points of order</p>
-            <div className="flex gap-2">
-              <Button variant="outline" onClick={() => toast.success("Speakers opened")}><Play className="h-3 w-3 mr-1" /> Open Speakers</Button>
-              <Button variant="outline" onClick={() => toast.info("Speakers closed")}><StopCircle className="h-3 w-3 mr-1" /> Close Speakers</Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* ─── Procedural Motion Dialog ──────────────────────────── */}
-      <Dialog open={proceduralMotionOpen} onOpenChange={setProceduralMotionOpen}>
-        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
-          <DialogHeader><DialogTitle>Procedural Motion — §8.4.11</DialogTitle></DialogHeader>
-          <div className="space-y-4 py-4">
-            <p className="text-sm text-[#5D7086]">Parliamentary procedural motions available to delegates</p>
-            <div><label className="text-sm font-medium text-[#1B355E]">Motion Type</label>
-              <Select value={proceduralVote.type} onValueChange={(v) => setProceduralVote({ ...proceduralVote, type: v as ProceduralMotion })}>
-                <SelectTrigger className="mt-1"><SelectValue placeholder="Select motion" /></SelectTrigger>
-                <SelectContent>
-                  {PROCEDURAL_MOTIONS.map(m => <SelectItem key={m.value} value={m.value}>{m.label} ({m.bylaw})</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
-            <div><label className="text-sm font-medium text-[#1B355E]">Reason / Justification</label><Textarea value={proceduralVote.reason} onChange={(e) => setProceduralVote({ ...proceduralVote, reason: e.target.value })} rows={2} className="mt-1" /></div>
-            <div className="flex justify-end gap-2">
-              <Button variant="outline" onClick={() => setProceduralMotionOpen(false)}>Cancel</Button>
-              <Button className="bg-[#138A73] text-white" onClick={() => { toast.success(`Procedural motion: ${proceduralVote.type}`); setProceduralMotionOpen(false); }} disabled={!proceduralVote.type}>
-                Submit Motion
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* ─── Roll-Call Vote Dialog ─────────────────────────────── */}
-      <Dialog open={rollCallOpen} onOpenChange={setRollCallOpen}>
+      {/* ─── Take the vote ─── */}
+      <Dialog open={!!voteMotion} onOpenChange={(o) => !o && setVoteMotion(null)}>
         <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
-          <DialogHeader><DialogTitle>Roll-Call Vote — §8.4.11</DialogTitle></DialogHeader>
-          <div className="space-y-4 py-4">
-            <p className="text-sm text-[#5D7086]">Identifiable votes in official roll-call proceedings with complete decision record</p>
-            <div className="space-y-1">
-              <div className="grid grid-cols-[1fr_80px_100px] gap-2 px-3 text-xs font-semibold text-[#5D7086] uppercase tracking-wider">
-                <span>Delegate</span><span>Type</span><span>Plenary Votes</span>
+          <DialogHeader><DialogTitle>Take the vote — §8.4.5, §8.7.1</DialogTitle></DialogHeader>
+          {voteMotion && (
+            <div className="space-y-4 py-2">
+              <p className="text-sm text-[#33475B] line-clamp-3">{voteMotion.text}</p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <Label htmlFor="pv-majority">Majority required</Label>
+                  <Select value={vote.majority} onValueChange={(v) => setVote({ ...vote, majority: v as Majority })}>
+                    <SelectTrigger id="pv-majority"><SelectValue /></SelectTrigger>
+                    <SelectContent>{MAJORITIES.map((m) => <SelectItem key={m.value} value={m.value}>{m.label} ({m.clause})</SelectItem>)}</SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="pv-mode">How</Label>
+                  <Select value={vote.mode} onValueChange={(v) => setVote({ ...vote, mode: v as "roll" | "count" })}>
+                    <SelectTrigger id="pv-mode"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="roll" disabled={!councilNames.length}>Roll call by council</SelectItem>
+                      <SelectItem value="count">Enter the counts</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
-              {DELEGATE_TYPES.map(delegate => (
-                <div key={delegate.id} className={`flex items-center gap-3 rounded-lg border p-3 ${delegate.plenaryVotes === 0 ? "border-gray-200 bg-gray-50 opacity-70" : "border-[#E7F4F0]"}`}>
-                  <span className="font-medium text-[#1B355E] w-32">{delegate.name}</span>
-                  <Badge variant="outline" className={`text-[10px] w-20 justify-center ${delegate.type === "permanent_lc" ? "border-emerald-300 text-emerald-700" : delegate.type === "temporary_lc" ? "border-blue-300 text-blue-700" : "border-gray-300 text-gray-500"}`}>
-                    {delegate.type === "permanent_lc" ? "Perm LC" : delegate.type === "temporary_lc" ? "Temp LC" : delegate.type === "candidate_lc" ? "Cand LC" : "CI"}
-                  </Badge>
-                  <span className={`text-sm font-bold w-20 text-center ${delegate.plenaryVotes > 0 ? "text-[#138A73]" : "text-gray-400"}`}>
-                    {delegate.plenaryVotes > 0 ? `${delegate.plenaryVotes} vote${delegate.plenaryVotes > 1 ? "s" : ""}` : "—"}
-                  </span>
-                  {delegate.plenaryVotes > 0 ? (
-                    <div className="flex gap-2 ml-auto">
-                      <Button size="sm" variant={rollCallVotes[delegate.id] === "yes" ? "default" : "outline"} onClick={() => castRollCallVote(delegate.id, "yes")} className={rollCallVotes[delegate.id] === "yes" ? "bg-emerald-600 text-white" : ""}>
-                        <ArrowUp className="h-3 w-3 mr-1" /> Yes
-                      </Button>
-                      <Button size="sm" variant={rollCallVotes[delegate.id] === "no" ? "default" : "outline"} onClick={() => castRollCallVote(delegate.id, "no")} className={rollCallVotes[delegate.id] === "no" ? "bg-red-600 text-white" : ""}>
-                        <ArrowDown className="h-3 w-3 mr-1" /> No
-                      </Button>
-                      <Button size="sm" variant={rollCallVotes[delegate.id] === "abstain" ? "default" : "outline"} onClick={() => castRollCallVote(delegate.id, "abstain")} className={rollCallVotes[delegate.id] === "abstain" ? "bg-gray-600 text-white" : ""}>
-                        <Minus className="h-3 w-3 mr-1" /> Abstain
-                      </Button>
+
+              {vote.mode === "roll" ? (
+                <div className="space-y-1">
+                  <p className="text-xs text-[#5D7086]">
+                    Councils with voting rights in {councils.data?.sessionTitle ?? "the current NGA session"} (one vote each, §8.7.1). Leave a council blank if it's absent.
+                  </p>
+                  {councilNames.map((name) => (
+                    <div key={name} className="flex items-center gap-3 rounded-lg border border-[#E7F4F0] p-2">
+                      <span className="flex-1 font-medium text-[#1B355E]">{name}</span>
+                      {([["yes", "For", ArrowUp, "bg-emerald-600"], ["no", "Against", ArrowDown, "bg-red-600"], ["abstain", "Abstain", Minus, "bg-gray-600"]] as const).map(([v, text, Icon, on]) => (
+                        <Button
+                          key={v}
+                          size="sm"
+                          variant={roll[name] === v ? "default" : "outline"}
+                          className={roll[name] === v ? `${on} text-white` : ""}
+                          aria-pressed={roll[name] === v}
+                          onClick={() => setRoll((r) => {
+                            const next = { ...r };
+                            if (next[name] === v) delete next[name];
+                            else next[name] = v;
+                            return next;
+                          })}
+                        >
+                          <Icon className="h-3 w-3 mr-1" aria-hidden /> {text}
+                        </Button>
+                      ))}
                     </div>
-                  ) : (
-                    <Badge variant="outline" className="ml-auto border-gray-300 text-gray-400">Non-Voting (§8.7.2)</Badge>
-                  )}
-                  {rollCallVotes[delegate.id] && <Badge className="ml-2">{rollCallVotes[delegate.id]}</Badge>}
+                  ))}
                 </div>
-              ))}
-            </div>
-            {Object.keys(rollCallVotes).length > 0 && (
-              <div className="rounded-lg bg-[#F4F8F7] p-4">
-                <h4 className="font-semibold text-[#1B355E] mb-2">Weighted Tally — §8.7.1</h4>
-                <div className="grid grid-cols-5 gap-4 text-center">
-                  <div><p className="text-2xl font-bold text-emerald-600">{tallyRollCall().yes}</p><p className="text-xs text-[#5D7086]">Yes</p></div>
-                  <div><p className="text-2xl font-bold text-red-600">{tallyRollCall().no}</p><p className="text-xs text-[#5D7086]">No</p></div>
-                  <div><p className="text-2xl font-bold text-gray-600">{tallyRollCall().abstain}</p><p className="text-xs text-[#5D7086]">Abstain</p></div>
-                  <div><p className="text-2xl font-bold text-[#1B355E]">{tallyRollCall().total}</p><p className="text-xs text-[#5D7086]">Total Votes</p></div>
-                  <div><p className="text-2xl font-bold text-[#5D7086]">{tallyRollCall().votedCount}</p><p className="text-xs text-[#5D7086]">Delegates Voted</p></div>
+              ) : (
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+                  {([["totalRights", "Voting rights"], ["present", "Present"], ["yes", "For"], ["no", "Against"], ["abstain", "Abstaining"]] as const).map(([k, text]) => (
+                    <div key={k} className="space-y-1">
+                      <Label htmlFor={`pv-${k}`}>{text}</Label>
+                      <Input id={`pv-${k}`} type="number" min={0} value={vote[k]} onChange={(e) => setVote({ ...vote, [k]: Math.max(0, Number(e.target.value)) })} />
+                    </div>
+                  ))}
                 </div>
-                <p className="text-xs text-[#5D7086] mt-3">Plenary voting: Permanent/Temporary LC = 1 vote each • Candidate LC/CI = 0 votes (§8.7.1, §8.7.2)</p>
+              )}
+
+              <div className="rounded-lg bg-[#F4F8F7] p-4 text-sm">
+                <p className="font-semibold text-[#1B355E]">
+                  {counted.yes} for · {counted.no} against · {counted.abstain} abstaining · {counted.present} of {counted.totalRights} present
+                </p>
+                <ul className="mt-2 space-y-1">
+                  {check.checks.map((c) => (
+                    <li key={c.clause + c.requirement} className={c.status === "pass" ? "text-emerald-700" : c.status === "fail" ? "text-red-700" : "text-[#5D7086]"}>
+                      {c.status === "pass" ? "✓" : c.status === "fail" ? "✗" : "•"} {c.clause}: {c.finding}
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-2 font-semibold text-[#1B355E]">Result if recorded now: {check.outcome === "passed" ? "adopted" : check.outcome === "no_quorum" ? "not adopted (no quorum)" : "not adopted"}</p>
               </div>
-            )}
+
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" onClick={() => setVoteMotion(null)}>Cancel</Button>
+                <Button
+                  className="bg-[#138A73] text-white"
+                  disabled={counted.totalRights < 1 || counted.yes + counted.no + counted.abstain === 0 || counted.yes + counted.no + counted.abstain > counted.present || counted.present > counted.totalRights || recordVote.isPending}
+                  onClick={() => window.confirm("Record this vote? The result is final.") && submitVote()}
+                >
+                  {recordVote.isPending && <Loader2 className="h-4 w-4 animate-spin mr-2" aria-hidden />} Record vote
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* ─── Record resolution ─── */}
+      <Dialog open={!!resolutionFor} onOpenChange={(o) => !o && setResolutionFor(null)}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader><DialogTitle>Record resolution</DialogTitle></DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="space-y-1"><Label htmlFor="pr-num">Number *</Label><Input id="pr-num" value={resolution.number} onChange={(e) => setResolution({ ...resolution, number: e.target.value })} /></div>
+            <div className="space-y-1"><Label htmlFor="pr-title">Title *</Label><Input id="pr-title" value={resolution.title} onChange={(e) => setResolution({ ...resolution, title: e.target.value })} /></div>
+            <div className="space-y-1"><Label htmlFor="pr-text">Text *</Label><Textarea id="pr-text" rows={5} value={resolution.text} onChange={(e) => setResolution({ ...resolution, text: e.target.value })} /></div>
             <div className="flex justify-end gap-2">
-              <Button variant="outline" onClick={() => { setRollCallVotes({}); setRollCallOpen(false); }}>Reset & Close</Button>
-              <Button className="bg-[#138A73] text-white" onClick={() => { toast.success("Roll-call vote recorded"); setRollCallOpen(false); }} disabled={Object.keys(rollCallVotes).length === 0}>
-                Record Vote
+              <Button variant="outline" onClick={() => setResolutionFor(null)}>Cancel</Button>
+              <Button
+                className="bg-[#138A73] text-white"
+                disabled={!session || !resolution.number.trim() || resolution.title.trim().length < 3 || resolution.text.trim().length < 5 || createResolution.isPending}
+                onClick={() => session && resolutionFor && createResolution.mutate({ sessionId: session.id, motionId: resolutionFor.id, number: resolution.number.trim(), title: resolution.title.trim(), text: resolution.text.trim() })}
+              >
+                Record
               </Button>
             </div>
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* Footer hint */}
+      <p className="flex items-center gap-1 text-xs text-[#8A9BAE]"><Clock className="h-3 w-3" aria-hidden /> Times are shown in Pakistan time.</p>
     </div>
   );
 }

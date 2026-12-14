@@ -68,6 +68,7 @@ export const plenaryEngine = {
     secretaryId: number;
     organizationId?: number;
     createdById?: number;
+    quorumRequired?: number;
     rules?: Record<string, unknown>;
   }): Promise<{ id: number } | null> => {
     const db = getDb();
@@ -83,6 +84,8 @@ export const plenaryEngine = {
         secretaryId: input.secretaryId,
         organizationId: input.organizationId,
         createdById: input.createdById,
+        quorumRequired: input.quorumRequired,
+        status: "scheduled",
         rules: { ...(await getDefaultRules()), ...input.rules } as any,
       });
       return { id: Number((result as any)[0].insertId) };
@@ -202,12 +205,13 @@ export const plenaryEngine = {
     const db = getDb();
     if (!db) return false;
     try {
+      const [motion] = await db.select({ sessionId: motions.sessionId }).from(motions).where(eq(motions.id, motionId)).limit(1);
+      if (!motion) return false;
       await db.update(motions).set({
         status: "under_debate" as any,
         debateStartedAt: new Date(),
       }).where(eq(motions.id, motionId));
-      // Create speaker list
-      await db.insert(speakerLists).values({ sessionId: 0, motionId }); // sessionId resolved from motion
+      await db.insert(speakerLists).values({ sessionId: motion.sessionId, motionId });
       return true;
     } catch {
       return false;
@@ -286,6 +290,86 @@ export const plenaryEngine = {
         assignedTo: input.assignedTo,
         implementationDeadline: input.implementationDeadline,
       });
+      return { id: Number((result as any)[0].insertId) };
+    } catch {
+      return null;
+    }
+  },
+
+  /** Move a session through its lifecycle, stamping the actual start and end. */
+  setSessionStatus: async (
+    sessionId: number,
+    status: "scheduled" | "in_progress" | "suspended" | "adjourned" | "completed"
+  ): Promise<boolean> => {
+    const db = getDb();
+    if (!db) return false;
+    try {
+      const [session] = await db.select().from(plenarySessions).where(eq(plenarySessions.id, sessionId)).limit(1);
+      if (!session) return false;
+      const patch: Record<string, unknown> = { status };
+      if (status === "in_progress" && !session.actualStart) patch.actualStart = new Date();
+      if (status === "completed" || status === "adjourned") patch.actualEnd = new Date();
+      await db.update(plenarySessions).set(patch as any).where(eq(plenarySessions.id, sessionId));
+      return true;
+    } catch {
+      return false;
+    }
+  },
+
+  /** Withdraw a motion that has not been decided. */
+  withdrawMotion: async (motionId: number): Promise<boolean> => {
+    const db = getDb();
+    if (!db) return false;
+    try {
+      await db.update(motions).set({ status: "withdrawn" as any, decidedAt: new Date() }).where(eq(motions.id, motionId));
+      return true;
+    } catch {
+      return false;
+    }
+  },
+
+  /**
+   * Record a counted vote whose outcome was decided by the bylaws rules
+   * (shared/ccc/voteRules plenaryCheck), and mark the motion adopted or rejected.
+   */
+  recordVote: async (input: {
+    sessionId: number;
+    motionId: number;
+    method: string;
+    totalEligible: number;
+    present: number;
+    yes: number;
+    no: number;
+    abstain: number;
+    adopted: boolean;
+    quorumMet: boolean;
+    roll?: Array<{ council: string; vote: "yes" | "no" | "abstain" }>;
+  }): Promise<{ id: number } | null> => {
+    const db = getDb();
+    if (!db) return null;
+    try {
+      const [result] = await db.insert(plenaryVotes).values({
+        sessionId: input.sessionId,
+        motionId: input.motionId,
+        method: input.method,
+        totalEligible: input.totalEligible,
+        totalVoted: input.yes + input.no + input.abstain,
+        quorumMet: input.quorumMet,
+        votes: (input.roll ?? []).map((r, i) => ({ voterId: i + 1, vote: r.vote, weight: 1, council: r.council })) as any,
+        result: {
+          yes: input.yes,
+          no: input.no,
+          abstain: input.abstain,
+          absent: Math.max(0, input.totalEligible - input.present),
+          adopted: input.adopted,
+          requiredThreshold: 50,
+        },
+        endedAt: new Date(),
+      });
+      await db.update(motions).set({
+        status: input.adopted ? "adopted" : "rejected",
+        decidedAt: new Date(),
+      }).where(eq(motions.id, input.motionId));
       return { id: Number((result as any)[0].insertId) };
     } catch {
       return null;

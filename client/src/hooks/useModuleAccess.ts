@@ -21,6 +21,8 @@ const MODULE_ALIASES: Record<string, string> = {
   config: "settings",
   modules: "settings",
   "governance-config": "governance",
+  // The server gates plenary procedures under the Governance switch.
+  plenary: "governance",
   lifecycle: "members",
   cards: "members",
   audit: "settings",
