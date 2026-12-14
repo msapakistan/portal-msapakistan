@@ -1720,6 +1720,36 @@ export const appRouter = router({
         )
         .query(async ({ input }) => memberAccounts.listCardQueue(input)),
 
+      /** How long issued cards stay valid. */
+      validity: officialModuleProcedure("card-queue").query(async () =>
+        memberAccounts.getCardValidityPolicy()
+      ),
+
+      /** Change the validity rule; issued cards are re-dated to match. */
+      setValidity: officialModuleProcedure("card-queue")
+        .input(
+          z.object({
+            rule: z.enum(["after_graduation", "months_from_issue", "end_of_term"]),
+            monthsAfterGraduation: z.number().int().min(0).max(60),
+            graduationMonth: z.number().int().min(1).max(12),
+            monthsFromIssue: z.number().int().min(1).max(120),
+          })
+        )
+        .mutation(async ({ ctx, input }) => {
+          const before = memberAccounts.getCardValidityPolicy();
+          const result = await memberAccounts.setCardValidityPolicy(input);
+          if (ctx.user) {
+            void logAuditForUser(ctx.user, "card.validity_changed", {
+              category: "card",
+              entityType: "card_validity",
+              entityId: 0,
+              before,
+              after: { ...result.policy, cardsRedated: result.updated },
+            });
+          }
+          return result;
+        }),
+
       /** Queue of members whose holder signature awaits approval. */
       pending: officialModuleProcedure("card-queue").query(async () =>
         memberAccounts.listPendingCardApprovals()

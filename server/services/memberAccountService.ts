@@ -1800,7 +1800,15 @@ export async function buildMemberCard(userId: number): Promise<MemberCardData | 
     issued: Boolean(rec.issuedAt && rec.verificationToken),
     version: rec.version,
     issuedAt: rec.issuedAt,
-    expiresAt: rec.expiresAt,
+    // Before issue, show the date the card would run to under the current rule.
+    expiresAt:
+      rec.issuedAt && rec.verificationToken
+        ? rec.expiresAt
+        : computeCardExpiry(cardValidityPolicy, {
+            graduationYear: identity.graduationYear ?? null,
+            issuedAt: new Date(),
+            termEnd: await currentTermEnd(),
+          }),
     verificationToken: rec.verificationToken,
     dataChangedSinceIssuance,
     reissueRequested: rec.reissueRequested,
@@ -1843,11 +1851,14 @@ export async function submitHolderSignature(
  * Shared issuance: bump the version, stamp issue/expiry and mint a fresh HMAC
  * token. Captures the current registry profile as the approved snapshot.
  */
-function reissueCard_(user: StoredUser, rec: MemberCardRecord) {
+function reissueCard_(user: StoredUser, rec: MemberCardRecord, termEnd: Date | null) {
   rec.version += 1;
   rec.issuedAt = new Date();
-  const expiryYear = user.graduationYear ?? new Date().getFullYear() + 1;
-  rec.expiresAt = new Date(`${expiryYear}-12-31T23:59:59`);
+  rec.expiresAt = computeCardExpiry(cardValidityPolicy, {
+    graduationYear: user.graduationYear ?? null,
+    issuedAt: rec.issuedAt,
+    termEnd,
+  });
   rec.identitySnapshot = captureIdentity(user);
   rec.verificationToken = issueCardToken(
     user.membershipId || `member-${user.id}`,
@@ -1875,7 +1886,7 @@ export async function reviewCardSignature(
 
   if (kind === "reissue") {
     if (!rec.reissueRequested || !rec.identitySnapshot) return null;
-    if (decision === "approve") reissueCard_(user, rec);
+    if (decision === "approve") reissueCard_(user, rec, await currentTermEnd());
     rec.reissueRequested = false;
     persistStore();
     return await buildMemberCard(userId);
@@ -1886,7 +1897,7 @@ export async function reviewCardSignature(
   }
   rec.holderSignature.status = decision === "approve" ? "approved" : "rejected";
   rec.holderSignature.reviewedAt = new Date();
-  if (decision === "approve") reissueCard_(user, rec);
+  if (decision === "approve") reissueCard_(user, rec, await currentTermEnd());
   persistStore();
     return await buildMemberCard(userId);
 }
@@ -2150,6 +2161,125 @@ export type DirectoryMember = {
 };
 
 // ============================================================================
+// Card validity (how long an issued card stays valid)
+// ============================================================================
+
+/**
+ * after_graduation:  valid until the end of membership, a set number of months
+ *                    after the member's graduation (MSAP: 12 months).
+ * months_from_issue: valid for a fixed number of months from the issue date.
+ * end_of_term:       valid until the end of the current term (annual renewal).
+ */
+export type CardValidityRule = "after_graduation" | "months_from_issue" | "end_of_term";
+export type CardValidityPolicy = {
+  rule: CardValidityRule;
+  /** after_graduation: months added after graduation. */
+  monthsAfterGraduation: number;
+  /** after_graduation: month (1-12) graduation is taken to fall in. */
+  graduationMonth: number;
+  /** months_from_issue, and the fallback when a member has no graduation year. */
+  monthsFromIssue: number;
+};
+
+export const DEFAULT_CARD_VALIDITY: CardValidityPolicy = {
+  rule: "after_graduation",
+  monthsAfterGraduation: 12,
+  graduationMonth: 12,
+  monthsFromIssue: 12,
+};
+
+let cardValidityPolicy: CardValidityPolicy = { ...DEFAULT_CARD_VALIDITY };
+
+/** Last moment of the given month; month is 1-based and may run past 12. */
+function endOfMonth(year: number, month: number): Date {
+  return new Date(year, month, 0, 23, 59, 59);
+}
+
+/** Pure expiry calculation, so every rule can be tested on its own. */
+export function computeCardExpiry(
+  policy: CardValidityPolicy,
+  input: { graduationYear: number | null; issuedAt: Date | null; termEnd: Date | null }
+): Date | null {
+  const fromIssue = () => {
+    if (!input.issuedAt) return null;
+    const d = new Date(input.issuedAt);
+    d.setMonth(d.getMonth() + policy.monthsFromIssue);
+    d.setHours(23, 59, 59, 0);
+    return d;
+  };
+  switch (policy.rule) {
+    case "after_graduation":
+      return input.graduationYear
+        ? endOfMonth(input.graduationYear, policy.graduationMonth + policy.monthsAfterGraduation)
+        : fromIssue();
+    case "end_of_term":
+      return input.termEnd ?? fromIssue();
+    case "months_from_issue":
+    default:
+      return fromIssue();
+  }
+}
+
+async function currentTermEnd(): Promise<Date | null> {
+  try {
+    const { getCurrentTerm } = await import("../config/termService");
+    const term = await getCurrentTerm();
+    return term.endDate;
+  } catch {
+    return null;
+  }
+}
+
+export function getCardValidityPolicy(): CardValidityPolicy {
+  return { ...cardValidityPolicy };
+}
+
+function sanitizePolicy(raw: Partial<CardValidityPolicy> | null | undefined): CardValidityPolicy {
+  const clamp = (n: unknown, lo: number, hi: number, dflt: number) => {
+    const v = Number(n);
+    return Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : dflt;
+  };
+  const rule: CardValidityRule =
+    raw?.rule === "months_from_issue" || raw?.rule === "end_of_term" || raw?.rule === "after_graduation"
+      ? raw.rule
+      : DEFAULT_CARD_VALIDITY.rule;
+  return {
+    rule,
+    monthsAfterGraduation: clamp(raw?.monthsAfterGraduation, 0, 60, DEFAULT_CARD_VALIDITY.monthsAfterGraduation),
+    graduationMonth: clamp(raw?.graduationMonth, 1, 12, DEFAULT_CARD_VALIDITY.graduationMonth),
+    monthsFromIssue: clamp(raw?.monthsFromIssue, 1, 120, DEFAULT_CARD_VALIDITY.monthsFromIssue),
+  };
+}
+
+/**
+ * Change the rule and re-date every issued card to match, so members and the
+ * public verification page see the same end of membership. Returns how many
+ * cards changed.
+ */
+export async function setCardValidityPolicy(
+  next: Partial<CardValidityPolicy>
+): Promise<{ policy: CardValidityPolicy; updated: number }> {
+  cardValidityPolicy = sanitizePolicy({ ...cardValidityPolicy, ...next });
+  const termEnd = await currentTermEnd();
+  let updated = 0;
+  for (const rec of Array.from(cardsByMember.values())) {
+    if (!rec.issuedAt || !rec.verificationToken) continue;
+    const user = getById(rec.userId);
+    const expiresAt = computeCardExpiry(cardValidityPolicy, {
+      graduationYear: rec.identitySnapshot?.graduationYear ?? user?.graduationYear ?? null,
+      issuedAt: rec.issuedAt,
+      termEnd,
+    });
+    if (expiresAt?.getTime() !== rec.expiresAt?.getTime()) {
+      rec.expiresAt = expiresAt;
+      updated += 1;
+    }
+  }
+  persistStore();
+  return { policy: getCardValidityPolicy(), updated };
+}
+
+// ============================================================================
 // Member privacy (directory visibility)
 // ============================================================================
 
@@ -2279,6 +2409,8 @@ export type MemberStoreSnapshot = {
   lifecycleCases: LifecycleCase[];
   /** Per-member directory privacy choices. Optional for older snapshots. */
   privacy?: MemberPrivacyRecord[];
+  /** Card validity rule. Optional for older snapshots. */
+  cardValidity?: CardValidityPolicy;
 };
 
 function reviveDocument(raw: StoredDocument): StoredDocument {
@@ -2328,6 +2460,7 @@ export function snapshotStoreState(): MemberStoreSnapshot {
     cards: Array.from(cardsByMember.values()),
     lifecycleCases: getAllLifecycleCases(),
     privacy: Array.from(privacyByMember.values()),
+    cardValidity: getCardValidityPolicy(),
   };
 }
 
@@ -2400,6 +2533,7 @@ export function applyStoreState(snapshot: MemberStoreSnapshot): void {
   cardsByMember.clear();
   lifecycleCasesById.clear();
   privacyByMember.clear();
+  cardValidityPolicy = { ...DEFAULT_CARD_VALIDITY };
 
   nextUserId = snapshot.nextUserId || 1;
   nextDocId = snapshot.nextDocId || 1;
@@ -2424,9 +2558,20 @@ export function applyStoreState(snapshot: MemberStoreSnapshot): void {
   for (const card of snapshot.cards ?? []) {
     cardsByMember.set(card.userId, reviveCard(card));
   }
+  cardValidityPolicy = sanitizePolicy(snapshot.cardValidity);
+  const redateIssuedCards = !snapshot.cardValidity;
   for (const record of snapshot.privacy ?? []) {
     if (record && typeof record.userId === "number") {
       privacyByMember.set(record.userId, { ...DEFAULT_PRIVACY, ...record });
+    }
+  }
+  // Stores saved before the validity rule existed dated cards to the end of the
+  // graduation year. Bring issued cards onto the default rule once.
+  if (redateIssuedCards && cardValidityPolicy.rule === "after_graduation") {
+    for (const rec of Array.from(cardsByMember.values())) {
+      const grad = rec.identitySnapshot?.graduationYear ?? usersById.get(rec.userId)?.graduationYear ?? null;
+      if (!rec.issuedAt || !rec.verificationToken || !grad) continue;
+      rec.expiresAt = computeCardExpiry(cardValidityPolicy, { graduationYear: grad, issuedAt: rec.issuedAt, termEnd: null });
     }
   }
   for (const lifecycleCase of snapshot.lifecycleCases ?? []) {

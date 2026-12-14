@@ -152,6 +152,8 @@ export default function AdminCardQueue() {
           </Button>
         </div>
 
+        <CardValidityPanel />
+
         {/* Filters */}
         <Card className="card-cinematic mb-6">
           <CardContent className="pt-6">
@@ -402,5 +404,118 @@ export default function AdminCardQueue() {
         </Card>
       </div>
     </div>
+  );
+}
+
+type ValidityRule = "after_graduation" | "months_from_issue" | "end_of_term";
+
+const RULES: { value: ValidityRule; label: string; hint: string }[] = [
+  {
+    value: "after_graduation",
+    label: "End of membership, after graduation",
+    hint: "Valid until a set number of months after the member graduates (MSA Pakistan: 12).",
+  },
+  {
+    value: "months_from_issue",
+    label: "Fixed period from issue",
+    hint: "Valid for a set number of months from the day the card is issued.",
+  },
+  {
+    value: "end_of_term",
+    label: "End of the current term",
+    hint: "Valid until the term ends, for organisations that renew membership every year.",
+  },
+];
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+function CardValidityPanel() {
+  const utils = trpc.useUtils();
+  const policy = trpc.admin.card.validity.useQuery();
+  const [form, setForm] = useState<{
+    rule: ValidityRule;
+    monthsAfterGraduation: number;
+    graduationMonth: number;
+    monthsFromIssue: number;
+  } | null>(null);
+  useEffect(() => {
+    if (policy.data && !form) setForm(policy.data);
+  }, [policy.data, form]);
+  const save = trpc.admin.card.setValidity.useMutation({
+    onSuccess: (r) => {
+      utils.admin.card.validity.invalidate();
+      toast.success(
+        r.updated ? `Saved. ${r.updated} issued card(s) now show the new end date.` : "Saved."
+      );
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  if (!form) return null;
+  const changed = JSON.stringify(form) !== JSON.stringify(policy.data);
+  const rule = RULES.find((r) => r.value === form.rule)!;
+  const example = (() => {
+    if (form.rule === "after_graduation") {
+      const d = new Date(2028, form.graduationMonth + form.monthsAfterGraduation, 0);
+      return `A member graduating in ${MONTHS[form.graduationMonth - 1]} 2028 holds a card valid until ${d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}. Members with no graduation year get ${form.monthsFromIssue} months from issue.`;
+    }
+    if (form.rule === "months_from_issue") return `A card issued today is valid for ${form.monthsFromIssue} months.`;
+    return "Every card ends with the current term, set under Governance Config.";
+  })();
+  const num = (v: string, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(Number(v) || lo)));
+
+  return (
+    <Card className="card-cinematic mb-6">
+      <CardHeader>
+        <CardTitle className="text-[#1B355E]">Card validity</CardTitle>
+        <p className="text-sm text-[#66788D]">How long an issued card stays valid. Changing it re-dates cards already issued.</p>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="grid gap-4 md:grid-cols-[2fr_1fr_1fr] md:items-end">
+          <div>
+            <label htmlFor="cv-rule" className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-[#5D7086]">Rule</label>
+            <Select value={form.rule} onValueChange={(v) => setForm({ ...form, rule: v as ValidityRule })}>
+              <SelectTrigger id="cv-rule"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {RULES.map((r) => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          {form.rule === "after_graduation" && (
+            <>
+              <div>
+                <label htmlFor="cv-after" className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-[#5D7086]">Months after graduation</label>
+                <Input id="cv-after" type="number" min={0} max={60} value={form.monthsAfterGraduation}
+                  onChange={(e) => setForm({ ...form, monthsAfterGraduation: num(e.target.value, 0, 60) })} />
+              </div>
+              <div>
+                <label htmlFor="cv-month" className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-[#5D7086]">Graduation month</label>
+                <Select value={String(form.graduationMonth)} onValueChange={(v) => setForm({ ...form, graduationMonth: Number(v) })}>
+                  <SelectTrigger id="cv-month"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {MONTHS.map((m, i) => <SelectItem key={m} value={String(i + 1)}>{m}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+            </>
+          )}
+          {form.rule !== "end_of_term" && (
+            <div className={form.rule === "after_graduation" ? "md:col-start-2" : ""}>
+              <label htmlFor="cv-issue" className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-[#5D7086]">
+                {form.rule === "after_graduation" ? "Months from issue (no graduation year)" : "Months from issue"}
+              </label>
+              <Input id="cv-issue" type="number" min={1} max={120} value={form.monthsFromIssue}
+                onChange={(e) => setForm({ ...form, monthsFromIssue: num(e.target.value, 1, 120) })} />
+            </div>
+          )}
+        </div>
+        <p className="text-sm text-[#5D7086]">{rule.hint} {example}</p>
+        <div className="flex gap-2">
+          <Button className="bg-[#106E5B] text-white hover:bg-[#0E5D4D]" disabled={!changed || save.isPending} onClick={() => save.mutate(form)}>
+            Save rule
+          </Button>
+          {changed && <Button variant="outline" onClick={() => setForm(policy.data ?? null)}>Undo changes</Button>}
+        </div>
+      </CardContent>
+    </Card>
   );
 }

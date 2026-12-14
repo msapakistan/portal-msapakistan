@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   buildMemberCard,
+  computeCardExpiry,
+  DEFAULT_CARD_VALIDITY,
+  getCardValidityPolicy,
+  setCardValidityPolicy,
   clearPresidentSignatureUrl,
   isValidSignatureDataUrl,
   listCardQueue,
@@ -149,8 +153,27 @@ describe("membership card", () => {
     expect(issued?.version).toBe(1);
     expect(issued?.issuedAt).not.toBeNull();
     expect(issued?.verificationToken).toMatch(/^[0-9a-f]{64}$/);
-    // Expiry is the end of the member's graduation year.
-    expect(issued?.expiresAt?.getFullYear()).toBe(2028);
+    // Default rule: end of membership, 12 months after graduation (2028).
+    expect(issued?.expiresAt?.getFullYear()).toBe(2029);
+    expect(issued?.expiresAt?.getMonth()).toBe(11);
+    expect(issued?.expiresAt?.getDate()).toBe(31);
+  });
+
+  it("changing the validity rule re-dates issued cards", async () => {
+    const user = createMember("MSAP-CARD-0030", "card30@example.com");
+    await submitHolderSignature(user.id, PNG_1PX);
+    const issued = await reviewCardSignature(user.id, "approve");
+    const { updated, policy } = await setCardValidityPolicy({ rule: "months_from_issue", monthsFromIssue: 6 });
+    expect(policy.rule).toBe("months_from_issue");
+    expect(updated).toBe(1);
+    const card = await buildMemberCard(user.id);
+    const months =
+      (card!.expiresAt!.getFullYear() - issued!.issuedAt!.getFullYear()) * 12 +
+      card!.expiresAt!.getMonth() - issued!.issuedAt!.getMonth();
+    expect(months).toBe(6);
+    // Out-of-range values are clamped rather than stored.
+    const clamped = await setCardValidityPolicy({ graduationMonth: 40 as number });
+    expect(clamped.policy.graduationMonth).toBe(12);
   });
 
   it("rejection keeps the card unissued and the signature rejected", async () => {
@@ -482,5 +505,30 @@ describe("membership card", () => {
     const unissued = createMember("MSAP-CARD-0011", "card11@example.com");
     expect(verifyCardToken("MSAP-CARD-0011", "0".repeat(64)).valid).toBe(false);
     expect(unissued).toBeDefined();
+  });
+});
+
+describe("computeCardExpiry", () => {
+  const issuedAt = new Date(2026, 8, 15);
+  it("after_graduation adds months to the graduation month's end", () => {
+    const d = computeCardExpiry(DEFAULT_CARD_VALIDITY, { graduationYear: 2028, issuedAt, termEnd: null });
+    expect([d!.getFullYear(), d!.getMonth(), d!.getDate()]).toEqual([2029, 11, 31]);
+    const june = computeCardExpiry(
+      { ...DEFAULT_CARD_VALIDITY, graduationMonth: 6, monthsAfterGraduation: 12 },
+      { graduationYear: 2028, issuedAt, termEnd: null }
+    );
+    expect([june!.getFullYear(), june!.getMonth(), june!.getDate()]).toEqual([2029, 5, 30]);
+  });
+  it("after_graduation falls back to months from issue without a graduation year", () => {
+    const d = computeCardExpiry(DEFAULT_CARD_VALIDITY, { graduationYear: null, issuedAt, termEnd: null });
+    expect([d!.getFullYear(), d!.getMonth()]).toEqual([2027, 8]);
+  });
+  it("end_of_term uses the term end", () => {
+    const termEnd = new Date(2027, 8, 30);
+    const d = computeCardExpiry({ ...DEFAULT_CARD_VALIDITY, rule: "end_of_term" }, { graduationYear: 2028, issuedAt, termEnd });
+    expect(d).toEqual(termEnd);
+  });
+  it("the default rule is MSA Pakistan's", () => {
+    expect(getCardValidityPolicy()).toEqual(DEFAULT_CARD_VALIDITY);
   });
 });
