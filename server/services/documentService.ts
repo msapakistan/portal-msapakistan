@@ -384,10 +384,11 @@ function initialsOf(name: string | null | undefined): string {
 }
 
 /**
- * Render the membership card as a two-page, print-ready CR80 PDF.
- * Page 1 is the front (who the member is), page 2 the back (the single
- * verification QR, terms and the holder's signature). Same layout as the
- * on-screen card in client/src/components/MembershipCard.tsx.
+ * Render the membership card as a two-page, print-ready CR80 PDF in the
+ * approved design: white card, curved navy header with a green sweep and a
+ * gold hairline. Page 1 is the front (who the member is), page 2 the back
+ * (the single verification QR, terms, issue date and serial). Same layout
+ * and shapes as client/src/components/MembershipCard.tsx.
  */
 export async function generatePremiumMembershipCardPdf(
   card: MemberCardData
@@ -406,19 +407,37 @@ export async function generatePremiumMembershipCardPdf(
   // Design units are the client's 340 x 214 px; F() converts sizes too.
   const F = (v: number) => v * S;
   const W = 340;
-  const PAD = 18;
+  const PAD = 16;
+  const NAVY_DEEP = "#0B1E3F", NAVY = "#13294B", GREEN = "#0E8A5F", GREEN_LIGHT = "#14A86F";
+  const GOLD = "#D4AF37", INK = "#2A3A52", MUTED = "#5F6F86", LINE_DARK = "#B8C2D0";
+  const HEADER = {
+    navy: "M0 0 H340 V30 C270 36 170 44 0 42 Z",
+    green: "M150 42 C230 41 290 32 340 18 V30 C270 36 210 42 150 42 Z",
+    gold: "M0 43.5 C170 45.5 270 37.5 340 31.5",
+  };
+  const FOOT = {
+    cornerNavy: "M254 160 C290 157 320 146 340 128 V148 C318 160 288 166 254 160 Z",
+    cornerGreen: "M266 156 C298 152 324 141 340 126 V133 C322 148 296 156 266 156 Z",
+    bandNavy: "M0 188 C120 186 240 182 340 166 V214 H0 Z",
+    bandGreen: "M150 186 C230 184 300 176 340 164 V174 C290 184 220 188 150 188 Z",
+  };
   const name = card.memberName || "Member";
   const term = (await getTermDisplayString()).replace(/^TERM\s+/i, "");
   const serial = await serialOfPdf(card.membershipId, card.issuedAt);
   const logo = loadLogo("logo-horizontal-compact-white.png");
-  const branding = await getBranding();
+  let watermark: Buffer | null = null;
+  try {
+    watermark = fs.readFileSync(path.join(MSAP_ASSETS_DIR, "logo-vertical-colored.png"));
+  } catch {
+    watermark = null;
+  }
+  const orgName = await getOrgName();
 
-  /** Largest size from `sizes` at which `text` fits in `maxLines` lines. */
-  const fitSize = (text: string, font: string, width: number, sizes: number[], maxLines: number) => {
+  /** Largest size from `sizes` at which `t` fits in `maxLines` lines. */
+  const fitSize = (t: string, font: string, width: number, sizes: number[], maxLines: number) => {
     for (const size of sizes) {
       doc.font(font).fontSize(F(size));
-      const lineH = doc.currentLineHeight(true);
-      if (doc.heightOfString(text, { width: F(width) }) <= lineH * maxLines + 0.5) return size;
+      if (doc.heightOfString(t, { width: F(width) }) <= doc.currentLineHeight(true) * maxLines + 0.5) return size;
     }
     return sizes[sizes.length - 1];
   };
@@ -439,133 +458,147 @@ export async function generatePremiumMembershipCardPdf(
     });
     doc.fillOpacity(1);
   };
-  const label = (t: string, x: number, y: number, color: string, width?: number, align?: "left" | "right") =>
-    text(t.toUpperCase(), x, y, { font: "Helvetica-Bold", size: 5.6, color, opacity: 0.75, spacing: 0.9, width, align });
+  const label = (t: string, x: number, y: number, color = MUTED, width?: number, align?: "left" | "right" | "center") =>
+    text(t.toUpperCase(), x, y, { font: "Helvetica", size: 5.6, color, spacing: 1.1, width, align });
+  const vline = (x: number, y: number, h: number) => doc.rect(F(x), F(y), 0.55, F(h)).fill(LINE_DARK);
+  const shape = (d: string, fill: "navy" | "green") => {
+    const g =
+      fill === "navy"
+        ? doc.linearGradient(0, 0, CR80_W, 0).stop(0, NAVY_DEEP).stop(1, NAVY)
+        : doc.linearGradient(F(140), 0, CR80_W, 0).stop(0, GREEN, 0).stop(0.5, GREEN).stop(1, GREEN_LIGHT);
+    doc.save().scale(S).path(d).fill(g).restore();
+  };
+  const page = (footer: "corner" | "band") => {
+    doc.addPage();
+    doc.save().roundedRect(0, 0, CR80_W, CR80_H, F(14)).clip();
+    doc.rect(0, 0, CR80_W, CR80_H).fill(doc.linearGradient(0, 0, 0, CR80_H).stop(0, "#FFFFFF").stop(1, "#F3F5F8"));
+    if (watermark) doc.save().opacity(0.05).image(watermark, F(190), F(52), { width: F(120) }).restore();
+    shape(HEADER.navy, "navy");
+    shape(HEADER.green, "green");
+    doc.save().scale(S).path(HEADER.gold).lineWidth(0.9).strokeColor(GOLD).stroke().restore();
+    if (footer === "corner") {
+      shape(FOOT.cornerNavy, "navy");
+      shape(FOOT.cornerGreen, "green");
+    } else {
+      shape(FOOT.bandNavy, "navy");
+      shape(FOOT.bandGreen, "green");
+    }
+    if (logo) doc.image(logo, F(PAD), F(9), { width: F(92) });
+    else text(orgName.toUpperCase(), PAD, 14, { font: "Helvetica-Bold", size: 10, color: "#FFFFFF" });
+  };
 
   // ======================= FRONT =======================
-  doc.addPage();
-  doc.save().roundedRect(0, 0, CR80_W, CR80_H, F(14)).clip();
-  const bg = doc.linearGradient(0, 0, CR80_W, CR80_H);
-  bg.stop(0, "#0B1730").stop(0.55, "#14284A").stop(1, "#0F4A40");
-  doc.rect(0, 0, CR80_W, CR80_H).fill(bg);
-  // Single fine gold frame.
-  // Faint emblem behind the identity block.
-  const emblem = loadLogo("logo-vertical-white.png");
-  if (emblem) doc.save().opacity(0.05).image(emblem, F(232), F(60), { width: F(110) }).restore();
-  doc.roundedRect(F(7), F(7), F(W - 14), F(214 - 14), F(9)).lineWidth(0.5).strokeColor(C_GOLD_SOFT).strokeOpacity(0.45).stroke();
-  doc.strokeOpacity(1);
-
-  if (logo) doc.image(logo, F(PAD), F(15), { width: F(84) });
-  else text(branding.orgShortName.toUpperCase(), PAD, 18, { font: "Helvetica-Bold", size: 10, color: "#FFFFFF" });
-  text("MEMBERSHIP CARD", 150, 16, { font: "Helvetica-Bold", size: 7, color: C_GOLD_SOFT, width: W - PAD - 150, align: "right", spacing: 1.6 });
-  text(card.issued ? `Term ${term}` : "Not yet issued", 150, 26, {
-    size: 6.5, color: card.issued ? "#FFFFFF" : "#F5C26B", opacity: card.issued ? 0.75 : 1, width: W - PAD - 150, align: "right",
-  });
-  const rule = doc.linearGradient(F(PAD), 0, F(W - PAD), 0);
-  rule.stop(0, C_GOLD_SOFT).stop(1, C_GOLD_SOFT, 0);
-  doc.rect(F(PAD), F(43), F(W - PAD * 2), 0.6).fill(rule);
+  page("corner");
+  // Term pill.
+  const pill = card.issued ? `TERM ${term}` : "NOT YET ISSUED";
+  doc.font("Helvetica-Bold").fontSize(F(7));
+  const pillW = doc.widthOfString(pill, { characterSpacing: F(0.6) }) / S + 18;
+  doc.roundedRect(F(W - PAD - pillW), F(10), F(pillW), F(15), F(7.5)).fillOpacity(0.35).fill(NAVY_DEEP).fillOpacity(1);
+  doc.roundedRect(F(W - PAD - pillW), F(10), F(pillW), F(15), F(7.5)).lineWidth(0.7).strokeColor(GOLD).stroke();
+  text(pill, W - PAD - pillW, 14, { font: "Helvetica-Bold", size: 7, color: GOLD, width: pillW, align: "center", spacing: 0.6 });
 
   // Photo.
-  const pX = PAD, pY = 54, pW = 66, pH = 84;
+  const pX = PAD, pY = 54, pW = 62, pH = 78;
   const photo = await imageToBuffer(card.photoUrl);
-  doc.save().roundedRect(F(pX), F(pY), F(pW), F(pH), F(6)).clip();
+  doc.save().roundedRect(F(pX), F(pY), F(pW), F(pH), F(8)).clip();
   if (photo) {
     doc.image(photo, F(pX), F(pY), { cover: [F(pW), F(pH)], align: "center", valign: "center" });
   } else {
-    doc.rect(F(pX), F(pY), F(pW), F(pH)).fill("#1F3558");
-    text(initialsOf(name), pX, pY + pH / 2 - 10, { font: "Helvetica-Bold", size: 20, color: "#FFFFFF", opacity: 0.9, width: pW, align: "center" });
+    doc.rect(F(pX), F(pY), F(pW), F(pH)).fill("#E3E8F0");
+    text(initialsOf(name), pX, pY + pH / 2 - 11, { font: "Helvetica-Bold", size: 22, color: NAVY, width: pW, align: "center" });
   }
   doc.restore();
-  doc.roundedRect(F(pX), F(pY), F(pW), F(pH), F(6)).lineWidth(0.6).strokeColor(C_GOLD_SOFT).stroke();
+  doc.roundedRect(F(pX), F(pY), F(pW), F(pH), F(8)).lineWidth(0.6).strokeColor("#D5DCE6").stroke();
 
-  // Identity column.
-  const iX = 96, iW = W - PAD - iX;
+  // Identity.
+  const iX = 92, iW = W - PAD - iX;
   let y = 52;
-  const nameSize = fitSize(name, "Helvetica-Bold", iW, [15, 13.5, 12, 11, 10], 2);
-  text(name, iX, y, { font: "Helvetica-Bold", size: nameSize, color: "#FFFFFF", width: iW, lines: 2 });
+  const nameSize = fitSize(name, "Helvetica-Bold", iW, [16, 14, 12.5, 11, 10], 2);
+  text(name, iX, y, { font: "Helvetica-Bold", size: nameSize, color: NAVY, width: iW, lines: 2 });
   doc.font("Helvetica-Bold").fontSize(F(nameSize));
   y += doc.heightOfString(name, { width: F(iW) }) / S + 2;
-  text(card.membershipId || "—", iX, y, { font: MONO_FONT_BOLD, size: 8.5, color: C_GOLD_SOFT, spacing: 0.4 });
+  text(card.membershipId || "—", iX, y, { font: "Helvetica-Bold", size: 8.5, color: GREEN, spacing: 0.3 });
   y += 15;
+  const instW = iW * 0.6 - 10, progX = iX + iW * 0.6 + 2, progW = iW * 0.4 - 2;
   const inst = card.institution || "—";
-  label("Institution", iX, y, "#FFFFFF");
-  const instSize = fitSize(inst, "Helvetica-Bold", iW, [8, 7.2, 6.6], 2);
-  text(inst, iX, y + 7, { font: "Helvetica-Bold", size: instSize, color: "#FFFFFF", width: iW, lines: 2 });
+  const programme = [card.discipline, card.graduationYear ? String(card.graduationYear) : card.yearOfStudy].filter(Boolean).join(" – ") || "—";
+  label("Institution", iX, y);
+  label("Programme", progX, y);
+  const instSize = fitSize(inst, "Helvetica-Bold", instW, [8, 7.2, 6.6], 2);
+  text(inst, iX, y + 7.5, { font: "Helvetica-Bold", size: instSize, color: NAVY, width: instW, lines: 2 });
+  text(programme, progX, y + 7.5, { font: "Helvetica-Bold", size: 8, color: NAVY, width: progW, lines: 2 });
   doc.font("Helvetica-Bold").fontSize(F(instSize));
-  y += 7 + doc.heightOfString(inst, { width: F(iW) }) / S + 5;
-  const colW = iW / 2 - 5;
-  const programme = [card.discipline, card.graduationYear ? String(card.graduationYear) : card.yearOfStudy].filter(Boolean).join(" · ") || "—";
-  label("Local council", iX, y, "#FFFFFF", colW);
-  text(card.localCouncil || "—", iX, y + 7, { font: "Helvetica-Bold", size: 7.2, color: "#FFFFFF", width: colW, lines: 2 });
-  label("Programme", iX + colW + 10, y, "#FFFFFF", colW);
-  text(programme, iX + colW + 10, y + 7, { font: "Helvetica-Bold", size: 7.2, color: "#FFFFFF", width: colW, lines: 2 });
+  const instH = doc.heightOfString(inst, { width: F(instW) }) / S;
+  vline(iX + iW * 0.6 - 4, y, 7.5 + Math.max(instH, 10));
+  y += 7.5 + instH + 5;
+  label("Local council", iX, y);
+  text(card.localCouncil || "—", iX, y + 7.5, { font: "Helvetica-Bold", size: 8, color: NAVY, width: iW, lines: 2 });
 
-  // Footer: validity (left) and National President (right).
-  label("Valid until", PAD, 176, "#FFFFFF");
-  text(formatDatePdf(card.expiresAt), PAD, 184, { font: "Helvetica-Bold", size: 10, color: C_GOLD_SOFT });
-  const sX = 210, sW = W - PAD - sX;
-  const presSig = card.president.signatureUrl ? await imageToBuffer(card.president.signatureUrl) : null;
-  if (presSig) {
-    doc.image(presSig, F(sX), F(166), { fit: [F(sW), F(18)], align: "center", valign: "bottom" });
-  } else {
-    text(card.president.name, sX, 172, { font: "Helvetica-Oblique", size: 8, color: "#FFFFFF", opacity: 0.85, width: sW, align: "center" });
-  }
-  doc.rect(F(sX), F(186), F(sW), 0.5).fill(C_GOLD_SOFT);
-  text(presSig ? `${card.president.name}, ${card.president.title}` : card.president.title, sX - 30, 189, {
-    size: 5.8, color: "#FFFFFF", opacity: 0.75, width: sW + 30, align: "right",
-  });
-  doc.restore();
-
-  // ======================= BACK =======================
-  doc.addPage();
-  doc.save().roundedRect(0, 0, CR80_W, CR80_H, F(14)).clip();
-  doc.rect(0, 0, CR80_W, CR80_H).fill("#FAF8F3");
-  const band = doc.linearGradient(0, 0, CR80_W, 0);
-  band.stop(0, "#0B1730").stop(1, "#14284A");
-  doc.rect(0, 0, CR80_W, F(30)).fill(band);
-  doc.rect(0, F(30), CR80_W, 0.8).fill(C_GOLD);
-  text((await getOrgFullName()).toUpperCase(), PAD, 11, { font: "Helvetica-Bold", size: 6.8, color: "#FFFFFF", spacing: 1, width: W - PAD * 2 });
-
-  const lX = PAD, lW = 196;
-  text(`The holder is a registered member of ${await getOrgName()}, bound by its Constitution and Bylaws.`, lX, 42, {
-    size: 7.4, color: "#1B2B44", width: lW,
-  });
-  const terms = [
-    "Valid only for the named member while membership is active.",
-    "Remains the property of the Association. Return it on request.",
-    "If lost, email vpm@msapakistan.org for a replacement.",
-  ];
-  let ty = 64;
-  for (const t of terms) {
-    text(`•  ${t}`, lX, ty, { size: 6.2, color: "#5A6B82", width: lW });
-    ty += 9;
-  }
-  // Holder signature panel.
-  doc.roundedRect(F(lX), F(112), F(150), F(26), F(4)).fill("#FFFFFF");
-  doc.roundedRect(F(lX), F(112), F(150), F(26), F(4)).lineWidth(0.4).strokeColor("#D5DBE3").stroke();
+  // Footer: member's signature · valid until · National President.
   const holderSig =
     card.holderSignature.status === "approved" && card.holderSignature.dataUrl
       ? await imageToBuffer(card.holderSignature.dataUrl)
       : null;
-  if (holderSig) doc.image(holderSig, F(lX + 6), F(114), { fit: [F(138), F(20)], align: "center", valign: "center" });
-  label("Member's signature", lX, 141, "#6B7A90");
+  if (holderSig) doc.image(holderSig, F(PAD), F(168), { fit: [F(108), F(17)], valign: "bottom" });
+  doc.rect(F(PAD), F(186), F(112), 0.5).fillOpacity(0.6).fill(NAVY).fillOpacity(1);
+  label("Member's signature", PAD, 189, NAVY);
+  vline(140, 172, 22);
+  label("Valid until", 141, 172, NAVY, 72, "center");
+  text(formatDatePdf(card.expiresAt), 141, 180, { font: "Helvetica-Bold", size: 9.5, color: NAVY, width: 72, align: "center" });
+  vline(214, 172, 22);
+  const sX = 226, sW = W - PAD - 4 - sX;
+  const presSig = card.president.signatureUrl ? await imageToBuffer(card.president.signatureUrl) : null;
+  if (presSig) doc.image(presSig, F(sX), F(168), { fit: [F(sW), F(17)], align: "center", valign: "bottom" });
+  else text(card.president.name, sX, 177, { font: "Helvetica-Oblique", size: 7.5, color: NAVY, opacity: 0.85, width: sW, align: "center" });
+  doc.rect(F(sX), F(186), F(sW), 0.5).fillOpacity(0.6).fill(NAVY).fillOpacity(1);
+  label(card.president.title || "National President", sX - 20, 189, NAVY, sW + 20, "right");
+  doc.restore();
 
-  // The one QR code.
-  const qS = 84, qX = W - PAD - qS, qY = 42;
-  doc.roundedRect(F(qX - 4), F(qY - 4), F(qS + 8), F(qS + 8), F(6)).fill("#FFFFFF");
-  doc.roundedRect(F(qX - 4), F(qY - 4), F(qS + 8), F(qS + 8), F(6)).lineWidth(0.4).strokeColor("#D5DBE3").stroke();
-  if (card.verificationToken && card.membershipId) {
-    const verifyUrl = `${portalBaseUrl()}/verify?m=${encodeURIComponent(card.membershipId)}&t=${encodeURIComponent(card.verificationToken)}`;
-    const qrBuf = await QRCode.toBuffer(verifyUrl, { width: 400, margin: 0, errorCorrectionLevel: "M", color: { dark: C_NAVY, light: "#FFFFFF" } });
-    doc.image(qrBuf, F(qX), F(qY), { width: F(qS), height: F(qS) });
-    text("Scan to verify", qX - 4, qY + qS + 8, { font: "Helvetica-Bold", size: 6.4, color: "#1B2B44", width: qS + 8, align: "center" });
-  } else {
-    text("QR code appears once the card is issued", qX + 4, qY + qS / 2 - 8, { size: 6.2, color: "#6B7A90", width: qS - 8, align: "center" });
+  // ======================= BACK =======================
+  page("band");
+  doc.rect(F(PAD + 102), F(14), 0.55, F(18)).fillOpacity(0.45).fill("#FFFFFF").fillOpacity(1);
+  text("MEMBERSHIP VERIFICATION", PAD + 112, 19, { font: "Helvetica-Bold", size: 8.5, color: "#FFFFFF", spacing: 1 });
+
+  text(`The holder is a registered member of ${orgName}, bound by its Constitution and Bylaws.`, PAD, 54, {
+    size: 8, color: NAVY, width: 210,
+  });
+  doc.rect(F(PAD), F(78), F(30), 0.75).fill(GREEN);
+  const terms = [
+    "Valid only for the named member while membership is active.",
+    `Property of ${orgName}. Return it on request.`,
+    "If lost, email vpm@msapakistan.org for a replacement.",
+  ];
+  let ty = 86;
+  for (const t of terms) {
+    doc.circle(F(PAD + 4), F(ty + 3.6), F(4)).fill(GREEN);
+    doc.save().scale(S).moveTo(PAD + 2.2, ty + 3.7).lineTo(PAD + 3.6, ty + 5).lineTo(PAD + 5.9, ty + 2.4)
+      .lineWidth(0.9).strokeColor("#FFFFFF").stroke().restore();
+    text(t, PAD + 13, ty + 0.8, { size: 6.6, color: INK, width: 196 });
+    doc.font("Helvetica").fontSize(F(6.6));
+    ty += Math.max(11, doc.heightOfString(t, { width: F(196) }) / S + 4);
   }
 
-  doc.rect(0, F(178), CR80_W, 0.4).fill("#E3E8EE");
-  text(card.issued ? `Issued ${formatDatePdf(card.issuedAt)}   ·   Serial ${serial}` : "Not yet issued", PAD, 190, { size: 6.4, color: "#5A6B82" });
-  text("msapakistan.org", 200, 190, { font: "Helvetica-Bold", size: 7, color: C_NAVY, width: W - PAD - 200, align: "right" });
+  label("Issued", PAD, 138, NAVY);
+  text(card.issued ? formatDatePdf(card.issuedAt) : "Not yet issued", PAD, 146, { font: "Helvetica-Bold", size: 9, color: NAVY });
+  vline(100, 139, 20);
+  label("Serial", 112, 138, NAVY);
+  text(card.issued ? serial : "—", 112, 146, { font: "Helvetica-Bold", size: 9, color: NAVY });
+
+  // The one QR code.
+  const qS = 76, qX = W - PAD - qS, qY = 52;
+  doc.roundedRect(F(qX), F(qY), F(qS), F(qS), F(6)).fill("#FFFFFF");
+  doc.roundedRect(F(qX), F(qY), F(qS), F(qS), F(6)).lineWidth(0.7).strokeColor(NAVY).stroke();
+  if (card.verificationToken && card.membershipId) {
+    const verifyUrl = `${portalBaseUrl()}/verify?m=${encodeURIComponent(card.membershipId)}&t=${encodeURIComponent(card.verificationToken)}`;
+    const qrBuf = await QRCode.toBuffer(verifyUrl, { width: 400, margin: 0, errorCorrectionLevel: "M", color: { dark: NAVY_DEEP, light: "#FFFFFF" } });
+    doc.image(qrBuf, F(qX + 5), F(qY + 5), { width: F(qS - 10), height: F(qS - 10) });
+    text("Scan to verify", qX, qY + qS + 4, { size: 6.6, color: NAVY, width: qS, align: "center" });
+  } else {
+    text("QR code appears once the card is issued", qX + 6, qY + qS / 2 - 8, { size: 6, color: MUTED, width: qS - 12, align: "center" });
+  }
+
+  text("msapakistan.org", PAD, 198, { font: "Helvetica-Bold", size: 8, color: "#FFFFFF" });
+  text("Unity  •  Service  •  Progress", 180, 199, { font: "Helvetica-Oblique", size: 7, color: "#FFFFFF", opacity: 0.9, width: W - PAD - 180, align: "right" });
   doc.restore();
 
   // ---------- Buffer ----------
