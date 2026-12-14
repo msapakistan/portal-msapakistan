@@ -137,6 +137,27 @@ export type VoteRecord = {
   createdBy: number | null;
 };
 
+export type AgendaStatus = "pending" | "current" | "done" | "deferred";
+export type AgendaItem = {
+  id: number;
+  sessionId: number;
+  order: number;
+  title: string;
+  kind: string;
+  minutesAllotted: number;
+  status: AgendaStatus;
+  updatedAt: string;
+};
+
+/** One roll-call mark: whether a council's delegation is in the room. */
+export type AttendanceMark = {
+  id: number;
+  sessionId: number;
+  lcName: string;
+  present: boolean;
+  markedAt: string;
+};
+
 export type CccStore = {
   version: 1;
   nextId: number;
@@ -148,6 +169,8 @@ export type CccStore = {
   motions: PlenaryMotion[];
   ballots: PlenaryBallot[];
   votes: VoteRecord[];
+  agenda: AgendaItem[];
+  attendance: AttendanceMark[];
 };
 
 // ── Store and persistence ────────────────────────────────────────────────
@@ -164,6 +187,8 @@ function emptyStore(): CccStore {
     motions: [],
     ballots: [],
     votes: [],
+    agenda: [],
+    attendance: [],
   };
 }
 
@@ -687,6 +712,103 @@ export function saveVoteRecord(
 
 // ── Minutes ──────────────────────────────────────────────────────────────
 
+// ── Agenda ───────────────────────────────────────────────────────────────
+
+export function listAgenda(sessionId: number): AgendaItem[] {
+  return store.agenda.filter((a) => a.sessionId === sessionId).sort((a, b) => a.order - b.order);
+}
+
+export function addAgendaItem(input: { sessionId: number; title: string; kind?: string; minutesAllotted?: number }): AgendaItem {
+  getSession(input.sessionId);
+  const title = input.title.trim();
+  if (!title) throw new CccError("Give the agenda item a title.");
+  const items = listAgenda(input.sessionId);
+  const item: AgendaItem = {
+    id: nextId(),
+    sessionId: input.sessionId,
+    order: (items.at(-1)?.order ?? 0) + 1,
+    title,
+    kind: input.kind?.trim() || "plenary",
+    minutesAllotted: Math.max(0, Math.round(input.minutesAllotted ?? 0)),
+    status: "pending",
+    updatedAt: now(),
+  };
+  store.agenda.push(item);
+  save();
+  return item;
+}
+
+function getAgendaItem(id: number): AgendaItem {
+  const item = store.agenda.find((a) => a.id === id);
+  if (!item) throw new CccError("That agenda item no longer exists.", "NOT_FOUND");
+  return item;
+}
+
+/** Only one item can be under discussion; taking one up puts the previous current item back to pending. */
+export function setAgendaStatus(id: number, status: AgendaStatus): AgendaItem {
+  const item = getAgendaItem(id);
+  if (status === "current") {
+    for (const other of listAgenda(item.sessionId)) {
+      if (other.id !== id && other.status === "current") {
+        other.status = "pending";
+        other.updatedAt = now();
+      }
+    }
+  }
+  item.status = status;
+  item.updatedAt = now();
+  save();
+  return item;
+}
+
+export function moveAgendaItem(id: number, direction: "up" | "down"): void {
+  const item = getAgendaItem(id);
+  const items = listAgenda(item.sessionId);
+  const i = items.findIndex((a) => a.id === id);
+  const j = direction === "up" ? i - 1 : i + 1;
+  if (j < 0 || j >= items.length) return;
+  [items[i].order, items[j].order] = [items[j].order, items[i].order];
+  save();
+}
+
+export function removeAgendaItem(id: number): void {
+  getAgendaItem(id);
+  store.agenda = store.agenda.filter((a) => a.id !== id);
+  save();
+}
+
+// ── Roll call ────────────────────────────────────────────────────────────
+
+/** Every council holding a voting link, with whether it has been marked present. */
+export function rollCall(sessionId: number) {
+  getSession(sessionId);
+  const marks = new Map(store.attendance.filter((a) => a.sessionId === sessionId).map((a) => [a.lcName.toLowerCase(), a]));
+  const councils = listAccess(sessionId)
+    .filter((a) => a.status !== "revoked")
+    .map((a) => {
+      const mark = marks.get(a.lcName.toLowerCase());
+      return { lcName: a.lcName, present: mark?.present ?? false, markedAt: mark?.markedAt ?? null };
+    });
+  const present = councils.filter((c) => c.present).length;
+  const quorumNeeded = Math.ceil(councils.length / 3);
+  return { councils, present, total: councils.length, quorumNeeded, quorumMet: councils.length > 0 && present >= quorumNeeded };
+}
+
+export function markAttendance(sessionId: number, lcName: string, present: boolean): void {
+  const session = getSession(sessionId);
+  if (session.status === "concluded") throw new CccError("This session has concluded; the roll call is closed.");
+  const holdsLink = listAccess(sessionId).some((a) => a.status !== "revoked" && a.lcName.toLowerCase() === lcName.trim().toLowerCase());
+  if (!holdsLink) throw new CccError("Only councils with a voting link can be marked present.", "NOT_FOUND");
+  const existing = store.attendance.find((a) => a.sessionId === sessionId && a.lcName.toLowerCase() === lcName.trim().toLowerCase());
+  if (existing) {
+    existing.present = present;
+    existing.markedAt = now();
+  } else {
+    store.attendance.push({ id: nextId(), sessionId, lcName: lcName.trim(), present, markedAt: now() });
+  }
+  save();
+}
+
 export function bylawLabel(doc: BylawDocument): string {
   return `${doc.title}${doc.edition ? ` (${doc.edition})` : ""}`;
 }
@@ -722,7 +844,15 @@ export function minutesFacts(sessionId: number) {
     listValidations(20)
       .map((v) => `- ${v.itemType}: ${v.title || "(untitled)"} — ${v.verdict}.`)
       .join("\n") || "No items were validated.";
-  return { session, rights, attendance, motionLines, electionLines, validationLines };
+  const rc = rollCall(sessionId);
+  const rollCallLine = rc.total
+    ? `${rc.present} of ${rc.total} council(s) marked present (${rc.quorumNeeded} needed for quorum, ${rc.quorumMet ? "met" : "not met"}): ${rc.councils.filter((c) => c.present).map((c) => c.lcName).join(", ") || "none"}.`
+    : "No roll call was taken.";
+  const agendaLines =
+    listAgenda(sessionId)
+      .map((a, i) => `${i + 1}. ${a.title} (${a.status})`)
+      .join("\n") || "No agenda was recorded.";
+  return { session, rights, attendance, rollCallLine, agendaLines, motionLines, electionLines, validationLines };
 }
 
 /** A plain Markdown draft built only from the record (used when AI is off). */
@@ -748,19 +878,25 @@ ${s.edition ? `Bylaws edition in force: ${s.edition}  \n` : ""}Venue: ${nr(s.ven
 - Concluded: ${when(s.concludedAt)}
 - Councils with plenary voting rights: ${f.rights}
 
-## 2. Attendance — voter panels filed
+## 2. Agenda
+${f.agendaLines}
+
+## 3. Roll call
+${f.rollCallLine}
+
+### Voter panels filed
 ${f.attendance}
 
-## 3. Elections
+## 4. Elections
 ${f.electionLines}
 
-## 4. Plenary motions
+## 5. Plenary motions
 ${f.motionLines}
 
-## 5. CCC validations
+## 6. CCC validations
 ${f.validationLines}
 
-## 6. Close
+## 7. Close
 The session was concluded at ${when(s.concludedAt)}.
 `;
 }

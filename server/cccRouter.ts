@@ -207,6 +207,47 @@ export const cccRouter = router({
   }),
 
   // ── Voter roster ──
+  agenda: router({
+    list: nga.input(z.object({ sessionId: z.number() })).query(({ input }) => call(() => ccc.listAgenda(input.sessionId))),
+    add: nga
+      .input(z.object({ sessionId: z.number(), title: z.string().min(1).max(300), kind: z.string().max(50).optional(), minutesAllotted: z.number().int().min(0).max(1440).optional() }))
+      .mutation(({ ctx, input }) =>
+        call(() => {
+          const item = ccc.addAgendaItem(input);
+          audit(ctx, "ccc.agenda.add", "nga_agenda_item", item.id, { title: item.title });
+          return item;
+        })
+      ),
+    setStatus: nga
+      .input(z.object({ id: z.number(), status: z.enum(["pending", "current", "done", "deferred"]) }))
+      .mutation(({ ctx, input }) =>
+        call(() => {
+          const item = ccc.setAgendaStatus(input.id, input.status);
+          audit(ctx, "ccc.agenda.status", "nga_agenda_item", item.id, { status: item.status });
+          return item;
+        })
+      ),
+    move: nga.input(z.object({ id: z.number(), direction: z.enum(["up", "down"]) })).mutation(({ input }) => call(() => ccc.moveAgendaItem(input.id, input.direction))),
+    remove: nga.input(z.object({ id: z.number() })).mutation(({ ctx, input }) =>
+      call(() => {
+        ccc.removeAgendaItem(input.id);
+        audit(ctx, "ccc.agenda.remove", "nga_agenda_item", input.id);
+      })
+    ),
+  }),
+
+  rollCall: router({
+    get: nga.input(z.object({ sessionId: z.number() })).query(({ input }) => call(() => ccc.rollCall(input.sessionId))),
+    mark: nga
+      .input(z.object({ sessionId: z.number(), lcName: z.string().min(1).max(200), present: z.boolean() }))
+      .mutation(({ ctx, input }) =>
+        call(() => {
+          ccc.markAttendance(input.sessionId, input.lcName, input.present);
+          audit(ctx, "ccc.rollcall.mark", "nga_session", input.sessionId, { lcName: input.lcName, present: input.present });
+        })
+      ),
+  }),
+
   roster: router({
     file: nga
       .input(

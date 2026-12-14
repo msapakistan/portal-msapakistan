@@ -29,7 +29,7 @@ const STATUS_STYLE: Record<string, string> = {
 
 const onError = (e: { message: string }) => toast.error(e.message);
 
-function Checks({ checks }: { checks: RuleCheck[] }) {
+export function Checks({ checks }: { checks: RuleCheck[] }) {
   return (
     <ul className="space-y-2">
       {checks.map((c, i) => (
@@ -126,7 +126,7 @@ export default function AdminCcc() {
   );
 }
 
-type Session = {
+export type Session = {
   id: number;
   title: string;
   venue: string;
@@ -138,7 +138,7 @@ type Session = {
 
 // ── Session ──────────────────────────────────────────────────────────────
 
-function SessionCard({ session, onChange }: { session: Session | null; onChange: () => void }) {
+export function SessionCard({ session, onChange }: { session: Session | null; onChange: () => void }) {
   const [form, setForm] = useState({ title: "", venue: "", scheduledFor: "" });
   const schedule = trpc.ccc.session.schedule.useMutation({ onSuccess: () => { toast.success("Session scheduled"); onChange(); }, onError });
   const start = trpc.ccc.session.start.useMutation({ onSuccess: () => { toast.success("Session is now active"); onChange(); }, onError });
@@ -209,7 +209,7 @@ function SessionCard({ session, onChange }: { session: Session | null; onChange:
   );
 }
 
-function NeedsActive({ session }: { session: Session | null }) {
+export function NeedsActive({ session }: { session: Session | null }) {
   return (
     <Card>
       <CardContent className="p-6 text-[#5D7086]">
@@ -223,7 +223,7 @@ function NeedsActive({ session }: { session: Session | null }) {
 
 // ── Plenary ──────────────────────────────────────────────────────────────
 
-function PlenaryTab({ session, rights }: { session: Session | null; rights: number }) {
+export function PlenaryTab({ session, rights }: { session: Session | null; rights: number }) {
   const sessionId = session?.id ?? 0;
   const motions = trpc.ccc.motions.list.useQuery({ sessionId }, { enabled: !!session, refetchInterval: 15_000 });
   const utils = trpc.useUtils();
@@ -334,7 +334,7 @@ function PlenaryTab({ session, rights }: { session: Session | null; rights: numb
 type RosterRow = { id: number; lcName: string; lcType: string; memberName: string; memberEmail: string; designation: string };
 type AccessRow = { id: number; lcName: string; lcEmail: string; status: string; linkSentAt: string | null; lastAccessAt: string | null };
 
-function CouncilsTab({ session, roster, access, onChange }: { session: Session | null; roster: RosterRow[]; access: AccessRow[]; onChange: () => void }) {
+export function CouncilsTab({ session, roster, access, onChange }: { session: Session | null; roster: RosterRow[]; access: AccessRow[]; onChange: () => void }) {
   const [rf, setRf] = useState({ lcName: "", lcType: LC_TYPES[0] as string, lines: "" });
   const [lf, setLf] = useState({ lcName: "", lcEmail: "" });
   const utils = trpc.useUtils();
@@ -385,17 +385,23 @@ function CouncilsTab({ session, roster, access, onChange }: { session: Session |
           <CardDescription>One private link per council with plenary voting rights. Revoking a link stops it at once.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+          <form
+            className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (lf.lcName.trim() && !add.isPending) add.mutate({ sessionId: session.id, ...lf });
+            }}
+          >
             <Field id="ccc-l-name" label="Council">
               <Input id="ccc-l-name" value={lf.lcName} onChange={(e) => setLf({ ...lf, lcName: e.target.value })} />
             </Field>
             <Field id="ccc-l-email" label="Council email">
               <Input id="ccc-l-email" type="email" value={lf.lcEmail} onChange={(e) => setLf({ ...lf, lcEmail: e.target.value })} />
             </Field>
-            <Button disabled={!lf.lcName.trim() || add.isPending} onClick={() => add.mutate({ sessionId: session.id, ...lf })}>
+            <Button type="submit" disabled={!lf.lcName.trim() || add.isPending}>
               <Plus className="mr-2 h-4 w-4" aria-hidden /> Add
             </Button>
-          </div>
+          </form>
           <ul className="divide-y divide-[#E7F4F0]">
             {access.length === 0 && <li className="py-2 text-sm text-[#5D7086]">No links yet.</li>}
             {access.map((a) => (
@@ -478,7 +484,7 @@ function CouncilsTab({ session, roster, access, onChange }: { session: Session |
 
 // ── Elections ────────────────────────────────────────────────────────────
 
-function ElectionsTab({ session }: { session: Session | null }) {
+export function ElectionsTab({ session }: { session: Session | null }) {
   const [position, setPosition] = useState("");
   const [panel, setPanel] = useState<{ name: string; type: string; delegates: number }[]>([]);
   const [candidates, setCandidates] = useState([{ name: "", votes: 0 }, { name: "", votes: 0 }]);
@@ -774,7 +780,7 @@ function ValidateTab({ aiEnabled, hasBylaws }: { aiEnabled: boolean; hasBylaws: 
 
 // ── Minutes ──────────────────────────────────────────────────────────────
 
-function MinutesTab({ session, aiEnabled }: { session: Session | null; aiEnabled: boolean }) {
+export function MinutesTab({ session, aiEnabled }: { session: Session | null; aiEnabled: boolean }) {
   const [text, setText] = useState(session?.minutes ?? "");
   useEffect(() => setText(session?.minutes ?? ""), [session?.id, session?.minutes]);
   const utils = trpc.useUtils();

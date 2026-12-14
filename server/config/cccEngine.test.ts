@@ -127,7 +127,33 @@ describe("CCC engine", () => {
     expect(ccc.listMotions(s.id)[0].status).toBe("closed");
     expect(ccc.castBallot(lahore.token, "for")).toEqual({ error: "The NGA session is not open for voting right now." });
     const minutes = ccc.templateMinutes(s.id);
-    expect(minutes).toContain("## 4. Plenary motions");
+    expect(minutes).toContain("## 5. Plenary motions");
     expect(minutes).toContain('"M"');
+  });
+
+  it("keeps an ordered agenda with one item under discussion", () => {
+    const s = ccc.scheduleSession({ title: "NGA 2026" });
+    const a = ccc.addAgendaItem({ sessionId: s.id, title: "Opening" });
+    const b = ccc.addAgendaItem({ sessionId: s.id, title: "Reports" });
+    ccc.moveAgendaItem(b.id, "up");
+    expect(ccc.listAgenda(s.id).map((i) => i.title)).toEqual(["Reports", "Opening"]);
+    ccc.setAgendaStatus(a.id, "current");
+    ccc.setAgendaStatus(b.id, "current");
+    const statuses = Object.fromEntries(ccc.listAgenda(s.id).map((i) => [i.title, i.status]));
+    expect(statuses).toEqual({ Reports: "current", Opening: "pending" });
+    expect(() => ccc.addAgendaItem({ sessionId: s.id, title: "  " })).toThrow();
+  });
+
+  it("takes a roll call of councils holding links and checks quorum", () => {
+    const s = ccc.scheduleSession({ title: "NGA 2026" });
+    for (const name of ["Lahore", "Karachi", "Quetta", "Multan"]) ccc.addCouncilAccess({ sessionId: s.id, lcName: name, lcEmail: "" });
+    expect(ccc.rollCall(s.id)).toMatchObject({ total: 4, present: 0, quorumNeeded: 2, quorumMet: false });
+    ccc.markAttendance(s.id, "lahore", true);
+    ccc.markAttendance(s.id, "Karachi", true);
+    expect(ccc.rollCall(s.id)).toMatchObject({ present: 2, quorumMet: true });
+    ccc.markAttendance(s.id, "Karachi", false);
+    expect(ccc.rollCall(s.id).present).toBe(1);
+    expect(() => ccc.markAttendance(s.id, "Peshawar", true)).toThrow(/voting link/);
+    expect(ccc.templateMinutes(s.id)).toContain("1 of 4 council(s) marked present");
   });
 });

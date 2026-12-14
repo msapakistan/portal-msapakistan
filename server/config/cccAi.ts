@@ -187,7 +187,7 @@ export async function draftMinutes(facts: string, bylaw: BylawDocument | null): 
     system,
     prompt:
       "Write formal minutes from these records only. Do not invent attendance, speakers or results; " +
-      "write 'not recorded' where a fact is missing. Use numbered sections: session and quorum, attendance, " +
+      "write 'not recorded' where a fact is missing. Use numbered sections: session and quorum, agenda, roll call and attendance, " +
       "elections, plenary motions, CCC validations, close.\n\n<records>\n" +
       facts +
       "\n</records>",
