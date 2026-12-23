@@ -677,6 +677,38 @@ export function letterReferenceOf(membershipId: string, term: string): string {
 export class LetterUnavailableError extends Error {}
 
 /**
+ * Fonts for the letter. The template is set in Avenir, and the member's name
+ * is in calligraphy (ITC Edwardian Script). Both are licensed fonts, so like
+ * the template they are not in git: they live in the git-ignored .data/fonts
+ * folder (or LETTER_FONT_DIR). Without them the letter falls back to
+ * Helvetica rather than failing.
+ */
+const LETTER_FONTS = {
+  text: "AvenirLTStd-Roman.otf",
+  bold: "AvenirLTStd-Heavy.otf",
+  script: "ITCEDSCR.TTF",
+} as const;
+function registerLetterFonts(doc: PDFKit.PDFDocument): { text: string; bold: string; script: string } {
+  const dirs = [
+    process.env.LETTER_FONT_DIR,
+    path.resolve(MODULE_DIR, "..", "..", ".data", "fonts"),
+    path.resolve(process.cwd(), ".data", "fonts"),
+  ].filter(Boolean) as string[];
+  const out = { text: "Helvetica", bold: "Helvetica-Bold", script: "Helvetica-Bold" };
+  for (const key of Object.keys(LETTER_FONTS) as Array<keyof typeof LETTER_FONTS>) {
+    for (const dir of dirs) {
+      const file = path.join(dir, LETTER_FONTS[key]);
+      if (fs.existsSync(file)) {
+        doc.registerFont(`letter-${key}`, file);
+        out[key] = `letter-${key}`;
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+/**
  * Fill in the official membership letter for one member: date, reference
  * number, name and credentials, plus a verification QR. Positions are in PDF
  * points on the A4 template (595 x 842).
@@ -705,45 +737,57 @@ export async function generateTemplateMembershipLetterPdf(card: MemberCardData):
   const term = (await getTermDisplayString()).replace(/^TERM\s+/i, "");
   const dated = card.issuedAt ?? new Date();
 
-  // Dated / Reference no.
-  doc.font("Helvetica").fontSize(11.5).fillColor(NAVY);
-  doc.text(formatDatePdf(dated), 186, 253.5, { lineBreak: false });
-  doc.text(letterReferenceOf(card.membershipId || "", term), 221, 266.8, { lineBreak: false });
+  const F = registerLetterFonts(doc);
 
-  // Member's name, on the line under "This letter is to certify that".
+  // Dated / Reference no.: the template's own face and size, on the label's baseline.
+  doc.font(F.text).fontSize(11).fillColor(NAVY);
+  doc.text(formatDatePdf(dated), 186.5, 263.6, { lineBreak: false, baseline: "alphabetic" });
+  doc.text(letterReferenceOf(card.membershipId || "", term), 221.5, 276.8, { lineBreak: false, baseline: "alphabetic" });
+
+  // Member's name in calligraphy, centred on the signature-style line.
   const name = card.memberName || "Member";
-  const nameW = 305;
-  let nameSize = 19;
-  doc.font("Helvetica-Bold");
-  while (nameSize > 11 && doc.fontSize(nameSize).widthOfString(name) > nameW) nameSize -= 0.5;
-  doc.fontSize(nameSize).fillColor(NAVY).text(name, 152, 345 - nameSize * 1.02, { width: nameW, lineBreak: false });
+  const lineX = 151, lineW = 309, lineY = 346.4;
+  let nameSize = F.script === F.bold ? 18 : 28;
+  doc.font(F.script);
+  while (nameSize > 14 && doc.fontSize(nameSize).widthOfString(name) > lineW - 6) nameSize -= 0.5;
+  doc.fontSize(nameSize).fillColor(NAVY).text(name, lineX, lineY - 4, {
+    width: lineW, align: "center", lineBreak: false, baseline: "alphabetic",
+  });
 
-  // Credentials.
+  // Credentials, in the template's body style: bold labels, regular values,
+  // the same size and line spacing as the paragraph above.
   const programme =
     [card.discipline, card.yearOfStudy].filter(Boolean).join(" – ") +
     (card.graduationYear ? ` (graduating ${card.graduationYear})` : "");
   const rows: Array<[string, string]> = [
-    ["Membership ID", card.membershipId || "—"],
-    ["Institution", card.institution || "—"],
-    ["Programme", programme || "—"],
-    ["Local council", card.localCouncil || "—"],
-    ["Valid until", formatDatePdf(card.expiresAt)],
+    ["Membership ID:", card.membershipId || "—"],
+    ["Institution:", card.institution || "—"],
+    ["Programme:", programme || "—"],
+    ["Local council:", card.localCouncil || "—"],
+    ["Valid until:", formatDatePdf(card.expiresAt)],
   ];
-  // Five one-line rows between the "Credentials" heading and the terms.
-  const labelX = 152, valueX = 232, valueW = 190;
-  let y = 404;
+  const labelX = 151, valueX = 232, valueW = 196, size = 10;
+  const fits = (v: string) => {
+    doc.font(F.text);
+    let z = size;
+    while (z > 9 && doc.fontSize(z).widthOfString(v) > valueW) z -= 0.25;
+    return doc.fontSize(z).widthOfString(v) <= valueW;
+  };
+  // Keep clear of the Terms paragraph: tighter spacing when a value wraps.
+  const lead = rows.some(([, v]) => !fits(v)) ? 11 : 11.8;
+  let base = 413;
   for (const [label, value] of rows) {
-    doc.font("Helvetica").fontSize(7.6).fillColor(MUTED).text(label, labelX, y + 0.9, { lineBreak: false });
-    let size = 8.8;
-    doc.font("Helvetica-Bold");
-    while (size > 7.8 && doc.fontSize(size).widthOfString(value) > valueW) size -= 0.2;
-    if (doc.fontSize(size).widthOfString(value) <= valueW) {
-      doc.fillColor(NAVY).text(value, valueX, y + (8.8 - size) / 2, { width: valueW, lineBreak: false });
-      y += 11;
+    doc.font(F.bold).fontSize(size).fillColor(NAVY).text(label, labelX, base, { lineBreak: false, baseline: "alphabetic" });
+    doc.font(F.text);
+    let vSize = size;
+    while (vSize > 9 && doc.fontSize(vSize).widthOfString(value) > valueW) vSize -= 0.25;
+    if (doc.fontSize(vSize).widthOfString(value) <= valueW) {
+      doc.text(value, valueX, base, { lineBreak: false, baseline: "alphabetic" });
+      base += lead;
     } else {
       // Too long for one line: wrap onto a second line, never cut.
-      doc.fontSize(8).fillColor(NAVY).text(value, valueX, y + 0.4, { width: valueW, lineGap: 0.5, height: 20, ellipsis: true });
-      y += 19.5;
+      doc.fontSize(9.5).text(value, valueX, base, { width: valueW, lineGap: -1, baseline: "alphabetic" });
+      base += lead + 10;
     }
   }
 
@@ -754,7 +798,7 @@ export async function generateTemplateMembershipLetterPdf(card: MemberCardData):
     const qS = 52, qX = 440, qY = 400;
     doc.roundedRect(qX - 4, qY - 4, qS + 8, qS + 8, 4).lineWidth(0.6).strokeColor("#C9A23A").stroke();
     doc.image(qr, qX, qY, { width: qS, height: qS });
-    doc.font("Helvetica").fontSize(6.8).fillColor(GREEN).text("Scan to verify", qX - 6, qY + qS + 7, { width: qS + 12, align: "center" });
+    doc.font(F.text).fontSize(6.8).fillColor(GREEN).text("Scan to verify", qX - 6, qY + qS + 7, { width: qS + 12, align: "center" });
   }
 
   const chunks: Buffer[] = [];
