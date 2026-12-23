@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/PageHeader";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { GraduationCap, Loader2, BookOpen } from "lucide-react";
@@ -6,13 +7,8 @@ export default function MemberTraining() {
   const courses = trpc.training.courses.useQuery({ limit: 50 });
 
   return (
-    <div className="py-6 space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-[#1B355E]">Training</h1>
-        <p className="text-sm text-[#5D7086]">
-          §129: Courses, modules, and learning resources
-        </p>
-      </div>
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 md:py-10 lg:px-8">
+      <PageHeader label="Learn and grow" title="Training" description="Courses and learning resources from MSA Pakistan." />
 
       <Card>
         <CardHeader>

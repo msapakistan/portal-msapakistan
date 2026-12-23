@@ -107,7 +107,7 @@ export default function MemberCommunications() {
       <div className="mx-auto max-w-6xl">
         <div className="mb-8">
           <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-[#106E5B]">Stay informed</p>
-          <h1 className="mt-1.5 text-3xl font-extrabold tracking-tight text-[#1B355E] sm:text-4xl">Communications</h1>
+          <h1 className="mt-1.5 text-3xl font-extrabold tracking-tight text-[#1B355E] sm:text-4xl">Updates</h1>
           <p className="mt-2 text-[#66788D]">Announcements, updates, and your notification preferences</p>
         </div>
 

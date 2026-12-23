@@ -178,7 +178,6 @@ export default function Documents() {
                             <h3 className="truncate text-lg font-semibold text-[#1B355E]">
                               {doc.fileName || (TYPE_LABELS[doc.type] ?? doc.type)}
                             </h3>
-                            <p className="mt-1 text-sm text-[#66788D]">{doc.type}</p>
                           </div>
                         </div>
                         <Badge className={`ml-3 shrink-0 border ${getTypeColor(doc.type)}`}>
@@ -189,7 +188,9 @@ export default function Documents() {
                       <div className="mb-4 flex items-start gap-2 rounded-xl border border-[#E7EFEC] bg-[#F6F9F8] p-3">
                         <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[#106E5B]" />
                         <p className="text-xs text-[#5D7086]">
-                          This document is securely stored and can be downloaded anytime.
+                          {doc.viewUrl.startsWith("/")
+                            ? "Made fresh from your approved membership details each time you open it."
+                            : "This document is securely stored and can be downloaded anytime."}
                         </p>
                       </div>
 
@@ -197,7 +198,11 @@ export default function Documents() {
                         <Button
                           variant="outline"
                           className="msap-btn-outline flex-1"
-                          onClick={() => window.open(doc.viewUrl, "_blank")}
+                          onClick={() =>
+                            doc.viewUrl.startsWith("/membership-card")
+                              ? navigate(doc.viewUrl)
+                              : window.open(doc.viewUrl, "_blank")
+                          }
                         >
                           <ExternalLink className="mr-2 h-4 w-4" /> View
                         </Button>
@@ -231,7 +236,7 @@ export default function Documents() {
               • <span className="font-semibold text-[#106E5B]">Certificates</span> recognize your
               contributions and achievements
             </p>
-            <p>• All documents are digitally signed and can be verified for authenticity</p>
+            <p>• Your card and letter carry a QR code that anyone can scan to confirm your membership</p>
             <p>
               • For any issues with document downloads, please contact support@msapakistan.org
             </p>

@@ -46,6 +46,9 @@ afterEach(() => {
   clearMemoryEmailLog();
 });
 
+/** Stored documents only; an active member's letter and card are portal links (start with "/"). */
+const storedDocs = (id: number) => getMemberDocuments(id).filter((d) => !d.viewUrl.startsWith("/"));
+
 describe("member store persistence", () => {
   it("round-trips issued cards, accounts and the president signature", async () => {
     const user = createMember("MSAP-PERSIST-0001", "persist1@example.com");
@@ -174,11 +177,11 @@ describe("member store persistence", () => {
       cvEntries: [],
       cards: [],
     });
-    expect(getMemberDocuments(user.id).length).toBe(0);
+    expect(storedDocs(user.id).length).toBe(0);
     expect(getCVEntries(user.id).length).toBe(0);
 
     applyStoreState(snapshot);
-    expect(getMemberDocuments(user.id).length).toBe(1);
+    expect(storedDocs(user.id).length).toBe(1);
     expect(getCVEntries(user.id).length).toBe(1);
   });
 });

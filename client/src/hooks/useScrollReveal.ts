@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useState } from "react";
 
 /**
  * Attaches an IntersectionObserver to the ref element.
@@ -8,14 +8,17 @@ import { useEffect, useRef } from "react";
  * Content must never stay hidden: elements already on screen are revealed
  * at once, and a short fallback timer reveals the element even if the
  * observer never fires (background tabs, old browsers, print, crawlers).
+ *
+ * Returns a callback ref, so elements that mount later (after a loading
+ * screen) are still revealed. A plain ref was read once on first render and
+ * left those panels invisible.
  */
 export function useScrollReveal<T extends HTMLElement = HTMLDivElement>(
   threshold = 0.1
 ) {
-  const ref = useRef<T>(null);
+  const [el, setEl] = useState<T | null>(null);
 
   useEffect(() => {
-    const el = ref.current;
     if (!el) return;
 
     const reveal = () => el.classList.add("msap-revealed");
@@ -51,7 +54,7 @@ export function useScrollReveal<T extends HTMLElement = HTMLDivElement>(
       observer.disconnect();
       window.clearTimeout(fallback);
     };
-  }, [threshold]);
+  }, [el, threshold]);
 
-  return ref;
+  return setEl;
 }

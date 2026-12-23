@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/PageHeader";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FolderKanban, Loader2 } from "lucide-react";
@@ -6,13 +7,8 @@ export default function MemberProjects() {
   const projects = trpc.projects.list.useQuery({ limit: 50 });
 
   return (
-    <div className="py-6 space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-[#1B355E]">Projects</h1>
-        <p className="text-sm text-[#5D7086]">
-          §75-77: Active projects, milestones, and tasks
-        </p>
-      </div>
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 md:py-10 lg:px-8">
+      <PageHeader label="Your work" title="Projects" description="Active projects, with their milestones and tasks." />
 
       <Card>
         <CardHeader>

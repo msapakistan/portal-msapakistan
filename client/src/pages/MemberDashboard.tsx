@@ -13,11 +13,13 @@ import {
   Building2,
   Calendar,
   CheckCircle,
+  Circle,
   Download,
   ExternalLink,
   FileText,
   GraduationCap,
   IdCard,
+  ListChecks,
   Loader2,
   Mail,
   Phone,
@@ -41,8 +43,8 @@ function initialsOf(name: string | null | undefined): string {
 export default function MemberDashboard() {
   const { user, isAuthenticated, loading } = useAuth();
   const [, navigate] = useLocation();
-  const bannerRef = useScrollReveal<HTMLDivElement>();
-  const membershipRef = useScrollReveal<HTMLDivElement>();
+  const bannerRef = useScrollReveal<HTMLElement>();
+  const membershipRef = useScrollReveal<HTMLElement>();
   const profile = trpc.member.portalProfile.useQuery(undefined, {
     enabled: isAuthenticated,
     retry: false,
@@ -50,6 +52,7 @@ export default function MemberDashboard() {
   const moduleAccess = useModuleAccess();
   const notices = trpc.member.notices.mine.useQuery(undefined, { enabled: isAuthenticated, retry: false });
   const openNotice = (notices.data ?? []).find((n) => n.canRespond);
+  const cardQuery = trpc.member.card.get.useQuery(undefined, { enabled: isAuthenticated, retry: false });
 
   if (loading || (isAuthenticated && profile.isLoading)) {
     return (
@@ -72,8 +75,41 @@ export default function MemberDashboard() {
   const documentCount = data?.documents.length ?? 0;
   const accountSetup = data?.setupComplete;
 
+  const cardData = cardQuery.data;
+  const sigStatus = cardData?.holderSignature?.status;
+  const nextSteps: { label: string; hint: string; done: boolean; to: string }[] = [
+    {
+      label: "Set your password",
+      hint: "Use the setup email we sent you, or reset it from Settings.",
+      done: accountSetup !== false,
+      to: "/settings",
+    },
+    {
+      label: "Add your phone number",
+      hint: "So your council can reach you about events and activities.",
+      done: Boolean(data?.phone),
+      to: "/settings",
+    },
+    {
+      label: "Upload your card photo",
+      hint: "A recent passport-style photo for your membership card.",
+      done: Boolean(cardData?.photoUrl),
+      to: "/membership-card",
+    },
+    {
+      label: "Add your signature to your card",
+      hint:
+        sigStatus === "pending"
+          ? "Sent. The National Office will approve it soon."
+          : sigStatus === "rejected"
+            ? "Your last signature wasn't approved. Please sign again."
+          : "Sign once; the National Office approves it and issues your card.",
+      done: sigStatus === "approved" || sigStatus === "pending",
+      to: "/membership-card",
+    },
+  ];
+
   const details: { label: string; value: string; icon: React.ReactNode }[] = [
-    { label: "Email", value: data?.email || "—", icon: <Mail className="h-4 w-4" /> },
     { label: "Phone", value: data?.phone || "—", icon: <Phone className="h-4 w-4" /> },
     { label: "Institute", value: data?.institution || "—", icon: <Building2 className="h-4 w-4" /> },
     { label: "Local Council", value: data?.localCouncil || "—", icon: <Users className="h-4 w-4" /> },
@@ -102,7 +138,7 @@ export default function MemberDashboard() {
           </Link>
         )}
 
-        <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="mb-6 grid grid-cols-2 gap-3 xl:grid-cols-4">
           <StatCard
             icon={<Award className="h-4 w-4" />}
             label="Membership status"
@@ -143,9 +179,9 @@ export default function MemberDashboard() {
           />
         </div>
 
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
           {/* ===== Profile ===== */}
-          <section ref={bannerRef} className="msap-reveal msap-dashboard-panel rounded-xl border bg-white p-6 lg:col-span-2">
+          <section ref={bannerRef} className="msap-reveal msap-dashboard-panel rounded-xl border bg-white p-6 xl:col-span-2">
             <div className="flex items-center gap-5 border-b border-[#E7EFEC] pb-6">
               <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,#1B355E,#138A73)] text-2xl font-bold text-white">
                 {initialsOf(memberName)}
@@ -155,11 +191,6 @@ export default function MemberDashboard() {
                 <p className="mt-0.5 truncate text-sm text-[#66788D]">
                   {data?.email || user?.email}
                 </p>
-                {membershipId && (
-                  <p className="mt-1.5 inline-block rounded-lg bg-[#E7F4F0] px-2.5 py-1 font-mono text-xs font-semibold text-[#106E5B]">
-                    {membershipId}
-                  </p>
-                )}
               </div>
             </div>
 
@@ -176,35 +207,40 @@ export default function MemberDashboard() {
             </div>
           </section>
 
-          {/* ===== Membership ===== */}
+          {/* ===== Next steps ===== */}
           <section ref={membershipRef} className="msap-reveal msap-dashboard-panel rounded-xl border bg-white p-6">
             <h3 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-[#5D7086]">
-              <IdCard className="h-4 w-4 text-[#106E5B]" /> Membership
+              <ListChecks className="h-4 w-4 text-[#106E5B]" /> Next steps
             </h3>
-            <div className="mt-4 rounded-xl border border-[#D9E4E1] bg-gradient-to-br from-[#F7FAF9] to-[#EEF5F2] p-5">
-              <p className="text-xs uppercase tracking-wide text-[#66788D]">Membership ID</p>
-              <p className="mt-1 font-mono text-lg font-semibold text-[#1B355E]">
-                {membershipId || "—"}
+            {nextSteps.every((st) => st.done) ? (
+              <p className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
+                You're all set. Your account, profile and card are complete.
               </p>
-              <div className="mt-4 flex items-center gap-2">
-                <Badge
-                  className={
-                    isActive
-                      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                      : "border-amber-200 bg-amber-50 text-amber-700"
-                  }
-                >
-                  {status}
-                </Badge>
-              </div>
-              <p className="mt-3 text-xs leading-5 text-[#5D7086]">
-                {data?.membership.validity || "Pending approval."}
-              </p>
-            </div>
-            {data && !data.setupComplete && (
-              <p className="mt-4 text-xs leading-5 text-amber-600/90">
-                Tip: use your password setup email to create a login password.
-              </p>
+            ) : (
+              <ul className="mt-4 space-y-2">
+                {nextSteps.map((st) => (
+                  <li key={st.label}>
+                    <Link
+                      href={st.to}
+                      className={`flex items-start gap-3 rounded-lg border p-3 text-sm transition-colors ${
+                        st.done
+                          ? "border-[#E7EFEC] bg-[#F7FAF9] text-[#8A9BAE]"
+                          : "border-[#D9E4E1] bg-white text-[#1B355E] hover:border-[#A8D8CD] hover:bg-[#F0F7F4]"
+                      }`}
+                    >
+                      {st.done ? (
+                        <CheckCircle className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
+                      ) : (
+                        <Circle className="mt-0.5 h-4 w-4 shrink-0 text-[#B5C3CF]" />
+                      )}
+                      <span>
+                        <span className={`block font-medium ${st.done ? "line-through" : ""}`}>{st.label}</span>
+                        {!st.done && <span className="block text-xs text-[#66788D]">{st.hint}</span>}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
             )}
           </section>
         </div>
@@ -341,7 +377,7 @@ export default function MemberDashboard() {
               { label: "Expense claims", desc: "For coordinators", icon: <Wallet className="h-5 w-5" />, to: "/finance", module: "finance", audience: "role" as Audience },
               { label: "NEF/NRF", desc: "Activity forms", icon: <FileText className="h-5 w-5" />, to: "/nef-nrf", module: "nef", audience: "role" as Audience },
               { label: "Plenary", desc: "Sessions & resolutions", icon: <BookOpen className="h-5 w-5" />, to: "/plenary", module: "governance", audience: "delegate" as Audience },
-              { label: "Communications", desc: "Announcements", icon: <Mail className="h-5 w-5" />, to: "/communications", module: "communications" },
+              { label: "Updates", desc: "Announcements", icon: <Mail className="h-5 w-5" />, to: "/communications", module: "communications" },
               { label: "My documents", desc: "Letters and files", icon: <FileText className="h-5 w-5" />, to: "/documents", module: "documents" },
               { label: "Directory", desc: "Find members", icon: <Users className="h-5 w-5" />, to: "/directory", module: "members" },
               { label: "Settings", desc: "Account preferences", icon: <GraduationCap className="h-5 w-5" />, to: "/settings", module: null as string | null },

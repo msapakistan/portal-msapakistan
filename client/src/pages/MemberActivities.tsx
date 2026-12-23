@@ -160,7 +160,7 @@ export default function MemberActivities() {
                           )}
                           {activity.activityLevel && (
                             <Badge className="border border-blue-200 bg-blue-50 text-blue-700">
-                              {activity.activityLevel} (§16)
+                              {activity.activityLevel}
                             </Badge>
                           )}
                           {activity.standingCommittee && (
