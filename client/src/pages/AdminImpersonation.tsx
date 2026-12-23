@@ -53,7 +53,7 @@ export default function AdminImpersonation() {
             Impersonation
           </h1>
           <p className="text-sm text-[#5D7086]">
-            §33: Controlled impersonation with mandatory reason capture and
+            Controlled impersonation with mandatory reason capture and
             complete audit logging
           </p>
         </div>

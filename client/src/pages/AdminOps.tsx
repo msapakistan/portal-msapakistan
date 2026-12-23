@@ -63,7 +63,7 @@ export default function AdminOps() {
             Operations & DevOps
           </h1>
           <p className="text-sm text-[#5D7086]">
-            §145: CI/CD, migrations, environment separation, observability,
+            CI/CD, migrations, environment separation, observability,
             backups, health checks, monitoring
           </p>
         </div>

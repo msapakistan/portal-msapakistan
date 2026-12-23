@@ -52,7 +52,7 @@ export default function AdminAccessibility() {
         <div>
           <h1 className="text-2xl font-bold text-[#1B355E]">Accessibility</h1>
           <p className="text-sm text-[#5D7086]">
-            §141: WCAG 2.2 AA — keyboard navigation, focus management,
+            WCAG 2.2 AA — keyboard navigation, focus management,
             semantic structure, contrast, labels, screen-reader support
           </p>
         </div>

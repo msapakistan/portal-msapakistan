@@ -66,7 +66,7 @@ export default function AdminI18n() {
             Internationalization
           </h1>
           <p className="text-sm text-[#5D7086]">
-            §140: English, Urdu, and future languages — locale-aware dates,
+            English, Urdu, and future languages — locale-aware dates,
             numbers, currencies, RTL support
           </p>
         </div>

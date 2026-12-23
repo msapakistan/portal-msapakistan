@@ -39,6 +39,14 @@ export default function AdminMfa() {
     isLoading: false,
   };
 
+  // The server returns counts ({ enrolled, notEnrolled, total }), not a list
+  // of people; mapping over it crashed the page.
+  const userRows: any[] = Array.isArray(users.data) ? users.data : [];
+  const counts =
+    users.data && !Array.isArray(users.data)
+      ? (users.data as { enrolled: number; notEnrolled: number; total: number })
+      : null;
+
   return (
     <div className="py-6 space-y-6">
       <div>
@@ -46,7 +54,7 @@ export default function AdminMfa() {
           Multi-Factor Authentication
         </h1>
         <p className="text-sm text-[#5D7086]">
-          §35: TOTP, passkeys/WebAuthn, recovery codes, optional enforced MFA
+          TOTP, passkeys/WebAuthn, recovery codes, optional enforced MFA
           by role
         </p>
       </div>
@@ -235,7 +243,12 @@ export default function AdminMfa() {
             <div className="flex items-center justify-center py-12">
               <Loader2 className="h-6 w-6 animate-spin text-[#138A73]" />
             </div>
-          ) : (users.data ?? []).length === 0 ? (
+          ) : userRows.length === 0 && counts && counts.total > 0 ? (
+            <p className="py-6 text-sm text-[#42566E]">
+              {counts.enrolled} of {counts.total} accounts have two-step sign-in turned on;{" "}
+              {counts.notEnrolled} have not.
+            </p>
+          ) : userRows.length === 0 ? (
             <div className="text-center py-12 text-[#5D7086]">
               <ShieldCheck className="h-12 w-12 mx-auto mb-3 opacity-30" />
               <p className="font-medium">No enrollment data yet</p>
@@ -245,7 +258,7 @@ export default function AdminMfa() {
             </div>
           ) : (
             <div className="space-y-3">
-              {(users.data ?? []).map((u: any) => (
+              {userRows.map((u: any) => (
                 <div
                   key={u.id}
                   className="flex items-center gap-4 rounded-lg border border-[#E7F4F0] p-4 hover:bg-[#F8FBFA] transition-colors"

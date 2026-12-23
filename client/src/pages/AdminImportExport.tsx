@@ -34,7 +34,7 @@ export default function AdminImportExport() {
       <div>
         <h1 className="text-2xl font-bold text-[#1B355E]">Import / Export</h1>
         <p className="text-sm text-[#5D7086]">
-          §138: CSV/XLSX imports, mapping, validation, dry-run, and exports
+          CSV/XLSX imports, mapping, validation, dry-run, and exports
         </p>
       </div>
 

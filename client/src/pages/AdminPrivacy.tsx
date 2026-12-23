@@ -63,7 +63,7 @@ export default function AdminPrivacy() {
         <div>
           <h1 className="text-2xl font-bold text-[#1B355E]">Privacy</h1>
           <p className="text-sm text-[#5D7086]">
-            §19: Member privacy controls — who sees which profile fields
+            Member privacy controls — who sees which profile fields
           </p>
         </div>
         <Button

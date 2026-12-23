@@ -24,32 +24,41 @@ class ErrorBoundary extends Component<Props, State> {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="flex items-center justify-center min-h-screen p-8 bg-background">
-          <div className="flex flex-col items-center w-full max-w-2xl p-8">
-            <AlertTriangle
-              size={48}
-              className="text-destructive mb-6 flex-shrink-0"
-            />
-
-            <h2 className="text-xl mb-4">An unexpected error occurred.</h2>
-
-            <div className="p-4 w-full rounded bg-muted overflow-auto mb-6">
-              <pre className="text-sm text-muted-foreground whitespace-break-spaces">
-                {this.state.error?.stack}
-              </pre>
+        <div className="flex min-h-[60vh] items-center justify-center p-8">
+          <div className="flex w-full max-w-lg flex-col items-center text-center">
+            <AlertTriangle size={44} className="mb-5 flex-shrink-0 text-amber-500" />
+            <h2 className="text-xl font-bold text-[#1B355E]">This page ran into a problem</h2>
+            <p className="mt-2 text-sm leading-6 text-[#5D7086]">
+              Nothing you entered was lost elsewhere in the portal. Try reloading the page. If it
+              keeps happening, report it through Get help and mention what you were doing.
+            </p>
+            <div className="mt-6 flex flex-wrap justify-center gap-3">
+              <button
+                onClick={() => window.location.reload()}
+                className={cn(
+                  "flex items-center gap-2 rounded-lg px-4 py-2",
+                  "bg-primary text-primary-foreground",
+                  "cursor-pointer hover:opacity-90"
+                )}
+              >
+                <RotateCcw size={16} />
+                Reload page
+              </button>
+              <button
+                onClick={() => window.history.back()}
+                className="cursor-pointer rounded-lg border border-[#D9E4E1] px-4 py-2 text-[#1B355E] hover:bg-[#F0F7F4]"
+              >
+                Go back
+              </button>
             </div>
-
-            <button
-              onClick={() => window.location.reload()}
-              className={cn(
-                "flex items-center gap-2 px-4 py-2 rounded-lg",
-                "bg-primary text-primary-foreground",
-                "hover:opacity-90 cursor-pointer"
-              )}
-            >
-              <RotateCcw size={16} />
-              Reload Page
-            </button>
+            {import.meta.env.DEV && this.state.error?.stack && (
+              <details className="mt-6 w-full text-left">
+                <summary className="cursor-pointer text-xs text-[#8A9BAE]">Technical details (development only)</summary>
+                <pre className="mt-2 max-h-64 overflow-auto rounded bg-muted p-3 text-xs whitespace-break-spaces text-muted-foreground">
+                  {this.state.error.stack}
+                </pre>
+              </details>
+            )}
           </div>
         </div>
       );

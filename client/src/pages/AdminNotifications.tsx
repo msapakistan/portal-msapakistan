@@ -54,7 +54,7 @@ export default function AdminNotifications() {
         <div>
           <h1 className="text-2xl font-bold text-[#1B355E]">Notifications</h1>
           <p className="text-sm text-[#5D7086]">
-            §84: Notification engine, templates, channels, delivery tracking
+            Notification engine, templates, channels, delivery tracking
           </p>
         </div>
         <Button variant="outline" onClick={() => seedTemplates.mutate()} disabled={seedTemplates.isPending}>

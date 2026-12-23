@@ -165,19 +165,19 @@ const MEETINGS_DATA = [
 
 let seeded = false;
 
-export async function seedMockData(): Promise<void> {
-  if (seeded) return;
+export async function seedMockData(): Promise<boolean> {
+  if (seeded) return true;
 
   // SAFETY: Never seed mock data in production
   if (process.env.NODE_ENV === "production") {
     console.warn("[MockData] ⚠ BLOCKED — refusing to seed mock data in production (NODE_ENV=production)");
-    return;
+    return false;
   }
 
   // SAFETY: Require explicit opt-in flag even in development
   if (!process.env.MSAP_SEED_MOCK_DATA) {
     console.info("[MockData] Skipping — set MSAP_SEED_MOCK_DATA=true to enable");
-    return;
+    return false;
   }
 
   seeded = true;
@@ -303,6 +303,7 @@ export async function seedMockData(): Promise<void> {
   console.log(`[MockData]   ✓ CMS pages seeded`);
 
   console.log("[MockData] Mock data seeded successfully.");
+  return true;
 }
 
 function seedCMSContent(): void {

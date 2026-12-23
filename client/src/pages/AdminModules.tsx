@@ -128,13 +128,13 @@ export default function AdminModules() {
                 <StatCard icon={TrendingUp} label="Notifications Sent" value={comm?.sent ?? 0} color="bg-purple-500/10" />
               </div>
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                <ModuleSection title="Activities (§61-70)" description="Workshops, seminars, NEF/NRF, community service" icon={Activity} count={act?.total ?? 0} />
-                <ModuleSection title="Documents (§54-58)" description="Policy library, versioning, approval workflows" icon={FileText} count={Object.values(doc ?? {}).reduce((a: number, b: any) => a + (b as number), 0)} color="bg-blue-500/10" />
-                <ModuleSection title="Events (§78-82)" description="Conferences, assemblies, check-in, certificates" icon={Calendar} count={evt?.total ?? 0} color="bg-indigo-500/10" />
-                <ModuleSection title="Chapters (§21-27)" description="LC management, lifecycle, leadership, compliance" icon={Building} count={ch?.total ?? 0} color="bg-violet-500/10" />
-                <ModuleSection title="Finance (§120-126)" description="Budgets, expenses, procurement, financial controls" icon={DollarSign} count={fin?.transactions ?? 0} color="bg-amber-500/10" />
-                <ModuleSection title="Communications (§83-88)" description="Announcements, notifications, templates, email queue" icon={MessageSquare} count={(comm?.sent ?? 0) + (comm?.queued ?? 0)} color="bg-pink-500/10" />
-                <ModuleSection title="Projects (§75-77)" description="Project management, tasks, milestones, governance" icon={FolderKanban} count={proj?.projects ?? 0} color="bg-cyan-500/10" />
+                <ModuleSection title="Activities" description="Workshops, seminars, NEF/NRF, community service" icon={Activity} count={act?.total ?? 0} />
+                <ModuleSection title="Documents" description="Policy library, versioning, approval workflows" icon={FileText} count={Object.values(doc ?? {}).reduce((a: number, b: any) => a + (b as number), 0)} color="bg-blue-500/10" />
+                <ModuleSection title="Events" description="Conferences, assemblies, check-in, certificates" icon={Calendar} count={evt?.total ?? 0} color="bg-indigo-500/10" />
+                <ModuleSection title="Chapters" description="LC management, lifecycle, leadership, compliance" icon={Building} count={ch?.total ?? 0} color="bg-violet-500/10" />
+                <ModuleSection title="Finance" description="Budgets, expenses, procurement, financial controls" icon={DollarSign} count={fin?.transactions ?? 0} color="bg-amber-500/10" />
+                <ModuleSection title="Communications" description="Announcements, notifications, templates, email queue" icon={MessageSquare} count={(comm?.sent ?? 0) + (comm?.queued ?? 0)} color="bg-pink-500/10" />
+                <ModuleSection title="Projects" description="Project management, tasks, milestones, governance" icon={FolderKanban} count={proj?.projects ?? 0} color="bg-cyan-500/10" />
               </div>
             </div>
           </TabsContent>
@@ -144,7 +144,7 @@ export default function AdminModules() {
             <Card className="card-cinematic">
               <CardHeader>
                 <CardTitle className="text-lg text-[#1B355E] flex items-center gap-2"><Activity className="h-5 w-5 text-[#106E5B]" />Activities Module</CardTitle>
-                <CardDescription>§61-70: Plan, approve, execute, report, and evaluate activities</CardDescription>
+                <CardDescription>Plan, approve, execute, report, and evaluate activities</CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="grid gap-4 sm:grid-cols-3 mb-4">
@@ -169,7 +169,7 @@ export default function AdminModules() {
             <Card className="card-cinematic">
               <CardHeader>
                 <CardTitle className="text-lg text-[#1B355E] flex items-center gap-2"><FileText className="h-5 w-5 text-[#106E5B]" />Document Management</CardTitle>
-                <CardDescription>§54-58: Storage, versioning, approval, policy library, retention</CardDescription>
+                <CardDescription>Storage, versioning, approval, policy library, retention</CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5 mb-4">
@@ -196,7 +196,7 @@ export default function AdminModules() {
             <Card className="card-cinematic">
               <CardHeader>
                 <CardTitle className="text-lg text-[#1B355E] flex items-center gap-2"><Calendar className="h-5 w-5 text-[#106E5B]" />Event Management</CardTitle>
-                <CardDescription>§78-82: Conferences, assemblies, check-in, certificates</CardDescription>
+                <CardDescription>Conferences, assemblies, check-in, certificates</CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="grid gap-4 sm:grid-cols-4 mb-4">
@@ -221,7 +221,7 @@ export default function AdminModules() {
             <Card className="card-cinematic">
               <CardHeader>
                 <CardTitle className="text-lg text-[#1B355E] flex items-center gap-2"><Building className="h-5 w-5 text-[#106E5B]" />Chapter Management</CardTitle>
-                <CardDescription>§21-27: LC lifecycle, leadership, compliance, terms</CardDescription>
+                <CardDescription>LC lifecycle, leadership, compliance, terms</CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="grid gap-4 sm:grid-cols-5 mb-4">
@@ -247,7 +247,7 @@ export default function AdminModules() {
             <Card className="card-cinematic">
               <CardHeader>
                 <CardTitle className="text-lg text-[#1B355E] flex items-center gap-2"><DollarSign className="h-5 w-5 text-[#106E5B]" />Finance Module</CardTitle>
-                <CardDescription>§120-126: Budgets, expenses, procurement, financial controls</CardDescription>
+                <CardDescription>Budgets, expenses, procurement, financial controls</CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="grid gap-4 sm:grid-cols-4 mb-4">
@@ -272,7 +272,7 @@ export default function AdminModules() {
             <Card className="card-cinematic">
               <CardHeader>
                 <CardTitle className="text-lg text-[#1B355E] flex items-center gap-2"><MessageSquare className="h-5 w-5 text-[#106E5B]" />Communication Center</CardTitle>
-                <CardDescription>§83-88: Announcements, notifications, templates, email queue</CardDescription>
+                <CardDescription>Announcements, notifications, templates, email queue</CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="grid gap-4 sm:grid-cols-4 mb-4">
@@ -297,7 +297,7 @@ export default function AdminModules() {
             <Card className="card-cinematic">
               <CardHeader>
                 <CardTitle className="text-lg text-[#1B355E] flex items-center gap-2"><FolderKanban className="h-5 w-5 text-[#106E5B]" />Project & Task Management</CardTitle>
-                <CardDescription>§75-77: Projects, tasks, milestones, governance</CardDescription>
+                <CardDescription>Projects, tasks, milestones, governance</CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="grid gap-4 sm:grid-cols-4 mb-4">
@@ -321,39 +321,39 @@ export default function AdminModules() {
           <TabsContent value="governance">
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <Card className="card-cinematic">
-                <CardHeader><CardTitle className="text-sm text-[#1B355E]">Disciplinary (§116)</CardTitle></CardHeader>
+                <CardHeader><CardTitle className="text-sm text-[#1B355E]">Disciplinary</CardTitle></CardHeader>
                 <CardContent><p className="text-xs text-[#66788D]">Conflict resolution, misconduct, investigation, hearings</p></CardContent>
               </Card>
               <Card className="card-cinematic">
-                <CardHeader><CardTitle className="text-sm text-[#1B355E]">Safeguarding (§117)</CardTitle></CardHeader>
+                <CardHeader><CardTitle className="text-sm text-[#1B355E]">Safeguarding</CardTitle></CardHeader>
                 <CardContent><p className="text-xs text-[#66788D]">Incident reporting, designated officers, escalation</p></CardContent>
               </Card>
               <Card className="card-cinematic">
-                <CardHeader><CardTitle className="text-sm text-[#1B355E]">Feedback (§118)</CardTitle></CardHeader>
+                <CardHeader><CardTitle className="text-sm text-[#1B355E]">Feedback</CardTitle></CardHeader>
                 <CardContent><p className="text-xs text-[#66788D]">Complaints, suggestions, service requests, satisfaction</p></CardContent>
               </Card>
               <Card className="card-cinematic">
-                <CardHeader><CardTitle className="text-sm text-[#1B355E]">Helpdesk (§119)</CardTitle></CardHeader>
+                <CardHeader><CardTitle className="text-sm text-[#1B355E]">Helpdesk</CardTitle></CardHeader>
                 <CardContent><p className="text-xs text-[#66788D]">Ticketing, SLA tracking, resolution workflows</p></CardContent>
               </Card>
               <Card className="card-cinematic">
-                <CardHeader><CardTitle className="text-sm text-[#1B355E]">Inventory (§125)</CardTitle></CardHeader>
+                <CardHeader><CardTitle className="text-sm text-[#1B355E]">Inventory</CardTitle></CardHeader>
                 <CardContent><p className="text-xs text-[#66788D]">Assets, equipment, checkout/return, maintenance</p></CardContent>
               </Card>
               <Card className="card-cinematic">
-                <CardHeader><CardTitle className="text-sm text-[#1B355E]">Travel (§126)</CardTitle></CardHeader>
+                <CardHeader><CardTitle className="text-sm text-[#1B355E]">Travel</CardTitle></CardHeader>
                 <CardContent><p className="text-xs text-[#66788D]">Travel requests, approval, reimbursement</p></CardContent>
               </Card>
               <Card className="card-cinematic">
-                <CardHeader><CardTitle className="text-sm text-[#1B355E]">Volunteers (§127)</CardTitle></CardHeader>
+                <CardHeader><CardTitle className="text-sm text-[#1B355E]">Volunteers</CardTitle></CardHeader>
                 <CardContent><p className="text-xs text-[#66788D]">Opportunities, signups, hour tracking</p><p className="text-lg font-bold text-[#1B355E] mt-2">{Object.values(volStats.data ?? {}).reduce((a: number, b: any) => a + (b as number), 0)}</p></CardContent>
               </Card>
               <Card className="card-cinematic">
-                <CardHeader><CardTitle className="text-sm text-[#1B355E]">MFA (§35)</CardTitle></CardHeader>
+                <CardHeader><CardTitle className="text-sm text-[#1B355E]">MFA</CardTitle></CardHeader>
                 <CardContent><p className="text-xs text-[#66788D]">TOTP, recovery codes, verification logs</p></CardContent>
               </Card>
               <Card className="card-cinematic">
-                <CardHeader><CardTitle className="text-sm text-[#1B355E]">Impersonation (§33)</CardTitle></CardHeader>
+                <CardHeader><CardTitle className="text-sm text-[#1B355E]">Impersonation</CardTitle></CardHeader>
                 <CardContent><p className="text-xs text-[#66788D]">Admin impersonation with full audit trail</p></CardContent>
               </Card>
             </div>
@@ -364,7 +364,7 @@ export default function AdminModules() {
             <Card className="card-cinematic">
               <CardHeader>
                 <CardTitle className="text-lg text-[#1B355E] flex items-center gap-2"><Activity className="h-5 w-5 text-[#106E5B]" />Training & Skills</CardTitle>
-                <CardDescription>§128-129: LMS, courses, enrollment, skills registry</CardDescription>
+                <CardDescription>LMS, courses, enrollment, skills registry</CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="grid gap-4 sm:grid-cols-4 mb-4">
@@ -392,7 +392,7 @@ export default function AdminModules() {
             <Card className="card-cinematic">
               <CardHeader>
                 <CardTitle className="text-lg text-[#1B355E] flex items-center gap-2"><TrendingUp className="h-5 w-5 text-[#106E5B]" />Recognition System</CardTitle>
-                <CardDescription>§130: Awards, nominations, judging, certificates</CardDescription>
+                <CardDescription>Awards, nominations, judging, certificates</CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="grid gap-4 sm:grid-cols-3 mb-4">
@@ -419,7 +419,7 @@ export default function AdminModules() {
             <Card className="card-cinematic">
               <CardHeader>
                 <CardTitle className="text-lg text-[#1B355E] flex items-center gap-2"><FileText className="h-5 w-5 text-[#106E5B]" />Application Platform</CardTitle>
-                <CardDescription>§49-53: Application definitions, submissions, review</CardDescription>
+                <CardDescription>Application definitions, submissions, review</CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="grid gap-4 sm:grid-cols-3 mb-4">
@@ -446,7 +446,7 @@ export default function AdminModules() {
             <Card className="card-cinematic">
               <CardHeader>
                 <CardTitle className="text-lg text-[#1B355E] flex items-center gap-2"><Calendar className="h-5 w-5 text-[#106E5B]" />Meetings & Committees</CardTitle>
-                <CardDescription>§113-115: Board meetings, committee sessions, workspaces</CardDescription>
+                <CardDescription>Board meetings, committee sessions, workspaces</CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="grid gap-4 sm:grid-cols-3 mb-4">
@@ -468,7 +468,7 @@ export default function AdminModules() {
           <TabsContent value="membership">
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <Card className="card-cinematic">
-                <CardHeader><CardTitle className="text-sm text-[#1B355E]">Membership Applications (§9)</CardTitle></CardHeader>
+                <CardHeader><CardTitle className="text-sm text-[#1B355E]">Membership Applications</CardTitle></CardHeader>
                 <CardContent>
                   <div className="grid gap-3 grid-cols-3 mb-3">
                     {Object.entries(appLifecycle.data ?? {}).map(([key, val]) => (
@@ -482,11 +482,11 @@ export default function AdminModules() {
                 </CardContent>
               </Card>
               <Card className="card-cinematic">
-                <CardHeader><CardTitle className="text-sm text-[#1B355E]">Onboarding (§12)</CardTitle></CardHeader>
+                <CardHeader><CardTitle className="text-sm text-[#1B355E]">Onboarding</CardTitle></CardHeader>
                 <CardContent><p className="text-xs text-[#66788D]">Configurable onboarding tasks, progress tracking, completion verification</p></CardContent>
               </Card>
               <Card className="card-cinematic">
-                <CardHeader><CardTitle className="text-sm text-[#1B355E]">Institutions (§7)</CardTitle></CardHeader>
+                <CardHeader><CardTitle className="text-sm text-[#1B355E]">Institutions</CardTitle></CardHeader>
                 <CardContent>
                   <div className="grid gap-3 grid-cols-2 mb-3">
                     {Object.entries(instStats.data ?? {}).map(([key, val]) => (
@@ -500,15 +500,15 @@ export default function AdminModules() {
                 </CardContent>
               </Card>
               <Card className="card-cinematic">
-                <CardHeader><CardTitle className="text-sm text-[#1B355E]">Privacy Controls (§19)</CardTitle></CardHeader>
+                <CardHeader><CardTitle className="text-sm text-[#1B355E]">Privacy Controls</CardTitle></CardHeader>
                 <CardContent><p className="text-xs text-[#66788D]">Profile visibility, contact preferences, data retention settings</p></CardContent>
               </Card>
               <Card className="card-cinematic">
-                <CardHeader><CardTitle className="text-sm text-[#1B355E]">Consent Management (§20)</CardTitle></CardHeader>
+                <CardHeader><CardTitle className="text-sm text-[#1B355E]">Consent Management</CardTitle></CardHeader>
                 <CardContent><p className="text-xs text-[#66788D]">GDPR-style consent tracking, revocation, audit trail</p></CardContent>
               </Card>
               <Card className="card-cinematic">
-                <CardHeader><CardTitle className="text-sm text-[#1B355E]">Saved Filters (§60)</CardTitle></CardHeader>
+                <CardHeader><CardTitle className="text-sm text-[#1B355E]">Saved Filters</CardTitle></CardHeader>
                 <CardContent><p className="text-xs text-[#66788D]">Custom views, filter presets, column preferences, shared filters</p></CardContent>
               </Card>
             </div>
@@ -518,7 +518,7 @@ export default function AdminModules() {
           <TabsContent value="platform">
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <Card className="card-cinematic">
-                <CardHeader><CardTitle className="text-sm text-[#1B355E]">API Platform (§135)</CardTitle></CardHeader>
+                <CardHeader><CardTitle className="text-sm text-[#1B355E]">API Platform</CardTitle></CardHeader>
                 <CardContent>
                   <div className="space-y-1 text-xs text-[#66788D]">
                     <p>✅ API key generation with prefix display</p>
@@ -530,7 +530,7 @@ export default function AdminModules() {
                 </CardContent>
               </Card>
               <Card className="card-cinematic">
-                <CardHeader><CardTitle className="text-sm text-[#1B355E]">External Integrations (§137)</CardTitle></CardHeader>
+                <CardHeader><CardTitle className="text-sm text-[#1B355E]">External Integrations</CardTitle></CardHeader>
                 <CardContent>
                   <div className="grid gap-3 grid-cols-2 mb-3">
                     {Object.entries(integrStats.data ?? {}).map(([key, val]) => (
@@ -544,7 +544,7 @@ export default function AdminModules() {
                 </CardContent>
               </Card>
               <Card className="card-cinematic">
-                <CardHeader><CardTitle className="text-sm text-[#1B355E]">Import/Export (§138)</CardTitle></CardHeader>
+                <CardHeader><CardTitle className="text-sm text-[#1B355E]">Import/Export</CardTitle></CardHeader>
                 <CardContent><p className="text-xs text-[#66788D]">CSV, XLSX, JSON import with mapping; PDF, CSV, XLSX export</p></CardContent>
               </Card>
             </div>

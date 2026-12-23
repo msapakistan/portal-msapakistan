@@ -57,7 +57,7 @@ export default function AdminForms() {
         <div>
           <h1 className="text-2xl font-bold text-[#1B355E]">Forms Builder</h1>
           <p className="text-sm text-[#5D7086]">
-            §46-48: Dynamic forms, field builder, validation, submissions
+            Dynamic forms, field builder, validation, submissions
           </p>
         </div>
         <Dialog open={createOpen} onOpenChange={setCreateOpen}>

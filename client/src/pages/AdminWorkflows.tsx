@@ -59,7 +59,7 @@ export default function AdminWorkflows() {
         <div>
           <h1 className="text-2xl font-bold text-[#1B355E]">Workflows</h1>
           <p className="text-sm text-[#5D7086]">
-            §41-45: Workflow engine, stages, transitions, approvals, and tasks
+            Workflow engine, stages, transitions, approvals, and tasks
           </p>
         </div>
         <Dialog open={createOpen} onOpenChange={setCreateOpen}>

@@ -38,7 +38,7 @@ export default function AdminSafeguarding() {
         <div>
           <h1 className="text-2xl font-bold text-[#1B355E]">Safeguarding</h1>
           <p className="text-sm text-[#5D7086]">
-            §117: Safeguarding policies, consent, incident workflows, restricted records
+            Safeguarding policies, consent, incident workflows, restricted records
           </p>
         </div>
       </div>

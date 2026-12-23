@@ -25,7 +25,7 @@ export default function AdminAnalytics() {
         <div>
           <h1 className="text-2xl font-bold text-[#1B355E]">Analytics</h1>
           <p className="text-sm text-[#5D7086]">
-            §131-134: KPI dashboards, reports, and data-driven insights
+            KPI dashboards, reports, and data-driven insights
           </p>
         </div>
         <Button variant="outline" onClick={() => dashboard.refetch()} disabled={dashboard.isRefresh}>

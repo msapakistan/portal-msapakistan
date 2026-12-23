@@ -50,7 +50,7 @@ export default function AdminConsent() {
             Consent Management
           </h1>
           <p className="text-sm text-[#5D7086]">
-            §20: Track member consent for communications, data use,
+            Track member consent for communications, data use,
             photography, publications, and events
           </p>
         </div>

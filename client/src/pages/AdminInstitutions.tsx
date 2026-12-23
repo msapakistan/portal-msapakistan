@@ -58,7 +58,7 @@ export default function AdminInstitutions() {
             Institutions
           </h1>
           <p className="text-sm text-[#5D7086]">
-            §7: Academic/institution directory — universities, colleges,
+            Academic/institution directory — universities, colleges,
             campuses, departments, cities, provinces
           </p>
         </div>

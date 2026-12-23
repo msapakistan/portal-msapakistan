@@ -16,6 +16,7 @@ import { adminHelpdeskRouter, memberHelpdeskRouter } from "./helpdeskRouter";
 import { adminFeedbackRouter, memberFeedbackRouter } from "./feedbackRouter";
 import { inventoryRouter, travelRouter } from "./assetsRouter";
 import { adminDisciplinaryRouter, memberNoticesRouter } from "./disciplinaryRouter";
+import { attentionRouter } from "./attentionRouter";
 import { TRPCError } from "@trpc/server";
 import * as db from "./db";
 import { sdk } from "./_core/sdk";
@@ -2712,6 +2713,7 @@ export const appRouter = router({
 
     // ── Disciplinary (§95) ───────────────────────────────────────────
     disciplinary: adminDisciplinaryRouter,
+    attention: attentionRouter,
 
     // ── Safeguarding (§96) ───────────────────────────────────────────
     safeguarding: router({

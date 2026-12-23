@@ -1,7 +1,7 @@
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/NotFound";
-import { Route, Switch } from "wouter";
+import { Route, Switch, useLocation } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import MemberLayout from "./components/MemberLayout";
 import OfficialLayout from "./components/OfficialLayout";
@@ -517,13 +517,23 @@ function Router() {
   );
 }
 
+/** A crash on one page clears when the user goes to another page. */
+function RoutesWithRecovery() {
+  const [location] = useLocation();
+  return (
+    <ErrorBoundary key={location}>
+      <Router />
+    </ErrorBoundary>
+  );
+}
+
 function App() {
   return (
     <ErrorBoundary>
       <ThemeProvider defaultTheme="light">
         <TooltipProvider>
           <Toaster />
-          <Router />
+          <RoutesWithRecovery />
         </TooltipProvider>
       </ThemeProvider>
     </ErrorBoundary>

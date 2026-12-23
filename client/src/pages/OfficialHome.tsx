@@ -1,23 +1,30 @@
 import { useAuth } from "@/_core/hooks/useAuth";
+import { canAccessModule, isOfficialRole, positionLabelOf, type OfficialModule } from "@/_core/access";
+import { trpc } from "@/lib/trpc";
+import { useEffect } from "react";
 import {
-  canAccessModule,
-  isOfficialRole,
-  positionLabelOf,
-  OFFICIAL_MODULE_DESCRIPTIONS,
-  type OfficialModule,
-} from "@/_core/access";
-import {
+  AlertTriangle,
   BarChart3,
+  Building,
   Calendar,
+  ChevronRight,
+  ClipboardList,
   Coins,
   DollarSign,
   FileText,
   Flag,
   Gavel,
+  GraduationCap,
   IdCard,
+  Inbox,
   LayoutDashboard,
+  LifeBuoy,
   Megaphone,
+  MessageSquare,
+  Package,
+  Plane,
   Scale,
+  ScrollText,
   Settings,
   ShieldCheck,
   UserCog,
@@ -27,119 +34,80 @@ import {
 import { useLocation } from "wouter";
 import { useScrollReveal } from "@/hooks/useScrollReveal";
 
-const MODULE_CARDS: {
-  module: OfficialModule;
+type ModuleCard = {
+  /** Module that gates the card; null = shown to every official. */
+  module: OfficialModule | string | null;
   title: string;
+  description: string;
   path: string;
   icon: typeof LayoutDashboard;
   accent: string;
-  bylawRef?: string;
-}[] = [
+  /** Extra rule on top of the module check (e.g. President-only pages). */
+  show?: (user: { role?: string | null; officialPosition?: string | null }) => boolean;
+};
+
+type CardGroup = { label: string; cards: ModuleCard[] };
+
+const CAN_MANAGE_CASES = (u: { role?: string | null; officialPosition?: string | null }) =>
+  u.role === "superadmin" || u.officialPosition === "president" || u.officialPosition === "supco";
+
+/** Grouped the way officials think about their work, everyday tasks first. */
+const CARD_GROUPS: CardGroup[] = [
   {
-    module: "dashboard",
-    title: "Dashboard",
-    path: "/admin/dashboard",
-    icon: BarChart3,
-    accent: "from-[#1B355E] to-[#294A78]",
+    label: "Members",
+    cards: [
+      { module: "members", title: "Membership Applications", description: "Review and approve people applying to join", path: "/admin/membership-applications", icon: Users, accent: "from-[#106E5B] to-[#138A73]" },
+      { module: "cards", title: "Card Queue", description: "Approve member signatures and card re-issues", path: "/admin/cards", icon: IdCard, accent: "from-[#106E5B] to-[#138A73]" },
+      { module: "members", title: "Helpdesk", description: "Answer members' help requests", path: "/admin/helpdesk", icon: LifeBuoy, accent: "from-sky-500 to-sky-600" },
+      { module: "members", title: "Feedback", description: "Read and respond to member feedback", path: "/admin/feedback", icon: MessageSquare, accent: "from-sky-500 to-sky-600" },
+      { module: "lifecycle", title: "Membership Lifecycle", description: "Suspend, terminate or reinstate memberships", path: "/admin/lifecycle", icon: Scale, accent: "from-[#8C3A2E] to-[#A9523F]" },
+      { module: null, title: "Disciplinary", description: "Confidential cases under bylaw 6.23", path: "/admin/disciplinary", icon: Gavel, accent: "from-[#8C3A2E] to-[#A9523F]", show: CAN_MANAGE_CASES },
+    ],
   },
   {
-    module: "activities",
-    title: "Activities",
-    path: "/admin/activities",
-    icon: Calendar,
-    accent: "from-emerald-500 to-emerald-600",
-    bylawRef: "§61-70",
+    label: "Programmes",
+    cards: [
+      { module: "activities", title: "Activities", description: "Plan, approve and report activities", path: "/admin/activities", icon: Calendar, accent: "from-emerald-500 to-emerald-600" },
+      { module: "nef-nrf", title: "NEF/NRF", description: "Enrollment and report forms for activities", path: "/admin/nef-nrf", icon: Coins, accent: "from-violet-500 to-violet-600" },
+      { module: "events", title: "Events", description: "NGA, SGA, OGA and other events", path: "/admin/events", icon: Calendar, accent: "from-blue-500 to-blue-600" },
+      { module: "projects", title: "Projects", description: "Projects, milestones and tasks", path: "/admin/projects", icon: ClipboardList, accent: "from-blue-500 to-blue-600" },
+      { module: "training", title: "Training", description: "Courses and learning resources", path: "/admin/training", icon: GraduationCap, accent: "from-blue-500 to-blue-600" },
+      { module: "chapters", title: "Chapters", description: "Local councils and their leadership", path: "/admin/chapters", icon: Building, accent: "from-blue-500 to-blue-600" },
+    ],
   },
   {
-    module: "events",
-    title: "Events",
-    path: "/admin/events",
-    icon: Calendar,
-    accent: "from-blue-500 to-blue-600",
-    bylawRef: "§78-82",
+    label: "Governance",
+    cards: [
+      { module: "elections", title: "Elections", description: "Nominations, voting, results and disputes", path: "/admin/elections", icon: Vote, accent: "from-indigo-500 to-indigo-600" },
+      { module: "plenary", title: "Plenary", description: "Plenary sessions, quorum and resolutions", path: "/admin/plenary", icon: Gavel, accent: "from-pink-500 to-pink-600" },
+      { module: "nga", title: "NGA", description: "Delegations, agenda, roll call and minutes", path: "/admin/nga", icon: Flag, accent: "from-pink-500 to-pink-600" },
+      { module: "governance", title: "Governance", description: "Positions, terms and the governance overview", path: "/admin/governance", icon: Scale, accent: "from-teal-500 to-teal-600" },
+    ],
   },
   {
-    module: "elections",
-    title: "Elections",
-    path: "/admin/elections",
-    icon: Vote,
-    accent: "from-indigo-500 to-indigo-600",
-    bylawRef: "§13",
+    label: "Money and resources",
+    cards: [
+      { module: "finance", title: "Finance", description: "Budgets, expenses and financial reports", path: "/admin/finance", icon: DollarSign, accent: "from-amber-500 to-amber-600" },
+      { module: null, title: "Travel", description: "Request travel funding, or decide requests", path: "/admin/travel", icon: Plane, accent: "from-amber-500 to-amber-600" },
+      { module: "finance", title: "Inventory", description: "Equipment, loans and returns", path: "/admin/inventory", icon: Package, accent: "from-amber-500 to-amber-600" },
+    ],
   },
   {
-    module: "finance",
-    title: "Finance",
-    path: "/admin/finance",
-    icon: DollarSign,
-    accent: "from-amber-500 to-amber-600",
-    bylawRef: "§15",
+    label: "Communication",
+    cards: [
+      { module: "communications", title: "Communications", description: "Announcements and publications", path: "/admin/communications", icon: Megaphone, accent: "from-cyan-500 to-cyan-600" },
+      { module: "documents", title: "Documents", description: "Official documents and bylaw change proposals", path: "/admin/documents", icon: FileText, accent: "from-orange-500 to-orange-600" },
+    ],
   },
   {
-    module: "documents",
-    title: "Documents",
-    path: "/admin/documents",
-    icon: FileText,
-    accent: "from-orange-500 to-orange-600",
-    bylawRef: "§14, §17",
-  },
-  {
-    module: "communications",
-    title: "Communications",
-    path: "/admin/communications",
-    icon: Megaphone,
-    accent: "from-cyan-500 to-cyan-600",
-    bylawRef: "§14",
-  },
-  {
-    module: "plenary",
-    title: "Plenary",
-    path: "/admin/plenary",
-    icon: Gavel,
-    accent: "from-pink-500 to-pink-600",
-    bylawRef: "§6, §8",
-  },
-  {
-    module: "nef-nrf",
-    title: "NEF/NRF",
-    path: "/admin/nef-nrf",
-    icon: Coins,
-    accent: "from-violet-500 to-violet-600",
-    bylawRef: "§16",
-  },
-  {
-    module: "cards",
-    title: "Card Issuance Queue",
-    path: "/admin/cards",
-    icon: IdCard,
-    accent: "from-[#106E5B] to-[#138A73]",
-  },
-  {
-    module: "lifecycle",
-    title: "Membership Lifecycle",
-    path: "/admin/lifecycle",
-    icon: Scale,
-    accent: "from-[#8C3A2E] to-[#A9523F]",
-  },
-  {
-    module: "config",
-    title: "System Configuration",
-    path: "/admin/config",
-    icon: Settings,
-    accent: "from-[#7A5C1E] to-[#A67C2E]",
-  },
-  {
-    module: "config",
-    title: "Governance",
-    path: "/admin/governance",
-    icon: Gavel,
-    accent: "from-teal-500 to-teal-600",
-  },
-  {
-    module: "config",
-    title: "Feature Flags",
-    path: "/admin/feature-flags",
-    icon: Flag,
-    accent: "from-rose-500 to-rose-600",
+    label: "Portal settings",
+    cards: [
+      { module: "dashboard", title: "Statistics", description: "Membership and activity numbers", path: "/admin/dashboard", icon: BarChart3, accent: "from-[#1B355E] to-[#294A78]" },
+      { module: "officials", title: "Officials", description: "Add officials and give them access", path: "/admin/officials", icon: UserCog, accent: "from-[#7A5C1E] to-[#A67C2E]" },
+      { module: "config", title: "Module Permissions", description: "Who can view or edit each module", path: "/admin/module-permissions", icon: ShieldCheck, accent: "from-[#7A5C1E] to-[#A67C2E]" },
+      { module: "config", title: "System Configuration", description: "Portal-wide settings", path: "/admin/config", icon: Settings, accent: "from-[#7A5C1E] to-[#A67C2E]" },
+      { module: "audit", title: "Audit Log", description: "Every change officials have made", path: "/admin/audit", icon: ScrollText, accent: "from-[#7A5C1E] to-[#A67C2E]" },
+    ],
   },
 ];
 
@@ -147,8 +115,16 @@ const MODULE_CARDS: {
 export default function OfficialHome() {
   const { user, loading } = useAuth();
   const [, navigate] = useLocation();
+  // Hooks run before any early return (React needs the same order every render).
+  const bannerRef = useScrollReveal<HTMLDivElement>();
+  const isOfficial = Boolean(user && isOfficialRole(user.role));
+  const attention = trpc.admin.attention.list.useQuery(undefined, { enabled: isOfficial, retry: false });
 
-  if (loading) {
+  useEffect(() => {
+    if (!loading && !isOfficial) navigate("/official/login");
+  }, [loading, isOfficial, navigate]);
+
+  if (loading || !user || !isOfficial) {
     return (
       <div className="msap-page min-h-screen flex items-center justify-center">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#138A73]" />
@@ -156,18 +132,13 @@ export default function OfficialHome() {
     );
   }
 
-  if (!user || !isOfficialRole(user.role)) {
-    navigate("/official/login");
-    return null;
-  }
-
-  const accessibleModules = MODULE_CARDS.filter((card) =>
-    canAccessModule(user, card.module)
-  );
+  const canSee = (card: ModuleCard) =>
+    (card.module === null || canAccessModule(user, card.module)) && (!card.show || card.show(user));
+  const visibleGroups = CARD_GROUPS.map((g) => ({ ...g, cards: g.cards.filter(canSee) })).filter((g) => g.cards.length > 0);
+  const moduleCount = visibleGroups.reduce((n, g) => n + g.cards.length, 0);
   const isSuper = user.role === "superadmin";
   const position = positionLabelOf(user?.officialPosition);
-
-  const bannerRef = useScrollReveal<HTMLDivElement>();
+  const waiting = attention.data ?? [];
 
   return (
     <div className="space-y-8">
@@ -205,47 +176,84 @@ export default function OfficialHome() {
         </div>
       </div>
 
-      {/* Module grid */}
-      <div>
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-extrabold tracking-tight text-[#1B355E]">
-            Your modules
-          </h2>
-          <span className="rounded-full bg-[#E7F4F0] px-3 py-1 text-xs font-bold text-[#106E5B]">
-            {accessibleModules.length} available
-          </span>
-        </div>
-
-        {accessibleModules.length > 0 ? (
-          <div className="msap-reveal-stagger grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {accessibleModules.map((card, idx) => (
+      {/* Needs your attention */}
+      <section aria-labelledby="attention-heading">
+        <h2 id="attention-heading" className="mb-3 flex items-center gap-2 text-lg font-extrabold tracking-tight text-[#1B355E]">
+          <Inbox className="h-5 w-5 text-[#138A73]" /> Needs your attention
+        </h2>
+        {attention.isLoading ? (
+          <div className="h-16 animate-pulse rounded-xl border border-[#D9E4E1] bg-white" />
+        ) : waiting.length === 0 ? (
+          <p className="rounded-xl border border-[#D9E4E1] bg-white p-4 text-sm text-[#5D7086]">
+            Nothing is waiting on you right now.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {waiting.map((item) => (
               <button
-                key={card.title}
-                onClick={() => navigate(card.path)}
-                className="msap-reveal msap-module-card group relative overflow-hidden rounded-xl border border-[#D9E4E1] bg-white p-4 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:border-[#A8D8CD] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#138A73]"
+                key={item.key}
+                onClick={() => navigate(item.path)}
+                className={`group flex items-center gap-4 rounded-xl border bg-white p-4 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#138A73] ${
+                  item.urgent ? "border-amber-300" : "border-[#D9E4E1] hover:border-[#A8D8CD]"
+                }`}
               >
-                <div className="flex items-start gap-3">
-                  <div
-                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${card.accent} text-white shadow-sm transition-transform group-hover:scale-105`}
-                  >
-                    <card.icon className="h-5 w-5" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="font-bold text-sm text-[#1B355E] truncate">{card.title}</p>
-                    <p className="mt-0.5 text-[11px] leading-4 text-[#5D7086] line-clamp-2">
-                      {OFFICIAL_MODULE_DESCRIPTIONS[card.module]}
-                    </p>
-                    {card.bylawRef && (
-                      <span className="mt-1 inline-block rounded bg-[#E7F4F0] px-1.5 py-0.5 text-[9px] font-bold text-[#106E5B]">{card.bylawRef}</span>
-                    )}
-                  </div>
-                </div>
-                <span className="mt-3 inline-flex items-center text-[11px] font-bold text-[#106E5B] opacity-0 transition-opacity group-hover:opacity-100">
-                  Open module →
+                <span
+                  className={`flex h-11 min-w-11 items-center justify-center rounded-xl px-2 text-lg font-extrabold ${
+                    item.urgent ? "bg-amber-100 text-amber-800" : "bg-[#E7F4F0] text-[#106E5B]"
+                  }`}
+                >
+                  {item.count}
                 </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-bold text-[#1B355E]">{item.label}</span>
+                  <span className={`flex items-center gap-1 text-xs ${item.urgent ? "text-amber-700" : "text-[#5D7086]"}`}>
+                    {item.urgent && <AlertTriangle className="h-3 w-3" />}
+                    {item.detail}
+                  </span>
+                </span>
+                <ChevronRight className="h-4 w-4 shrink-0 text-[#8A9BAE] transition-transform group-hover:translate-x-0.5" />
               </button>
             ))}
           </div>
+        )}
+      </section>
+
+      {/* Module groups */}
+      <div className="space-y-6">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-extrabold tracking-tight text-[#1B355E]">Your modules</h2>
+          <span className="rounded-full bg-[#E7F4F0] px-3 py-1 text-xs font-bold text-[#106E5B]">
+            {moduleCount} available
+          </span>
+        </div>
+
+        {visibleGroups.length > 0 ? (
+          visibleGroups.map((group) => (
+            <section key={group.label}>
+              <h3 className="mb-2 text-xs font-bold uppercase tracking-[0.16em] text-[#66788D]">{group.label}</h3>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {group.cards.map((card) => (
+                  <button
+                    key={card.title}
+                    onClick={() => navigate(card.path)}
+                    className="msap-module-card group relative overflow-hidden rounded-xl border border-[#D9E4E1] bg-white p-4 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:border-[#A8D8CD] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#138A73]"
+                  >
+                    <div className="flex items-start gap-3">
+                      <div
+                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${card.accent} text-white shadow-sm transition-transform group-hover:scale-105`}
+                      >
+                        <card.icon className="h-5 w-5" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="line-clamp-2 text-sm font-bold leading-5 text-[#1B355E]">{card.title}</p>
+                        <p className="mt-0.5 line-clamp-2 text-xs leading-4 text-[#5D7086]">{card.description}</p>
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </section>
+          ))
         ) : (
           <div className="rounded-xl border border-dashed border-[#B9CBC6] bg-white/70 p-10 text-center">
             <UserCog className="mx-auto h-10 w-10 text-[#B9C6D0]" />

@@ -144,7 +144,9 @@ export function moduleForProcedurePath(path: string): string | null {
     root === "auth" ||
     root === "modulePermissions" ||
     root === "comments" ||
-    (root === "admin" && child === "officials")
+    (root === "admin" && child === "officials") ||
+    // The home-page summary checks each module itself.
+    (root === "admin" && child === "attention")
   ) {
     return null;
   }
@@ -339,6 +341,15 @@ export function moduleCommentProcedure(module: string) {
  * admin opened the module for them. The "officials" module itself is guarded
  * to the super admin by canAccessModule.
  */
+/** True when this user may work in (edit) the module; the same test officialModuleProcedure applies. */
+export function userCanUseModule(user: { id: number; role: string | null } | null | undefined, module: string): boolean {
+  if (!user) return false;
+  if (user.role === "superadmin") return true;
+  if (canAccessModule(user as any, module)) return true;
+  const moduleAccessList = (user as any).officialModuleAccess as string[] | null ?? null;
+  return hasAccess(user.id, user.role ?? "member", module, "edit", moduleAccessList);
+}
+
 export function officialModuleProcedure(module: string) {
   return officialProcedure.use(
     t.middleware(async opts => {

@@ -223,9 +223,9 @@ async function startServer() {
     markReady();
 
     // Seed mock data and initialize engines (dev only, requires MSAP_SEED_MOCK_DATA=true)
-    seedMockData().then(() => {
-      const stats = getMockDataStats();
-      log.info({ mockData: stats }, "Mock data seeded");
+    seedMockData().then((seededNow) => {
+      // Only report counts when sample data was actually loaded.
+      if (seededNow) log.info({ mockData: getMockDataStats() }, "Mock data seeded");
     }).catch(err => log.warn({ err }, "Mock data seeding failed"));
 
     // Document upload engine — always safe to initialize (in-memory only)
