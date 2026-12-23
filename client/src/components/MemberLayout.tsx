@@ -39,6 +39,7 @@ import {
   GraduationCap,
   IdCard,
   LayoutDashboard,
+  LifeBuoy,
   LogOut,
   Megaphone,
   PanelLeft,
@@ -71,6 +72,7 @@ const navItems = [
   { icon: BookOpen, label: "CV Maker", path: "/cv-maker", module: "members" },
   { icon: Users, label: "Directory", path: "/directory", module: "members" },
   { icon: IdCard, label: "Membership Card", path: "/membership-card", module: "members" },
+  { icon: LifeBuoy, label: "Get help", path: "/help", module: null },
   { icon: Settings, label: "Settings", path: "/settings", module: null },
 ];
 

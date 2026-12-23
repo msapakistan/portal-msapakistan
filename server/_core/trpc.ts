@@ -128,7 +128,7 @@ const MODULE_PROCEDURE_PREFIXES: Record<string, string> = {
   "admin.disciplinary": "settings",
   "admin.safeguarding": "settings",
   "admin.feedback": "settings",
-  "admin.helpdesk": "settings",
+  "admin.helpdesk": "members",
   "admin.inventory": "settings",
   "admin.travel": "settings",
   "admin.importExport": "settings",

@@ -59,6 +59,7 @@ import AdminDisciplinary from "./pages/AdminDisciplinary";
 import AdminSafeguarding from "./pages/AdminSafeguarding";
 import AdminFeedback from "./pages/AdminFeedback";
 import AdminHelpdesk from "./pages/AdminHelpdesk";
+import MemberHelp from "./pages/MemberHelp";
 import AdminInventory from "./pages/AdminInventory";
 import AdminTravel from "./pages/AdminTravel";
 import AdminImportExport from "./pages/AdminImportExport";
@@ -211,6 +212,11 @@ function Router() {
       <Route path={"/communications"}>
         <MemberLayout>
           <MemberCommunications />
+        </MemberLayout>
+      </Route>
+      <Route path={"/help"}>
+        <MemberLayout>
+          <MemberHelp />
         </MemberLayout>
       </Route>
       <Route path={"/settings"}>
