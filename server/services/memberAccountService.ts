@@ -1287,6 +1287,108 @@ export function updateMemberProfile(
   return updated;
 }
 
+// ============================================================================
+// Bulk member records (National Office bulk editor)
+// ============================================================================
+
+/** Fields the bulk editor may change. Status changes go through Lifecycle. */
+export const BULK_EDITABLE_FIELDS = [
+  "name",
+  "phone",
+  "institution",
+  "localCouncil",
+  "discipline",
+  "yearOfStudy",
+  "graduationYear",
+] as const;
+export type BulkEditableField = (typeof BULK_EDITABLE_FIELDS)[number];
+
+export type BulkMemberRow = {
+  id: number;
+  membershipId: string | null;
+  name: string | null;
+  email: string | null;
+  phone: string | null;
+  institution: string | null;
+  localCouncil: string | null;
+  discipline: string | null;
+  yearOfStudy: string | null;
+  graduationYear: number | null;
+  membershipStatus: string | null;
+  joinDate: Date | null;
+};
+
+/** Every member account (officials excluded), newest membership ID last. */
+export function listMembersForBulkEdit(): BulkMemberRow[] {
+  return Array.from(usersById.values())
+    .filter((u) => (u.role ?? "user") === "user")
+    .sort((a, b) => String(a.membershipId ?? "").localeCompare(String(b.membershipId ?? "")))
+    .map((u) => ({
+      id: u.id,
+      membershipId: u.membershipId ?? null,
+      name: u.name ?? null,
+      email: u.email ?? null,
+      phone: u.phone ?? null,
+      institution: u.institution ?? null,
+      localCouncil: u.localCouncil ?? null,
+      discipline: u.discipline ?? null,
+      yearOfStudy: u.yearOfStudy ?? null,
+      graduationYear: u.graduationYear ?? null,
+      membershipStatus: u.membershipStatus ?? null,
+      joinDate: u.membershipStartDate ?? u.createdAt ?? null,
+    }));
+}
+
+export type BulkChange = { id: number; fields: Partial<Record<BulkEditableField, string | number | null>> };
+
+/**
+ * Apply many member edits at once. Unknown members and fields outside
+ * BULK_EDITABLE_FIELDS are skipped. Returns each applied change with its
+ * before and after values so the caller can audit it.
+ */
+export function applyBulkMemberChanges(changes: BulkChange[]): {
+  updated: number;
+  skipped: number;
+  diffs: { id: number; membershipId: string | null; before: Record<string, unknown>; after: Record<string, unknown> }[];
+} {
+  let skipped = 0;
+  const diffs: { id: number; membershipId: string | null; before: Record<string, unknown>; after: Record<string, unknown> }[] = [];
+  for (const change of changes) {
+    const user = getById(change.id);
+    if (!user || (user.role ?? "user") !== "user") {
+      skipped += 1;
+      continue;
+    }
+    const before: Record<string, unknown> = {};
+    const after: Record<string, unknown> = {};
+    const next: StoredUser = { ...user };
+    for (const [key, raw] of Object.entries(change.fields)) {
+      if (!(BULK_EDITABLE_FIELDS as readonly string[]).includes(key)) continue;
+      const field = key as BulkEditableField;
+      let value: string | number | null;
+      if (field === "graduationYear") {
+        const n = raw === null || raw === "" ? null : Number(raw);
+        value = n === null ? null : Number.isInteger(n) && n >= 1990 && n <= 2100 ? n : (next.graduationYear ?? null);
+      } else {
+        const t = raw === null ? null : String(raw).trim().slice(0, 255);
+        value = t === "" ? null : t;
+        if (field === "name" && !value) value = next.name ?? null; // never blank a name
+      }
+      if ((next as Record<string, unknown>)[field] === value) continue;
+      before[field] = (next as Record<string, unknown>)[field] ?? null;
+      after[field] = value;
+      (next as Record<string, unknown>)[field] = value;
+    }
+    if (Object.keys(after).length === 0) continue;
+    next.updatedAt = new Date();
+    unindexUser(user);
+    indexUser(next);
+    diffs.push({ id: user.id, membershipId: user.membershipId ?? null, before, after });
+  }
+  if (diffs.length) persistStore();
+  return { updated: diffs.length, skipped, diffs };
+}
+
 const MAX_PHOTO_BYTES = 300_000;
 
 /** A JPEG or PNG data URL small enough to store and print. */

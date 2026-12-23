@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  applyBulkMemberChanges,
+  listMembersForBulkEdit,
   setMemberPhoto,
   isValidPhotoDataUrl,
   buildMemberCard,
@@ -562,5 +564,35 @@ describe("member card photo", () => {
     const card = await buildMemberCard(user.id);
     expect(card?.photoUrl).toBe("");
     expect(card?.dataChangedSinceIssuance).toBe(true);
+  });
+});
+
+describe("bulk member edits", () => {
+  beforeEach(() => resetMemberStoreForTests());
+
+  it("changes only allowed fields and reports before and after", () => {
+    const user = createMember("MSAP-BULK-0001", "bulk1@example.com");
+    const r = applyBulkMemberChanges([
+      { id: user.id, fields: { localCouncil: "LC KEMU Lahore", graduationYear: 2029, membershipStatus: "Terminated" } as never },
+    ]);
+    expect(r.updated).toBe(1);
+    expect(r.diffs[0].after).toEqual({ localCouncil: "LC KEMU Lahore", graduationYear: 2029 });
+    const row = listMembersForBulkEdit().find((m) => m.id === user.id)!;
+    expect(row.localCouncil).toBe("LC KEMU Lahore");
+    expect(row.graduationYear).toBe(2029);
+    expect(row.membershipStatus).not.toBe("Terminated");
+  });
+
+  it("never blanks a name, rejects bad years and skips unknown members", () => {
+    const user = createMember("MSAP-BULK-0002", "bulk2@example.com");
+    const before = listMembersForBulkEdit().find((m) => m.id === user.id)!;
+    const r = applyBulkMemberChanges([
+      { id: user.id, fields: { name: "", graduationYear: "abc" } },
+      { id: 99999, fields: { name: "Ghost" } },
+    ]);
+    expect(r.skipped).toBe(1);
+    const after = listMembersForBulkEdit().find((m) => m.id === user.id)!;
+    expect(after.name).toBe(before.name);
+    expect(after.graduationYear).toBe(before.graduationYear);
   });
 });

@@ -1606,6 +1606,42 @@ export const appRouter = router({
 
     // ===== Member account reconciliation (Phase 2) =====
     members: router({
+      /** Every member record, for the bulk editor. */
+      bulkList: officialModuleProcedure("members").query(async () =>
+        memberAccounts.listMembersForBulkEdit()
+      ),
+
+      /** Save many member edits at once; each changed member is audited. */
+      bulkUpdate: moduleEditProcedure("members")
+        .input(
+          z.object({
+            changes: z
+              .array(
+                z.object({
+                  id: z.number().int().positive(),
+                  fields: z.record(z.string(), z.union([z.string().max(255), z.number(), z.null()])),
+                })
+              )
+              .min(1)
+              .max(500),
+          })
+        )
+        .mutation(async ({ ctx, input }) => {
+          const result = memberAccounts.applyBulkMemberChanges(input.changes as memberAccounts.BulkChange[]);
+          if (ctx.user) {
+            for (const d of result.diffs) {
+              void logAuditForUser(ctx.user, "member.bulk_edit", {
+                category: "member",
+                entityType: "member",
+                entityId: d.id,
+                before: d.before,
+                after: d.after,
+              });
+            }
+          }
+          return { updated: result.updated, skipped: result.skipped };
+        }),
+
       /**
        * Idempotent approved-member sync. Safe to run repeatedly:
        * never duplicates accounts, never resends the setup email when a valid

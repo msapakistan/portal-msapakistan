@@ -132,7 +132,7 @@ const NAV_GROUPS: NavGroup[] = [
       { module: "config", label: "I18n / Localization", path: "/admin/i18n", icon: Languages },
       { module: null, label: "Page Builder", path: "/admin/page-builder", icon: Layout },
       { module: null, label: "Google Drive", path: "/admin/google-drive", icon: Cloud },
-      { module: null, label: "Bulk Data Manager", path: "/admin/bulk-data", icon: Table2 },
+      { module: "members", label: "Bulk Data Manager", path: "/admin/bulk-data", icon: Table2 },
     ],
   },
   {

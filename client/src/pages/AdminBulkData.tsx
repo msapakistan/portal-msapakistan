@@ -1,8 +1,10 @@
-import { useState, useCallback } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Link } from "wouter";
 import { trpc } from "@/lib/trpc";
-import {
-  Card, CardContent, CardHeader, CardTitle, CardDescription,
-} from "@/components/ui/card";
+import { useAuth } from "@/_core/hooks/useAuth";
+import { canAccessModule } from "@/_core/access";
+import { AccessDenied } from "@/components/AccessDenied";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -12,542 +14,343 @@ import {
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
-import {
-  Users, Building2, CalendarDays, BookOpen, FolderKanban,
-  Download, Upload, Save, Plus, Trash2, Edit2, Check, X,
-  Search, Filter, ArrowUpDown, ChevronLeft, ChevronRight,
-  Copy, ClipboardPaste, Undo2, RefreshCw, FileSpreadsheet,
-  AlertTriangle, CheckCircle, Columns3, Rows3, Settings,
-} from "lucide-react";
+import { AlertTriangle, Download, Lock, RefreshCw, Save, Search, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 
 // ============================================================================
-// Entity Configurations
+// Bulk Data Manager: edit many member records at once, then save in one go.
+// Data comes from the member store (admin.members.bulkList) and saves through
+// admin.members.bulkUpdate, which audits every changed member. Status changes
+// are left to Lifecycle, so suspensions and terminations follow the bylaws.
 // ============================================================================
 
-interface EntityConfig {
-  key: string;
-  label: string;
-  icon: React.ReactNode;
-  color: string;
-  columns: ColumnDef[];
-  data: Record<string, unknown>[];
+type Row = {
+  id: number;
+  membershipId: string | null;
+  name: string | null;
+  email: string | null;
+  phone: string | null;
+  institution: string | null;
+  localCouncil: string | null;
+  discipline: string | null;
+  yearOfStudy: string | null;
+  graduationYear: number | null;
+  membershipStatus: string | null;
+  joinDate: string | Date | null;
+};
+
+type EditableKey = "name" | "phone" | "institution" | "localCouncil" | "discipline" | "yearOfStudy" | "graduationYear";
+
+type Column =
+  | { key: EditableKey; label: string; width: number; editable: true; kind: "text" | "number" | "select"; options?: string[] }
+  | { key: keyof Row; label: string; width: number; editable: false };
+
+const COLUMNS: Column[] = [
+  { key: "membershipId", label: "Membership ID", width: 140, editable: false },
+  { key: "name", label: "Full name", width: 170, editable: true, kind: "text" },
+  { key: "email", label: "Email", width: 190, editable: false },
+  { key: "phone", label: "Phone", width: 130, editable: true, kind: "text" },
+  { key: "institution", label: "Institution", width: 200, editable: true, kind: "text" },
+  { key: "localCouncil", label: "Local council", width: 160, editable: true, kind: "text" },
+  { key: "discipline", label: "Discipline", width: 120, editable: true, kind: "select", options: ["MBBS", "BDS", "Pharm-D", "DPT", "BSc Nursing", "Allied Health"] },
+  { key: "yearOfStudy", label: "Year", width: 110, editable: true, kind: "select", options: ["1st Year", "2nd Year", "3rd Year", "4th Year", "Final Year", "House Job", "Graduate"] },
+  { key: "graduationYear", label: "Graduation", width: 100, editable: true, kind: "number" },
+  { key: "membershipStatus", label: "Status", width: 100, editable: false },
+  { key: "joinDate", label: "Joined", width: 110, editable: false },
+];
+
+const PAGE_SIZE = 100;
+
+function display(value: unknown, key: keyof Row): string {
+  if (value === null || value === undefined || value === "") return "—";
+  if (key === "joinDate") {
+    const d = new Date(value as string);
+    return Number.isNaN(d.getTime()) ? "—" : d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+  }
+  return String(value);
 }
 
-interface ColumnDef {
-  key: string;
-  label: string;
-  type: "text" | "number" | "select" | "date" | "email" | "phone" | "checkbox";
-  editable: boolean;
-  options?: string[];
-  width?: number;
+function csvCell(v: unknown): string {
+  const s = v === null || v === undefined ? "" : String(v);
+  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
-
-// ============================================================================
-// Sample Data
-// ============================================================================
-
-const MEMBERS_DATA: Record<string, unknown>[] = [
-  { id: 1, membershipId: "MSAP-2024001", name: "Ahmed Khan", email: "ahmed.khan@edu.pk", phone: "+92 300 1234567", localCouncil: "KEMU LC", discipline: "MBBS", yearOfStudy: "3rd Year", status: "Active", joinDate: "2024-08-15" },
-  { id: 2, membershipId: "MSAP-2024002", name: "Fatima Malik", email: "fatima.malik@edu.pk", phone: "+92 301 2345678", localCouncil: "AKU LC", discipline: "MBBS", yearOfStudy: "Final Year", status: "Active", joinDate: "2024-08-20" },
-  { id: 3, membershipId: "MSAP-2024003", name: "Hussein Rao", email: "hussein.rao@edu.pk", phone: "+92 302 3456789", localCouncil: "DUHS LC", discipline: "BDS", yearOfStudy: "4th Year", status: "Active", joinDate: "2024-09-01" },
-  { id: 4, membershipId: "MSAP-2024004", name: "Ayesha Qureshi", email: "ayesha.q@edu.pk", phone: "+92 303 4567890", localCouncil: "AIMC LC", discipline: "MBBS", yearOfStudy: "2nd Year", status: "Active", joinDate: "2024-09-10" },
-  { id: 5, membershipId: "MSAP-2024005", name: "Omar Baig", email: "omar.baig@edu.pk", phone: "+92 304 5678901", localCouncil: "PMC LC", discipline: "Pharm-D", yearOfStudy: "3rd Year", status: "Pending", joinDate: "2024-10-01" },
-  { id: 6, membershipId: "MSAP-2024006", name: "Sana Siddiqui", email: "sana.s@edu.pk", phone: "+92 305 6789012", localCouncil: "NMU LC", discipline: "MBBS", yearOfStudy: "Final Year", status: "Active", joinDate: "2024-10-15" },
-  { id: 7, membershipId: "MSAP-2024007", name: "Ali Chaudhry", email: "ali.c@edu.pk", phone: "+92 306 7890123", localCouncil: "RMU LC", discipline: "MBBS", yearOfStudy: "Intern", status: "Active", joinDate: "2024-11-01" },
-  { id: 8, membershipId: "MSAP-2024008", name: "Noor Hussain", email: "noor.h@edu.pk", phone: "+92 307 8901234", localCouncil: "SIMS LC", discipline: "DPT", yearOfStudy: "1st Year", status: "Active", joinDate: "2024-11-15" },
-  { id: 9, membershipId: "MSAP-2024009", name: "Bilal Butt", email: "bilal.b@edu.pk", phone: "+92 308 9012345", localCouncil: "KEMU LC", discipline: "MBBS", yearOfStudy: "2nd Year", status: "Inactive", joinDate: "2024-12-01" },
-  { id: 10, membershipId: "MSAP-2024010", name: "Zainab Shah", email: "zainab.s@edu.pk", phone: "+92 309 0123456", localCouncil: "AKU LC", discipline: "BSc Nursing", yearOfStudy: "4th Year", status: "Active", joinDate: "2024-12-15" },
-  { id: 11, membershipId: "MSAP-2024011", name: "Usman Cheema", email: "usman.c@edu.pk", phone: "+92 310 1234567", localCouncil: "PMC LC", discipline: "MBBS", yearOfStudy: "3rd Year", status: "Active", joinDate: "2025-01-05" },
-  { id: 12, membershipId: "MSAP-2024012", name: "Maryam Javed", email: "maryam.j@edu.pk", phone: "+92 311 2345678", localCouncil: "AIMC LC", discipline: "MBBS", yearOfStudy: "Final Year", status: "Active", joinDate: "2025-01-20" },
-];
-
-// LC data is loaded from the database via trpc.lc.list (see useEffect below)
-// The hardcoded list has been removed — data now comes from localCouncils table.
-const LC_DATA: Record<string, unknown>[] = [];
-
-const ACTIVITIES_DATA: Record<string, unknown>[] = [
-  { id: 1, title: "Community Health Screening", type: "health_camp", city: "Lahore", status: "active", participants: 45, startDate: "2026-03-15", budget: 50000 },
-  { id: 2, title: "Medical Ethics Workshop", type: "workshop", city: "Karachi", status: "active", participants: 80, startDate: "2026-03-20", budget: 25000 },
-  { id: 3, title: "Blood Donation Drive", type: "blood_donation", city: "Islamabad", status: "active", participants: 120, startDate: "2026-04-01", budget: 30000 },
-  { id: 4, title: "First Aid Training", type: "training", city: "Peshawar", status: "active", participants: 200, startDate: "2026-04-05", budget: 45000 },
-  { id: 5, title: "Mental Health Awareness", type: "awareness", city: "Multan", status: "active", participants: 150, startDate: "2026-04-10", budget: 35000 },
-  { id: 6, title: "Research Methodology", type: "seminar", city: "Faisalabad", status: "active", participants: 90, startDate: "2026-04-15", budget: 20000 },
-];
-
-const EVENTS_DATA: Record<string, unknown>[] = [
-  { id: 1, title: "National Conference 2026", type: "conference", city: "Islamabad", status: "upcoming", registrations: 350, startDate: "2026-06-15" },
-  { id: 2, title: "Inter-University Quiz", type: "competition", city: "Lahore", status: "upcoming", registrations: 120, startDate: "2026-05-20" },
-  { id: 3, title: "Leadership Summit", type: "summit", city: "Karachi", status: "upcoming", registrations: 80, startDate: "2026-05-10" },
-  { id: 4, title: "World Health Day", type: "observance", city: "All Cities", status: "upcoming", registrations: 500, startDate: "2026-04-07" },
-];
-
-const COURSES_DATA: Record<string, unknown>[] = [
-  { id: 1, title: "Evidence-Based Medicine", category: "Research", enrolled: 234, status: "published", duration: "6 weeks" },
-  { id: 2, title: "Leadership in Healthcare", category: "Leadership", enrolled: 189, status: "published", duration: "8 weeks" },
-  { id: 3, title: "Medical Research Ethics", category: "Ethics", enrolled: 312, status: "published", duration: "4 weeks" },
-  { id: 4, title: "Clinical Communication", category: "Clinical", enrolled: 456, status: "published", duration: "5 weeks" },
-];
-
-// ============================================================================
-// Entity Configs
-// ============================================================================
-
-const ENTITY_CONFIGS: EntityConfig[] = [
-  {
-    key: "members", label: "Members", icon: <Users className="h-4 w-4" />, color: "text-[#138A73]",
-    columns: [
-      { key: "membershipId", label: "Membership ID", type: "text", editable: false, width: 130 },
-      { key: "name", label: "Full Name", type: "text", editable: true, width: 160 },
-      { key: "email", label: "Email", type: "email", editable: true, width: 180 },
-      { key: "phone", label: "Phone", type: "phone", editable: true, width: 140 },
-      { key: "localCouncil", label: "Local Council", type: "text", editable: true, width: 140 }, // Dynamic — values come from lc.list API
-      { key: "discipline", label: "Discipline", type: "select", editable: true, width: 100, options: ["MBBS", "BDS", "BSc Nursing", "Pharm-D", "DPT"] },
-      { key: "yearOfStudy", label: "Year", type: "select", editable: true, width: 100, options: ["1st Year", "2nd Year", "3rd Year", "4th Year", "Final Year", "Intern"] },
-      { key: "status", label: "Status", type: "select", editable: true, width: 90, options: ["Active", "Pending", "Inactive", "Suspended"] },
-      { key: "joinDate", label: "Join Date", type: "date", editable: false, width: 110 },
-    ],
-    data: MEMBERS_DATA,
-  },
-  {
-    key: "local_councils", label: "Local Councils", icon: <Building2 className="h-4 w-4" />, color: "text-blue-500",
-    columns: [
-      { key: "name", label: "LC Name", type: "text", editable: true, width: 200 },
-      { key: "shortCode", label: "Code", type: "text", editable: true, width: 100 },
-      { key: "city", label: "City", type: "text", editable: true, width: 100 },
-      { key: "region", label: "Region", type: "text", editable: true, width: 120 },
-      { key: "type", label: "Type", type: "select", editable: true, width: 130, options: ["permanent", "temporary", "regional", "standing_committee"] },
-      { key: "memberCount", label: "Members", type: "number", editable: true, width: 80 },
-      { key: "status", label: "Status", type: "select", editable: true, width: 90, options: ["Active", "Inactive", "Suspended"] },
-      { key: "president", label: "President", type: "text", editable: true, width: 140 },
-    ],
-    data: LC_DATA,
-  },
-  {
-    key: "activities", label: "Activities", icon: <CalendarDays className="h-4 w-4" />, color: "text-amber-500",
-    columns: [
-      { key: "title", label: "Title", type: "text", editable: true, width: 200 },
-      { key: "type", label: "Type", type: "select", editable: true, width: 130, options: ["health_camp", "workshop", "blood_donation", "training", "awareness", "seminar"] },
-      { key: "city", label: "City", type: "text", editable: true, width: 100 },
-      { key: "status", label: "Status", type: "select", editable: true, width: 90, options: ["active", "completed", "cancelled"] },
-      { key: "participants", label: "Participants", type: "number", editable: true, width: 100 },
-      { key: "startDate", label: "Start Date", type: "date", editable: true, width: 110 },
-      { key: "budget", label: "Budget (PKR)", type: "number", editable: true, width: 110 },
-    ],
-    data: ACTIVITIES_DATA,
-  },
-  {
-    key: "events", label: "Events", icon: <CalendarDays className="h-4 w-4" />, color: "text-violet-500",
-    columns: [
-      { key: "title", label: "Title", type: "text", editable: true, width: 200 },
-      { key: "type", label: "Type", type: "select", editable: true, width: 130, options: ["conference", "competition", "summit", "observance", "academic"] },
-      { key: "city", label: "City", type: "text", editable: true, width: 100 },
-      { key: "status", label: "Status", type: "select", editable: true, width: 90, options: ["upcoming", "ongoing", "completed", "cancelled"] },
-      { key: "registrations", label: "Registrations", type: "number", editable: true, width: 110 },
-      { key: "startDate", label: "Start Date", type: "date", editable: true, width: 110 },
-    ],
-    data: EVENTS_DATA,
-  },
-  {
-    key: "courses", label: "Training Courses", icon: <BookOpen className="h-4 w-4" />, color: "text-emerald-500",
-    columns: [
-      { key: "title", label: "Course Title", type: "text", editable: true, width: 200 },
-      { key: "category", label: "Category", type: "select", editable: true, width: 120, options: ["Research", "Leadership", "Ethics", "Clinical", "Public Health", "Emergency"] },
-      { key: "enrolled", label: "Enrolled", type: "number", editable: true, width: 90 },
-      { key: "status", label: "Status", type: "select", editable: true, width: 90, options: ["published", "draft", "archived"] },
-      { key: "duration", label: "Duration", type: "text", editable: true, width: 100 },
-    ],
-    data: COURSES_DATA,
-  },
-];
-
-// ============================================================================
-// Component
-// ============================================================================
 
 export default function AdminBulkData() {
-  const [selectedEntity, setSelectedEntity] = useState<string>("members");
-  const [editData, setEditData] = useState<Record<string, unknown>[]>([]);
-  const [editingCell, setEditingCell] = useState<{ row: number; col: string } | null>(null);
-  const [editValue, setEditValue] = useState<string>("");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [undoStack, setUndoStack] = useState<Record<string, unknown>[][]>([]);
-  const [hasChanges, setHasChanges] = useState(false);
-  const [showImportDialog, setShowImportDialog] = useState(false);
-  const [showColumnSettings, setShowColumnSettings] = useState(false);
+  const { user, loading } = useAuth();
+  const allowed = Boolean(user && canAccessModule(user, "members"));
+  const utils = trpc.useUtils();
+  const list = trpc.admin.members.bulkList.useQuery(undefined, { enabled: allowed });
 
-  const entity = ENTITY_CONFIGS.find(e => e.key === selectedEntity)!;
+  // Pending edits: member id -> changed fields.
+  const [edits, setEdits] = useState<Record<number, Partial<Record<EditableKey, string | number | null>>>>({});
+  const [history, setHistory] = useState<Array<typeof edits>>([]);
+  const [editing, setEditing] = useState<{ id: number; key: EditableKey } | null>(null);
+  const [draft, setDraft] = useState("");
+  const [query, setQuery] = useState("");
+  const [council, setCouncil] = useState("all");
+  const [page, setPage] = useState(0);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
-  // Fetch data from backend
-  const spreadsheetData = (trpc as any).admin?.googleDrive?.getSpreadsheetData?.useQuery(
-    { entityType: selectedEntity },
-    { enabled: selectedEntity !== "members" }
-  ) ?? { data: null };
+  const save = trpc.admin.members.bulkUpdate.useMutation({
+    onSuccess: (r) => {
+      toast.success(`Saved ${r.updated} member record(s).${r.skipped ? ` ${r.skipped} skipped.` : ""}`);
+      setEdits({});
+      setHistory([]);
+      setConfirmOpen(false);
+      utils.admin.members.bulkList.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
 
-  // Fetch LC data from database (replaces hardcoded list)
-  const lcDataQuery = (trpc as any).admin?.lc?.list?.useQuery(
-    {},
-    { enabled: selectedEntity === "local_councils" }
+  const rows: Row[] = (list.data as Row[] | undefined) ?? [];
+  const councils = useMemo(
+    () => Array.from(new Set(rows.map((r) => r.localCouncil).filter(Boolean) as string[])).sort(),
+    [rows]
   );
+  const valueOf = (row: Row, key: keyof Row) =>
+    key in (edits[row.id] ?? {}) ? (edits[row.id] as Record<string, unknown>)[key] : row[key];
 
-  // Initialize data when entity changes or backend data arrives
-  useState(() => {
-    const backendData = spreadsheetData.data;
-    if (backendData && Array.isArray(backendData) && backendData.length > 0) {
-      setEditData(backendData);
-    } else if (selectedEntity === "local_councils" && lcDataQuery?.data && Array.isArray(lcDataQuery.data) && lcDataQuery.data.length > 0) {
-      setEditData(lcDataQuery.data.map((lc: any) => ({
-        id: lc.id,
-        name: lc.name,
-        shortCode: lc.shortCode,
-        city: lc.city ?? "",
-        region: "",
-        type: lc.status?.toLowerCase() ?? "permanent",
-        memberCount: 0,
-        status: lc.status ?? "Active",
-        president: "",
-      })));
-    } else {
-      setEditData(JSON.parse(JSON.stringify(entity.data)));
-    }
-  });
-
-  // Sync with backend data when it arrives
-  useState(() => {
-    if (spreadsheetData.data && Array.isArray(spreadsheetData.data) && spreadsheetData.data.length > 0) {
-      setEditData(spreadsheetData.data);
-    } else if (selectedEntity === "local_councils" && lcDataQuery?.data && Array.isArray(lcDataQuery.data) && lcDataQuery.data.length > 0) {
-      setEditData(lcDataQuery.data.map((lc: any) => ({
-        id: lc.id,
-        name: lc.name,
-        shortCode: lc.shortCode,
-        city: lc.city ?? "",
-        region: "",
-        type: lc.status?.toLowerCase() ?? "permanent",
-        memberCount: 0,
-        status: lc.status ?? "Active",
-        president: "",
-      })));
-    }
-  });
-
-  const handleEntityChange = (key: string) => {
-    setSelectedEntity(key);
-    const ent = ENTITY_CONFIGS.find(e => e.key === key);
-    if (ent) {
-      setEditData(JSON.parse(JSON.stringify(ent.data)));
-      setHasChanges(false);
-      setUndoStack([]);
-      setEditingCell(null);
-      setSearchQuery("");
-    }
-  };
-
-  // Cell editing
-  const startEdit = (rowIdx: number, colKey: string, currentValue: unknown) => {
-    setEditingCell({ row: rowIdx, col: colKey });
-    setEditValue(String(currentValue ?? ""));
-  };
-
-  const saveEdit = () => {
-    if (!editingCell) return;
-    // Push to undo stack
-    setUndoStack(prev => [...prev, JSON.parse(JSON.stringify(editData))]);
-    const newData = [...editData];
-    const col = entity.columns.find(c => c.key === editingCell.col);
-    let value: unknown = editValue;
-    if (col?.type === "number") value = Number(editValue) || 0;
-    if (col?.type === "checkbox") value = editValue === "true";
-    newData[editingCell.row] = { ...newData[editingCell.row], [editingCell.col]: value };
-    setEditData(newData);
-    setEditingCell(null);
-    setHasChanges(true);
-  };
-
-  const cancelEdit = () => {
-    setEditingCell(null);
-  };
-
-  // Undo
-  const undo = () => {
-    if (undoStack.length === 0) return;
-    const prev = undoStack[undoStack.length - 1];
-    setUndoStack(s => s.slice(0, -1));
-    setEditData(prev);
-    toast.success("Undo successful");
-  };
-
-  // Save all
-  const saveAll = () => {
-    setHasChanges(false);
-    toast.success(`Saved ${editData.length} ${entity.label} records!`);
-  };
-
-  // Add row
-  const addRow = () => {
-    setUndoStack(prev => [...prev, JSON.parse(JSON.stringify(editData))]);
-    const newRow: Record<string, unknown> = { id: Date.now() };
-    entity.columns.forEach(col => {
-      newRow[col.key] = col.type === "number" ? 0 : col.type === "checkbox" ? false : "";
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return rows.filter((r) => {
+      if (council !== "all" && r.localCouncil !== council) return false;
+      if (!q) return true;
+      return [r.membershipId, r.name, r.email, r.institution, r.localCouncil, r.phone]
+        .some((v) => String(v ?? "").toLowerCase().includes(q));
     });
-    setEditData([...editData, newRow]);
-    setHasChanges(true);
+  }, [rows, query, council]);
+  useEffect(() => setPage(0), [query, council]);
+  const pageRows = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const changedCount = Object.keys(edits).length;
+
+  // Warn before leaving with unsaved edits.
+  useEffect(() => {
+    if (!changedCount) return;
+    const h = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+    window.addEventListener("beforeunload", h);
+    return () => window.removeEventListener("beforeunload", h);
+  }, [changedCount]);
+
+  if (loading) return null;
+  if (!allowed) return <AccessDenied />;
+
+  const startEdit = (row: Row, key: EditableKey) => {
+    setEditing({ id: row.id, key });
+    const v = valueOf(row, key);
+    setDraft(v === null || v === undefined ? "" : String(v));
   };
 
-  // Delete row
-  const deleteRow = (idx: number) => {
-    setUndoStack(prev => [...prev, JSON.parse(JSON.stringify(editData))]);
-    const newData = [...editData];
-    newData.splice(idx, 1);
-    setEditData(newData);
-    setHasChanges(true);
-    toast.success("Row deleted");
+  const commit = (row: Row, key: EditableKey, raw: string) => {
+    setEditing(null);
+    let value: string | number | null = raw.trim() === "" ? null : raw.trim();
+    if (key === "graduationYear" && value !== null) {
+      const n = Number(value);
+      if (!Number.isInteger(n) || n < 1990 || n > 2100) {
+        toast.error("Graduation year must be a year such as 2028.");
+        return;
+      }
+      value = n;
+    }
+    if (key === "name" && value === null) {
+      toast.error("A member's name can't be blank.");
+      return;
+    }
+    const original = row[key] ?? null;
+    if (value === (valueOf(row, key) ?? null)) return;
+    setHistory((h) => [...h, edits]);
+    setEdits((prev) => {
+      const next = { ...prev, [row.id]: { ...(prev[row.id] ?? {}) } };
+      if (value === original) delete next[row.id][key];
+      else next[row.id][key] = value;
+      if (Object.keys(next[row.id]).length === 0) delete next[row.id];
+      return next;
+    });
   };
 
-  // Filter data
-  const filteredData = editData.filter(row =>
-    searchQuery ? Object.values(row).some(v => String(v).toLowerCase().includes(searchQuery.toLowerCase())) : true
-  );
+  const undo = () => {
+    if (!history.length) return;
+    setEdits(history[history.length - 1]);
+    setHistory((h) => h.slice(0, -1));
+  };
 
-  // Export CSV
-  const exportCSV = () => {
-    const headers = entity.columns.map(c => c.label).join(",");
-    const rows = editData.map(row => entity.columns.map(c => `"${String(row[c.key] ?? "")}"`).join(",")).join("\n");
-    const csv = `${headers}\n${rows}`;
-    const blob = new Blob([csv], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
+  const exportCsv = () => {
+    const header = COLUMNS.map((c) => c.label).join(",");
+    const body = filtered
+      .map((r) => COLUMNS.map((c) => csvCell(c.key === "joinDate" ? display(r.joinDate, "joinDate") : valueOf(r, c.key))).join(","))
+      .join("\n");
+    const url = URL.createObjectURL(new Blob([`${header}\n${body}`], { type: "text/csv" }));
     const a = document.createElement("a");
-    a.href = url; a.download = `${entity.key}_export.csv`; a.click();
+    a.href = url;
+    a.download = `members_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
     URL.revokeObjectURL(url);
-    toast.success("CSV exported!");
   };
-
-  // ==========================================================================
-  // RENDER
-  // ==========================================================================
 
   return (
-    <div className="py-6 space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
+    <div className="space-y-6 py-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-[#1B355E]">Bulk Data Manager</h1>
           <p className="text-sm text-[#5D7086]">
-            Google Sheets-style spreadsheet editing for members, LCs, activities & more — edit one by one or in batch
+            Edit many member records at once, then save them together. Every saved change is recorded in the audit log.
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          {hasChanges && (
-            <Badge className="bg-amber-100 text-amber-700">
-              <AlertTriangle className="mr-1 h-3 w-3" /> Unsaved Changes
+        <div className="flex flex-wrap items-center gap-2">
+          {changedCount > 0 && (
+            <Badge className="bg-amber-100 text-amber-800">
+              <AlertTriangle className="mr-1 h-3 w-3" aria-hidden /> {changedCount} member(s) changed, not saved
             </Badge>
           )}
-          <Button variant="outline" size="sm" onClick={undo} disabled={undoStack.length === 0}>
-            <Undo2 className="mr-1 h-3 w-3" /> Undo
+          <Button variant="outline" size="sm" onClick={undo} disabled={!history.length}>
+            <Undo2 className="mr-1 h-3.5 w-3.5" aria-hidden /> Undo
           </Button>
-          <Button variant="outline" size="sm" onClick={() => setShowImportDialog(true)}>
-            <Upload className="mr-1 h-3 w-3" /> Import CSV
+          <Button variant="outline" size="sm" onClick={exportCsv} disabled={!filtered.length}>
+            <Download className="mr-1 h-3.5 w-3.5" aria-hidden /> Export CSV
           </Button>
-          <Button variant="outline" size="sm" onClick={exportCSV}>
-            <Download className="mr-1 h-3 w-3" /> Export CSV
-          </Button>
-          <Button size="sm" className="bg-[#138A73] text-white" onClick={saveAll} disabled={!hasChanges}>
-            <Save className="mr-1 h-3 w-3" /> Save All
+          <Button size="sm" className="bg-[#138A73] text-white hover:bg-[#106E5B]" disabled={!changedCount} onClick={() => setConfirmOpen(true)}>
+            <Save className="mr-1 h-3.5 w-3.5" aria-hidden /> Save changes
           </Button>
         </div>
       </div>
 
-      {/* Entity Selector Tabs */}
-      <div className="flex gap-2">
-        {ENTITY_CONFIGS.map(ent => (
-          <button key={ent.key}
-            onClick={() => handleEntityChange(ent.key)}
-            className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
-              selectedEntity === ent.key
-                ? "bg-[#1B355E] text-white"
-                : "bg-white text-[#5D7086] hover:bg-[#E7F4F0]"
-            }`}>
-            <span className={selectedEntity === ent.key ? "text-white" : ent.color}>{ent.icon}</span>
-            {ent.label}
-          </button>
-        ))}
-      </div>
+      <Card>
+        <CardContent className="flex flex-wrap items-center gap-3 pt-6 text-sm text-[#5D7086]">
+          <div className="relative">
+            <Search className="absolute left-2 top-2.5 h-4 w-4 text-[#8A9BAE]" aria-hidden />
+            <Input aria-label="Search members" placeholder="Search name, ID, email, institution…" value={query}
+              onChange={(e) => setQuery(e.target.value)} className="h-9 w-72 pl-8" />
+          </div>
+          <Select value={council} onValueChange={setCouncil}>
+            <SelectTrigger className="h-9 w-56" aria-label="Filter by local council"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All local councils</SelectItem>
+              {councils.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Button variant="ghost" size="sm" onClick={() => list.refetch()} disabled={list.isFetching} aria-label="Reload members">
+            <RefreshCw className={`h-4 w-4 ${list.isFetching ? "animate-spin" : ""}`} aria-hidden />
+          </Button>
+          <span className="ml-auto">
+            {filtered.length} of {rows.length} members. Click a cell to edit it.{" "}
+            <Lock className="inline h-3 w-3" aria-hidden /> columns are read-only: change status under{" "}
+            <Link href="/admin/lifecycle" className="text-[#106E5B] underline">Lifecycle</Link>.
+          </span>
+        </CardContent>
+      </Card>
 
-      {/* Stats Bar */}
-      <div className="flex items-center gap-4">
-        <div className="flex items-center gap-2 text-sm text-[#5D7086]">
-          <FileSpreadsheet className="h-4 w-4" />
-          <span>{filteredData.length} rows</span>
-          <span>•</span>
-          <span>{entity.columns.length} columns</span>
-          {hasChanges && <span>• <span className="text-amber-600 font-medium">{undoStack.length} changes</span></span>}
-        </div>
-        <div className="flex-1" />
-        <div className="relative">
-          <Search className="absolute left-2 top-2 h-4 w-4 text-[#8A9BAE]" />
-          <Input aria-label="Search rows" placeholder="Search rows..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)}
-            className="h-8 w-64 pl-8 text-sm" />
-        </div>
-        <Button variant="outline" size="sm" onClick={() => setShowColumnSettings(true)}>
-          <Settings className="h-3 w-3" />
-        </Button>
-      </div>
-
-      {/* Spreadsheet Grid */}
       <Card className="overflow-hidden">
         <div className="overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow className="bg-[#F6F9F8]">
-                <TableHead className="w-10 bg-[#F6F9F8]">#</TableHead>
-                {entity.columns.map(col => (
-                  <TableHead key={col.key} className="bg-[#F6F9F8] whitespace-nowrap" style={{ minWidth: col.width }}>
-                    <div className="flex items-center gap-1">
-                      <span className="text-xs font-semibold text-[#1B355E]">{col.label}</span>
-                      <ArrowUpDown className="h-3 w-3 text-[#8A9BAE]" />
-                      {!col.editable && <span className="text-[8px] text-[#8A9BAE]">🔒</span>}
-                    </div>
+                {COLUMNS.map((c) => (
+                  <TableHead key={c.key} className="whitespace-nowrap bg-[#F6F9F8] text-xs font-semibold text-[#1B355E]" style={{ minWidth: c.width }}>
+                    {c.label} {!c.editable && <Lock className="ml-0.5 inline h-3 w-3 text-[#8A9BAE]" aria-label="read-only" />}
                   </TableHead>
                 ))}
-                <TableHead className="w-10 bg-[#F6F9F8]" />
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filteredData.map((row, rowIdx) => {
-                const realIdx = editData.indexOf(row);
-                return (
-                  <TableRow key={rowIdx} className="hover:bg-[#F6F9F8] transition-colors">
-                    <TableCell className="text-xs text-[#8A9BAE]">{rowIdx + 1}</TableCell>
-                    {entity.columns.map(col => {
-                      const isEditing = editingCell?.row === realIdx && editingCell?.col === col.key;
-                      const value = row[col.key];
+              {list.isLoading && (
+                <TableRow><TableCell colSpan={COLUMNS.length} className="py-10 text-center text-[#5D7086]">Loading members…</TableCell></TableRow>
+              )}
+              {list.error && (
+                <TableRow><TableCell colSpan={COLUMNS.length} className="py-10 text-center text-red-600">{list.error.message}</TableCell></TableRow>
+              )}
+              {!list.isLoading && !list.error && pageRows.length === 0 && (
+                <TableRow><TableCell colSpan={COLUMNS.length} className="py-10 text-center text-[#5D7086]">
+                  {rows.length ? "No members match your search." : "No member records yet."}
+                </TableCell></TableRow>
+              )}
+              {pageRows.map((row) => (
+                <TableRow key={row.id} className={edits[row.id] ? "bg-amber-50/60" : undefined}>
+                  {COLUMNS.map((c) => {
+                    const changed = c.editable && edits[row.id] && c.key in edits[row.id];
+                    const isEditing = c.editable && editing?.id === row.id && editing.key === c.key;
+                    if (!c.editable) {
+                      return <TableCell key={c.key} className="text-sm text-[#5D7086]">{display(row[c.key], c.key)}</TableCell>;
+                    }
+                    if (isEditing) {
                       return (
-                        <TableCell key={col.key}
-                          className={`cursor-pointer text-sm transition-colors ${col.editable ? "hover:bg-[#E7F4F0]" : "text-[#8A9BAE] bg-gray-50/50"}`}
-                          style={{ minWidth: col.width }}
-                          onClick={() => col.editable && startEdit(realIdx, col.key, value)}>
-                          {isEditing ? (
-                            <div className="flex items-center gap-1" onClick={e => e.stopPropagation()}>
-                              {col.type === "select" ? (
-                                <Select value={editValue} onValueChange={v => { setEditValue(v); }}>
-                                  <SelectTrigger className="h-7 w-full text-xs"><SelectValue /></SelectTrigger>
-                                  <SelectContent>
-                                    {col.options?.map(opt => <SelectItem key={opt} value={opt}>{opt}</SelectItem>)}
-                                  </SelectContent>
-                                </Select>
-                              ) : (
-                                <Input value={editValue} onChange={e => setEditValue(e.target.value)}
-                                  className="h-7 text-xs" autoFocus
-                                  onKeyDown={e => { if (e.key === "Enter") saveEdit(); if (e.key === "Escape") cancelEdit(); }} />
-                              )}
-                              <button onClick={saveEdit} className="rounded bg-green-500 p-0.5 text-white"><Check className="h-3 w-3" /></button>
-                              <button onClick={cancelEdit} className="rounded bg-red-500 p-0.5 text-white"><X className="h-3 w-3" /></button>
-                            </div>
+                        <TableCell key={c.key} className="p-1">
+                          {c.kind === "select" ? (
+                            <Select defaultOpen value={draft || undefined} onValueChange={(v) => commit(row, c.key, v)}
+                              onOpenChange={(open) => { if (!open) setEditing(null); }}>
+                              <SelectTrigger className="h-8 text-sm" aria-label={c.label}><SelectValue placeholder="Choose" /></SelectTrigger>
+                              <SelectContent>
+                                {Array.from(new Set([...(c.options ?? []), ...(draft ? [draft] : [])])).map((o) => (
+                                  <SelectItem key={o} value={o}>{o}</SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
                           ) : (
-                            <span className={col.type === "select" ? getSelectBadgeClass(String(value)) : ""}>
-                              {col.type === "select" ? (
-                                <Badge variant="outline" className={`text-[10px] font-normal ${getSelectBadgeClass(String(value))}`}>
-                                  {String(value || "—")}
-                                </Badge>
-                              ) : col.type === "number" ? (
-                                <span className="font-mono">{String(value ?? "0")}</span>
-                              ) : (
-                                String(value || "—")
-                              )}
-                            </span>
+                            <Input autoFocus aria-label={c.label} className="h-8 text-sm" value={draft}
+                              inputMode={c.kind === "number" ? "numeric" : undefined}
+                              onChange={(e) => setDraft(e.target.value)}
+                              onBlur={() => commit(row, c.key, draft)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") commit(row, c.key, draft);
+                                if (e.key === "Escape") setEditing(null);
+                              }} />
                           )}
                         </TableCell>
                       );
-                    })}
-                    <TableCell>
-                      <button onClick={() => deleteRow(realIdx)} className="rounded p-1 text-red-400 opacity-0 hover:bg-red-50 hover:opacity-100 transition-opacity">
-                        <Trash2 className="h-3 w-3" />
-                      </button>
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
+                    }
+                    return (
+                      <TableCell key={c.key} className={`text-sm ${changed ? "font-semibold text-amber-800" : "text-[#1B355E]"}`}>
+                        <button type="button" className="w-full rounded px-1 py-0.5 text-left hover:bg-[#E7F4F0]"
+                          onClick={() => startEdit(row, c.key)} aria-label={`Edit ${c.label} for ${row.name ?? row.membershipId}`}>
+                          {display(valueOf(row, c.key), c.key)}
+                        </button>
+                      </TableCell>
+                    );
+                  })}
+                </TableRow>
+              ))}
             </TableBody>
           </Table>
         </div>
+        {pages > 1 && (
+          <div className="flex items-center justify-end gap-2 border-t border-[#E7F4F0] p-3 text-sm text-[#5D7086]">
+            <Button variant="outline" size="sm" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>Previous</Button>
+            <span>Page {page + 1} of {pages}</span>
+            <Button variant="outline" size="sm" disabled={page >= pages - 1} onClick={() => setPage((p) => p + 1)}>Next</Button>
+          </div>
+        )}
       </Card>
 
-      {/* Add Row Button */}
-      <Button variant="outline" className="w-full border-dashed" onClick={addRow}>
-        <Plus className="mr-2 h-4 w-4" /> Add New Row
-      </Button>
-
-      {/* Import Dialog */}
-      <Dialog open={showImportDialog} onOpenChange={setShowImportDialog}>
-        <DialogContent className="max-w-lg">
+      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <DialogContent>
           <DialogHeader>
-            <DialogTitle>Import Data from CSV</DialogTitle>
-            <DialogDescription>Upload a CSV file to bulk-import {entity.label}. Column headers must match the spreadsheet columns.</DialogDescription>
+            <DialogTitle>Save changes to {changedCount} member(s)?</DialogTitle>
+            <DialogDescription>
+              Each change is recorded in the audit log. Members whose card details change will need a card re-issue.
+            </DialogDescription>
           </DialogHeader>
-          <div className="rounded-xl border-2 border-dashed border-[#D9E4E1] p-12 text-center">
-            <Upload className="mx-auto mb-3 h-10 w-10 text-[#8A9BAE]" />
-            <p className="text-sm font-medium text-[#1B355E]">Drop CSV file here or click to browse</p>
-            <p className="mt-1 text-xs text-[#5D7086]">Headers: {entity.columns.map(c => c.label).join(", ")}</p>
-          </div>
+          <ul className="max-h-60 space-y-1 overflow-y-auto text-sm text-[#1B355E]">
+            {Object.entries(edits).map(([id, fields]) => {
+              const row = rows.find((r) => r.id === Number(id));
+              return (
+                <li key={id}>
+                  <span className="font-semibold">{row?.name ?? row?.membershipId}</span>:{" "}
+                  {Object.entries(fields).map(([k, v]) => `${COLUMNS.find((c) => c.key === k)?.label ?? k} → ${v ?? "(blank)"}`).join(", ")}
+                </li>
+              );
+            })}
+          </ul>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setShowImportDialog(false)}>Cancel</Button>
-            <Button className="bg-[#138A73] text-white" onClick={() => { toast.success("CSV imported!"); setShowImportDialog(false); }}>
-              Import
+            <Button variant="outline" onClick={() => setConfirmOpen(false)}>Keep editing</Button>
+            <Button className="bg-[#138A73] text-white hover:bg-[#106E5B]" disabled={save.isPending}
+              onClick={() => save.mutate({ changes: Object.entries(edits).map(([id, fields]) => ({ id: Number(id), fields })) })}>
+              {save.isPending ? "Saving…" : "Save changes"}
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Column Settings Dialog */}
-      <Dialog open={showColumnSettings} onOpenChange={setShowColumnSettings}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Column Settings</DialogTitle>
-            <DialogDescription>Configure which columns are visible and editable</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-2">
-            {entity.columns.map(col => (
-              <div key={col.key} className="flex items-center justify-between rounded-lg border border-[#E7F4F0] p-3">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-medium text-[#1B355E]">{col.label}</span>
-                  <Badge variant="outline" className="text-[10px]">{col.type}</Badge>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Badge variant={col.editable ? "default" : "secondary"} className={col.editable ? "bg-green-100 text-green-700" : ""}>
-                    {col.editable ? "Editable" : "Read-only"}
-                  </Badge>
-                </div>
-              </div>
-            ))}
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowColumnSettings(false)}>Close</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
   );
-}
-
-// ============================================================================
-// Helpers
-// ============================================================================
-
-function getSelectBadgeClass(value: string): string {
-  switch (value) {
-    case "Active": case "active": case "published": case "upcoming":
-      return "bg-green-100 text-green-700 border-green-200";
-    case "Pending": case "draft": case "ongoing":
-      return "bg-blue-100 text-blue-700 border-blue-200";
-    case "Inactive": case "archived": case "cancelled":
-      return "bg-gray-100 text-gray-600 border-gray-200";
-    case "Suspended": case "failed":
-      return "bg-red-100 text-red-700 border-red-200";
-    default:
-      return "";
-  }
 }
