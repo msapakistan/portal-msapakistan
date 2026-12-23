@@ -125,7 +125,7 @@ const MODULE_PROCEDURE_PREFIXES: Record<string, string> = {
   "admin.workflows": "settings",
   "admin.forms": "settings",
   "admin.notifications": "communications",
-  "admin.disciplinary": "settings",
+  "admin.disciplinary": "members", // case access is checked per case (President, SupCo, panel)
   "admin.safeguarding": "settings",
   "admin.feedback": "members",
   "admin.helpdesk": "members",

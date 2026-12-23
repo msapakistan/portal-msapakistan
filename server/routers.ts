@@ -15,6 +15,7 @@ import { cccRouter } from "./cccRouter";
 import { adminHelpdeskRouter, memberHelpdeskRouter } from "./helpdeskRouter";
 import { adminFeedbackRouter, memberFeedbackRouter } from "./feedbackRouter";
 import { inventoryRouter, travelRouter } from "./assetsRouter";
+import { adminDisciplinaryRouter, memberNoticesRouter } from "./disciplinaryRouter";
 import { TRPCError } from "@trpc/server";
 import * as db from "./db";
 import { sdk } from "./_core/sdk";
@@ -615,6 +616,7 @@ export const appRouter = router({
   member: router({
     helpdesk: memberHelpdeskRouter,
     feedback: memberFeedbackRouter,
+    notices: memberNoticesRouter,
     getProfile: protectedProcedure.query(async ({ ctx }) => {
       if (!ctx.user) return null;
       return toPublicUser(ctx.user);
@@ -2709,11 +2711,7 @@ export const appRouter = router({
     }),
 
     // ── Disciplinary (§95) ───────────────────────────────────────────
-    disciplinary: router({
-      stats: officialModuleProcedure("config").query(async () => ({ total: 0, open: 0, underReview: 0, resolved: 0 })),
-      list: officialModuleProcedure("config").input(z.object({ status: z.string().optional(), limit: z.number().optional() }).optional()).query(async () => []),
-      create: officialModuleProcedure("config").input(z.object({ memberId: z.number(), type: z.string(), description: z.string() })).mutation(async ({ ctx, input }) => ({ id: Date.now(), ...input, status: 'open', createdBy: ctx.user?.id })),
-    }),
+    disciplinary: adminDisciplinaryRouter,
 
     // ── Safeguarding (§96) ───────────────────────────────────────────
     safeguarding: router({

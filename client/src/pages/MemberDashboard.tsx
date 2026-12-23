@@ -24,7 +24,7 @@ import {
   Users,
   Wallet,
 } from "lucide-react";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 import { useScrollReveal } from "@/hooks/useScrollReveal";
 
 function initialsOf(name: string | null | undefined): string {
@@ -47,6 +47,8 @@ export default function MemberDashboard() {
     retry: false,
   });
   const moduleAccess = useModuleAccess();
+  const notices = trpc.member.notices.mine.useQuery(undefined, { enabled: isAuthenticated, retry: false });
+  const openNotice = (notices.data ?? []).find((n) => n.canRespond);
 
   if (loading || (isAuthenticated && profile.isLoading)) {
     return (
@@ -88,6 +90,16 @@ export default function MemberDashboard() {
           description="Your membership and documents, all in one place."
           className="mb-8"
         />
+
+        {openNotice && (
+          <Link href="/notices" className="mb-6 flex items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 hover:bg-amber-100">
+            <span>
+              <strong>You have a formal notice from the President.</strong> Please read it and send your explanation by{" "}
+              {new Date(openNotice.respondBy).toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" })}.
+            </span>
+            <span className="shrink-0 font-semibold">Read notice →</span>
+          </Link>
+        )}
 
         <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
           <StatCard

@@ -61,6 +61,7 @@ import AdminFeedback from "./pages/AdminFeedback";
 import AdminHelpdesk from "./pages/AdminHelpdesk";
 import MemberHelp from "./pages/MemberHelp";
 import MemberFeedback from "./pages/MemberFeedback";
+import MemberNotices from "./pages/MemberNotices";
 import AdminInventory from "./pages/AdminInventory";
 import AdminTravel from "./pages/AdminTravel";
 import AdminImportExport from "./pages/AdminImportExport";
@@ -213,6 +214,11 @@ function Router() {
       <Route path={"/communications"}>
         <MemberLayout>
           <MemberCommunications />
+        </MemberLayout>
+      </Route>
+      <Route path={"/notices"}>
+        <MemberLayout>
+          <MemberNotices />
         </MemberLayout>
       </Route>
       <Route path={"/feedback"}>
