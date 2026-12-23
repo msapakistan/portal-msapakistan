@@ -24,7 +24,11 @@ import { registerHealthRoutes, markReady } from "./health";
 
 const log = childLogger("Server");
 import { buildMemberCard } from "../services/memberAccountService";
-import { generatePremiumMembershipCardPdf } from "../services/documentService";
+import {
+  generatePremiumMembershipCardPdf,
+  generateTemplateMembershipLetterPdf,
+  LetterUnavailableError,
+} from "../services/documentService";
 import {
   initEmailBranding,
   isSmtpConfigured,
@@ -129,6 +133,50 @@ async function startServer() {
     } catch (error) {
       log.error({ err: error }, "Card PDF generation failed");
       res.status(500).send("Could not generate the membership card PDF.");
+    }
+  });
+
+  // The member's own membership letter, on the official template.
+  // ?inline=1 opens it in the browser instead of downloading.
+  app.get("/api/letter-pdf", async (req, res) => {
+    const limit = checkRateLimit(`letter:${rateLimitKey(req)}`, 30, 15 * 60 * 1000);
+    if (!limit.allowed) {
+      res
+        .status(429)
+        .setHeader("Retry-After", String(Math.ceil((limit.retryAfterMs ?? 0) / 1000)))
+        .send("Too many letter downloads. Try again shortly.");
+      return;
+    }
+    let user;
+    try {
+      user = await sdk.authenticateRequest(req);
+    } catch {
+      res.redirect(302, "/login");
+      return;
+    }
+    try {
+      const card = await buildMemberCard(user.id);
+      if (!card) {
+        res.status(404).send("Membership record not found.");
+        return;
+      }
+      const pdf = await generateTemplateMembershipLetterPdf(card);
+      const safeId = (card.membershipId || "member").replace(/[^A-Za-z0-9_-]/g, "-");
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader(
+        "Content-Disposition",
+        `${req.query.inline ? "inline" : "attachment"}; filename="MSAP-Membership-Letter-${safeId}.pdf"`
+      );
+      res.setHeader("Content-Length", String(pdf.length));
+      res.setHeader("Cache-Control", "no-store");
+      res.send(pdf);
+    } catch (error) {
+      if (error instanceof LetterUnavailableError) {
+        res.status(409).send(error.message);
+        return;
+      }
+      log.error({ err: error }, "Letter PDF generation failed");
+      res.status(500).send("Could not generate the membership letter.");
     }
   });
 

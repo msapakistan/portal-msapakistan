@@ -641,6 +641,135 @@ export async function generatePremiumMembershipCardPdf(
   });
 }
 
+// ============================================================================
+// Membership letter on the official template
+// ============================================================================
+
+/**
+ * The official letter template for the current term: an A4 page at 300 DPI
+ * with the logo, terms, signatures and stamps already printed.
+ *
+ * It carries real signatures and stamps, so it is NOT kept in git (the
+ * repository is public). It lives in the git-ignored .data/templates folder
+ * on the server, or wherever MEMBERSHIP_LETTER_TEMPLATE points. A new term
+ * only needs a new image there.
+ */
+const LETTER_TEMPLATE_FILE = "membership-letter-template-2026-27.png";
+function loadLetterTemplate(): Buffer | null {
+  const candidates = [
+    process.env.MEMBERSHIP_LETTER_TEMPLATE,
+    path.resolve(MODULE_DIR, "..", "..", ".data", "templates", LETTER_TEMPLATE_FILE),
+    path.resolve(process.cwd(), ".data", "templates", LETTER_TEMPLATE_FILE),
+  ].filter(Boolean) as string[];
+  for (const file of candidates) {
+    try {
+      return fs.readFileSync(file);
+    } catch {
+      // try the next location
+    }
+  }
+  return null;
+}
+
+/** Reference number printed on the letter, e.g. MSAP/MEM/2026-27/0142. */
+export function letterReferenceOf(membershipId: string, term: string): string {
+  const groups = membershipId.match(/\d+/g) ?? [];
+  const last = groups[groups.length - 1] ?? "1";
+  return `MSAP/MEM/${term.replace(/[–—]/g, "-")}/${last.padStart(4, "0")}`;
+}
+
+export class LetterUnavailableError extends Error {}
+
+/**
+ * Fill in the official membership letter for one member: date, reference
+ * number, name and credentials, plus a verification QR. Positions are in PDF
+ * points on the A4 template (595 x 842).
+ */
+export async function generateTemplateMembershipLetterPdf(card: MemberCardData): Promise<Buffer> {
+  const template = loadLetterTemplate();
+  if (!template) throw new LetterUnavailableError("The membership letter template is missing on the server.");
+  if (card.status !== "Active") {
+    throw new LetterUnavailableError("The membership letter is available once membership is active.");
+  }
+
+  const A4_W = 595.28, A4_H = 841.89;
+  const NAVY = "#1B2F5E", MUTED = "#5F6F86", GREEN = "#0E7A55";
+  const doc = new PDFDocument({
+    size: [A4_W, A4_H],
+    margin: 0,
+    info: {
+      Title: `Membership Letter - ${card.memberName}`,
+      Author: await getOrgFullName(),
+      Subject: "Membership Letter",
+      CreationDate: new Date(),
+    },
+  });
+  doc.image(template, 0, 0, { width: A4_W, height: A4_H });
+
+  const term = (await getTermDisplayString()).replace(/^TERM\s+/i, "");
+  const dated = card.issuedAt ?? new Date();
+
+  // Dated / Reference no.
+  doc.font("Helvetica").fontSize(11.5).fillColor(NAVY);
+  doc.text(formatDatePdf(dated), 186, 253.5, { lineBreak: false });
+  doc.text(letterReferenceOf(card.membershipId || "", term), 221, 266.8, { lineBreak: false });
+
+  // Member's name, on the line under "This letter is to certify that".
+  const name = card.memberName || "Member";
+  const nameW = 305;
+  let nameSize = 19;
+  doc.font("Helvetica-Bold");
+  while (nameSize > 11 && doc.fontSize(nameSize).widthOfString(name) > nameW) nameSize -= 0.5;
+  doc.fontSize(nameSize).fillColor(NAVY).text(name, 152, 345 - nameSize * 1.02, { width: nameW, lineBreak: false });
+
+  // Credentials.
+  const programme =
+    [card.discipline, card.yearOfStudy].filter(Boolean).join(" – ") +
+    (card.graduationYear ? ` (graduating ${card.graduationYear})` : "");
+  const rows: Array<[string, string]> = [
+    ["Membership ID", card.membershipId || "—"],
+    ["Institution", card.institution || "—"],
+    ["Programme", programme || "—"],
+    ["Local council", card.localCouncil || "—"],
+    ["Valid until", formatDatePdf(card.expiresAt)],
+  ];
+  // Five one-line rows between the "Credentials" heading and the terms.
+  const labelX = 152, valueX = 232, valueW = 190;
+  let y = 404;
+  for (const [label, value] of rows) {
+    doc.font("Helvetica").fontSize(7.6).fillColor(MUTED).text(label, labelX, y + 0.9, { lineBreak: false });
+    let size = 8.8;
+    doc.font("Helvetica-Bold");
+    while (size > 7.8 && doc.fontSize(size).widthOfString(value) > valueW) size -= 0.2;
+    if (doc.fontSize(size).widthOfString(value) <= valueW) {
+      doc.fillColor(NAVY).text(value, valueX, y + (8.8 - size) / 2, { width: valueW, lineBreak: false });
+      y += 11;
+    } else {
+      // Too long for one line: wrap onto a second line, never cut.
+      doc.fontSize(8).fillColor(NAVY).text(value, valueX, y + 0.4, { width: valueW, lineGap: 0.5, height: 20, ellipsis: true });
+      y += 19.5;
+    }
+  }
+
+  // Verification QR beside the credentials.
+  if (card.verificationToken && card.membershipId) {
+    const verifyUrl = `${portalBaseUrl()}/verify?m=${encodeURIComponent(card.membershipId)}&t=${encodeURIComponent(card.verificationToken)}`;
+    const qr = await QRCode.toBuffer(verifyUrl, { width: 360, margin: 0, errorCorrectionLevel: "M", color: { dark: "#0B1E3F", light: "#FFFFFF" } });
+    const qS = 52, qX = 440, qY = 400;
+    doc.roundedRect(qX - 4, qY - 4, qS + 8, qS + 8, 4).lineWidth(0.6).strokeColor("#C9A23A").stroke();
+    doc.image(qr, qX, qY, { width: qS, height: qS });
+    doc.font("Helvetica").fontSize(6.8).fillColor(GREEN).text("Scan to verify", qX - 6, qY + qS + 7, { width: qS + 12, align: "center" });
+  }
+
+  const chunks: Buffer[] = [];
+  doc.on("data", (chunk) => chunks.push(chunk));
+  return new Promise((resolve, reject) => {
+    doc.on("end", () => resolve(Buffer.concat(chunks)));
+    doc.on("error", reject);
+    doc.end();
+  });
+}
+
 /**
  * Generate certificate PDF
  */

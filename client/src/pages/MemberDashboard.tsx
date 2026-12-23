@@ -217,7 +217,25 @@ export default function MemberDashboard() {
                 <p className="mt-1 text-sm text-[#5D7086]">
                   Official letter confirming your MSAP membership.
                 </p>
-                {letter ? (
+                {isActive ? (
+                  <div className="mt-4 flex gap-3">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="border-[#BFD4CD] text-[#106E5B] hover:bg-[#E7F4F0]"
+                      onClick={() => window.open("/api/letter-pdf?inline=1", "_blank")}
+                    >
+                      <ExternalLink className="mr-2 h-3.5 w-3.5" /> View
+                    </Button>
+                    <Button
+                      size="sm"
+                      className="bg-[#138A73] text-white hover:bg-[#106E5B]"
+                      onClick={() => { window.location.href = "/api/letter-pdf"; }}
+                    >
+                      <Download className="mr-2 h-3.5 w-3.5" /> Download
+                    </Button>
+                  </div>
+                ) : letter ? (
                   <div className="mt-4 flex gap-3">
                     <Button
                       variant="outline"
@@ -237,7 +255,7 @@ export default function MemberDashboard() {
                   </div>
                 ) : (
                   <p className="mt-4 text-xs text-[#8A9BAE]">
-                    Not available yet — issued on approval.
+                    Available once your membership is active.
                   </p>
                 )}
               </CardContent>
