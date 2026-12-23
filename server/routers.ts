@@ -12,6 +12,7 @@ import {
 } from "./_core/trpc";
 import { z } from "zod";
 import { cccRouter } from "./cccRouter";
+import { adminHelpdeskRouter, memberHelpdeskRouter } from "./helpdeskRouter";
 import { TRPCError } from "@trpc/server";
 import * as db from "./db";
 import { sdk } from "./_core/sdk";
@@ -610,6 +611,7 @@ export const appRouter = router({
 
   // ============ MEMBER ROUTES ============
   member: router({
+    helpdesk: memberHelpdeskRouter,
     getProfile: protectedProcedure.query(async ({ ctx }) => {
       if (!ctx.user) return null;
       return toPublicUser(ctx.user);
@@ -2638,10 +2640,7 @@ export const appRouter = router({
     }),
 
     // ── Helpdesk (§91) ───────────────────────────────────────────────
-    helpdesk: router({
-      stats: officialModuleProcedure("config").query(async () => ({ total: 0, open: 0, inProgress: 0, resolved: 0 })),
-      list: officialModuleProcedure("config").input(z.object({ status: z.string().optional(), limit: z.number().optional() }).optional()).query(async () => []),
-    }),
+    helpdesk: adminHelpdeskRouter,
 
     // ── Inventory (§92) ──────────────────────────────────────────────
     inventory: router({
