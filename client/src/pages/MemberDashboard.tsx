@@ -1,5 +1,6 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
+import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -45,6 +46,7 @@ export default function MemberDashboard() {
     enabled: isAuthenticated,
     retry: false,
   });
+  const moduleAccess = useModuleAccess();
 
   if (loading || (isAuthenticated && profile.isLoading)) {
     return (
@@ -274,9 +276,19 @@ export default function MemberDashboard() {
                       <Download className="mr-2 h-3.5 w-3.5" /> Download
                     </Button>
                   </div>
+                ) : isActive ? (
+                  <div className="mt-4">
+                    <Button
+                      size="sm"
+                      className="bg-[#138A73] text-white hover:bg-[#106E5B]"
+                      onClick={() => navigate("/membership-card")}
+                    >
+                      <ExternalLink className="mr-2 h-3.5 w-3.5" /> Open my card
+                    </Button>
+                  </div>
                 ) : (
                   <p className="mt-4 text-xs text-[#8A9BAE]">
-                    Not available yet — issued on approval.
+                    Available once your membership is active.
                   </p>
                 )}
               </CardContent>
@@ -291,18 +303,20 @@ export default function MemberDashboard() {
           </h3>
           <div className="msap-reveal-stagger grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             {[
-              { label: "Opportunities", desc: "Explore & apply", icon: <Briefcase className="h-5 w-5" />, to: "/opportunities" },
-              { label: "Activities", desc: "View & join activities", icon: <Calendar className="h-5 w-5" />, to: "/activities" },
-              { label: "Events", desc: "Browse upcoming events", icon: <Calendar className="h-5 w-5" />, to: "/events" },
-              { label: "Elections", desc: "Vote in elections", icon: <Users className="h-5 w-5" />, to: "/elections" },
-              { label: "Finance", desc: "Expenses & claims", icon: <Wallet className="h-5 w-5" />, to: "/finance" },
-              { label: "NEF/NRF", desc: "Activity enrollment", icon: <FileText className="h-5 w-5" />, to: "/nef-nrf" },
-              { label: "Plenary", desc: "Sessions & resolutions", icon: <BookOpen className="h-5 w-5" />, to: "/plenary" },
-              { label: "Communications", desc: "Announcements", icon: <Mail className="h-5 w-5" />, to: "/communications" },
-              { label: "Documents", desc: "Public documents", icon: <FileText className="h-5 w-5" />, to: "/documents" },
-              { label: "Directory", desc: "Find members", icon: <Users className="h-5 w-5" />, to: "/directory" },
-              { label: "Settings", desc: "Account preferences", icon: <GraduationCap className="h-5 w-5" />, to: "/settings" },
-            ].map((item) => (
+              { label: "Opportunities", desc: "Explore & apply", icon: <Briefcase className="h-5 w-5" />, to: "/opportunities", module: "recruitment" },
+              { label: "Activities", desc: "View & join activities", icon: <Calendar className="h-5 w-5" />, to: "/activities", module: "activities" },
+              { label: "Events", desc: "Browse upcoming events", icon: <Calendar className="h-5 w-5" />, to: "/events", module: "events" },
+              { label: "Elections", desc: "Vote in elections", icon: <Users className="h-5 w-5" />, to: "/elections", module: "elections" },
+              { label: "Finance", desc: "Expenses & claims", icon: <Wallet className="h-5 w-5" />, to: "/finance", module: "finance" },
+              { label: "NEF/NRF", desc: "Activity enrollment", icon: <FileText className="h-5 w-5" />, to: "/nef-nrf", module: "nef" },
+              { label: "Plenary", desc: "Sessions & resolutions", icon: <BookOpen className="h-5 w-5" />, to: "/plenary", module: "governance" },
+              { label: "Communications", desc: "Announcements", icon: <Mail className="h-5 w-5" />, to: "/communications", module: "communications" },
+              { label: "Documents", desc: "Public documents", icon: <FileText className="h-5 w-5" />, to: "/documents", module: "documents" },
+              { label: "Directory", desc: "Find members", icon: <Users className="h-5 w-5" />, to: "/directory", module: "members" },
+              { label: "Settings", desc: "Account preferences", icon: <GraduationCap className="h-5 w-5" />, to: "/settings", module: null as string | null },
+            ]
+              .filter((item) => !item.module || moduleAccess.loading || moduleAccess.isModuleEnabled(item.module))
+              .map((item) => (
               <button
                 key={item.label}
                 onClick={() => navigate(item.to)}

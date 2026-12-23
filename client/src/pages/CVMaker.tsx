@@ -290,8 +290,8 @@ export default function CVMaker() {
                 <div className="space-y-3 rounded-xl border border-[#D9E4E1] bg-[#F6F9F8] p-4 text-sm">
                   <div>
                     <p className="font-bold text-[#1B355E]">{cvData.fullName || "Your Name"}</p>
-                    <p className="text-xs text-[#66788D]">{cvData.email || "email@example.com"}</p>
-                    <p className="text-xs text-[#66788D]">{cvData.phone || "+92 300 1234567"}</p>
+                    {cvData.email && <p className="text-xs text-[#66788D]">{cvData.email}</p>}
+                    {cvData.phone && <p className="text-xs text-[#66788D]">{cvData.phone}</p>}
                   </div>
 
                   {cvData.summary && (
