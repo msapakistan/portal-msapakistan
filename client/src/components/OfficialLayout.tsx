@@ -140,7 +140,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { module: "config", label: "Disciplinary", path: "/admin/disciplinary", icon: Gavel },
       { module: "config", label: "Safeguarding", path: "/admin/safeguarding", icon: ShieldCheck },
-      { module: "config", label: "Feedback", path: "/admin/feedback", icon: MessageSquare },
+      { module: "members", label: "Feedback", path: "/admin/feedback", icon: MessageSquare },
       { module: "members", label: "Helpdesk", path: "/admin/helpdesk", icon: LifeBuoy },
       { module: "config", label: "Inventory", path: "/admin/inventory", icon: Package },
       { module: "config", label: "Travel", path: "/admin/travel", icon: Plane },

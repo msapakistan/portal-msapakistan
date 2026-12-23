@@ -13,6 +13,7 @@ import {
 import { z } from "zod";
 import { cccRouter } from "./cccRouter";
 import { adminHelpdeskRouter, memberHelpdeskRouter } from "./helpdeskRouter";
+import { adminFeedbackRouter, memberFeedbackRouter } from "./feedbackRouter";
 import { TRPCError } from "@trpc/server";
 import * as db from "./db";
 import { sdk } from "./_core/sdk";
@@ -612,6 +613,7 @@ export const appRouter = router({
   // ============ MEMBER ROUTES ============
   member: router({
     helpdesk: memberHelpdeskRouter,
+    feedback: memberFeedbackRouter,
     getProfile: protectedProcedure.query(async ({ ctx }) => {
       if (!ctx.user) return null;
       return toPublicUser(ctx.user);
@@ -2634,10 +2636,7 @@ export const appRouter = router({
     }),
 
     // ── Feedback (§90) ───────────────────────────────────────────────
-    feedback: router({
-      stats: officialModuleProcedure("config").query(async () => ({ total: 0, positive: 0, negative: 0, neutral: 0 })),
-      list: officialModuleProcedure("config").input(z.object({ limit: z.number().optional() }).optional()).query(async () => []),
-    }),
+    feedback: adminFeedbackRouter,
 
     // ── Helpdesk (§91) ───────────────────────────────────────────────
     helpdesk: adminHelpdeskRouter,

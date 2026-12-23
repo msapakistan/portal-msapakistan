@@ -42,6 +42,7 @@ import {
   LifeBuoy,
   LogOut,
   Megaphone,
+  MessageSquareHeart,
   PanelLeft,
   Scale,
   Settings,
@@ -73,6 +74,7 @@ const navItems = [
   { icon: Users, label: "Directory", path: "/directory", module: "members" },
   { icon: IdCard, label: "Membership Card", path: "/membership-card", module: "members" },
   { icon: LifeBuoy, label: "Get help", path: "/help", module: null },
+  { icon: MessageSquareHeart, label: "Give feedback", path: "/feedback", module: null },
   { icon: Settings, label: "Settings", path: "/settings", module: null },
 ];
 

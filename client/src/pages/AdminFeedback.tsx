@@ -1,60 +1,75 @@
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import {
-  MessageSquare,
-  Loader2,
-  Search,
-  Star,
-  AlertTriangle,
-  CheckCircle,
-  ChevronRight,
-} from "lucide-react";
+import { AlertTriangle, Loader2, MessageSquare, Search, Send, Star, ThumbsUp, Lightbulb } from "lucide-react";
+import { toast } from "sonner";
+import { FEEDBACK_AREA_LABELS, FEEDBACK_STATUS_LABELS, FEEDBACK_TYPE_LABELS, Stars } from "./MemberFeedback";
+
+// Officials with membership access review member feedback (admin.feedback).
+
+const TYPE_STYLES: Record<string, string> = {
+  complaint: "bg-red-100 text-red-800",
+  suggestion: "bg-blue-100 text-blue-800",
+  compliment: "bg-green-100 text-green-800",
+};
 
 export default function AdminFeedback() {
-  const [searchQuery, setSearchQuery] = useState("");
-  const [typeFilter, setTypeFilter] = useState("");
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const adminTrpc = trpc.admin as any;
-  const stats = adminTrpc.feedback.stats.useQuery();
-  const feedback = adminTrpc.feedback.list.useQuery({
-    type: typeFilter || undefined,
-    limit: 50,
+  const [type, setType] = useState("all");
+  const [status, setStatus] = useState("open");
+  const [query, setQuery] = useState("");
+  const utils = trpc.useUtils();
+  const stats = trpc.admin.feedback.stats.useQuery();
+  const list = trpc.admin.feedback.list.useQuery({
+    type: type === "all" ? undefined : (type as never),
+    status: status === "all" ? undefined : (status as never),
+    query: query.trim() || undefined,
   });
+  const refresh = () => {
+    utils.admin.feedback.list.invalidate();
+    utils.admin.feedback.stats.invalidate();
+  };
+  const setItemStatus = trpc.admin.feedback.setStatus.useMutation({ onSuccess: refresh, onError: (e) => toast.error(e.message) });
+
+  const s = stats.data;
+  const tiles = [
+    { label: "Waiting for review", value: s?.open ?? 0, icon: MessageSquare, color: "text-[#138A73]" },
+    { label: "Complaints", value: s?.complaint ?? 0, icon: AlertTriangle, color: "text-red-600" },
+    { label: "Suggestions", value: s?.suggestion ?? 0, icon: Lightbulb, color: "text-blue-600" },
+    { label: "Compliments", value: s?.compliment ?? 0, icon: ThumbsUp, color: "text-green-600" },
+  ];
 
   return (
-    <div className="py-6 space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-[#1B355E]">Feedback</h1>
-        <p className="text-sm text-[#5D7086]">
-          §118: Member feedback, complaints, suggestions, and service requests
-        </p>
+    <div className="space-y-6 py-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-[#1B355E]">Feedback</h1>
+          <p className="text-sm text-[#5D7086]">
+            Suggestions, compliments and complaints from members. Anonymous feedback carries no name, so it can't be answered.
+          </p>
+        </div>
+        {s?.averageRating != null && (
+          <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2">
+            <Star className="h-5 w-5 fill-amber-400 text-amber-400" aria-hidden />
+            <span className="text-lg font-bold text-[#1B355E]">{s.averageRating}</span>
+            <span className="text-xs text-[#5D7086]">average from {s.ratings} rating(s)</span>
+          </div>
+        )}
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        {[
-          { label: "Total", value: stats.data?.total ?? 0, icon: MessageSquare, color: "text-[#138A73]" },
-          { label: "Open", value: stats.data?.open ?? 0, icon: AlertTriangle, color: "text-orange-600" },
-          { label: "Positive", value: stats.data?.positive ?? 0, icon: Star, color: "text-green-600" },
-          { label: "Resolved", value: stats.data?.resolved ?? 0, icon: CheckCircle, color: "text-blue-600" },
-        ].map((stat) => (
-          <Card key={stat.label}>
-            <CardContent className="p-4">
-              <div className="flex items-center gap-3">
-                <div className={`rounded-lg bg-gray-50 p-2 ${stat.color}`}><stat.icon className="h-5 w-5" /></div>
-                <div>
-                  <p className="text-2xl font-bold text-[#1B355E]">{stat.value}</p>
-                  <p className="text-xs text-[#5D7086]">{stat.label}</p>
-                </div>
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+        {tiles.map((t) => (
+          <Card key={t.label}>
+            <CardContent className="flex items-center gap-3 p-4">
+              <div className={`rounded-lg bg-gray-50 p-2 ${t.color}`}><t.icon className="h-5 w-5" aria-hidden /></div>
+              <div>
+                <p className="text-2xl font-bold text-[#1B355E]">{t.value}</p>
+                <p className="text-xs text-[#5D7086]">{t.label}</p>
               </div>
             </CardContent>
           </Card>
@@ -63,58 +78,108 @@ export default function AdminFeedback() {
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#5D7086]" />
-          <Input className="pl-9" aria-label="Search feedback" placeholder="Search feedback..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5D7086]" aria-hidden />
+          <Input className="pl-9" aria-label="Search feedback" placeholder="Search feedback…" value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
-        <Select value={typeFilter} onValueChange={setTypeFilter}>
-          <SelectTrigger className="w-[160px]"><SelectValue placeholder="All Types" /></SelectTrigger>
+        <Select value={type} onValueChange={setType}>
+          <SelectTrigger className="w-[160px]" aria-label="Filter by type"><SelectValue /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All Types</SelectItem>
-            <SelectItem value="feedback">Feedback</SelectItem>
-            <SelectItem value="complaint">Complaint</SelectItem>
-            <SelectItem value="suggestion">Suggestion</SelectItem>
-            <SelectItem value="service_request">Service Request</SelectItem>
+            <SelectItem value="all">All types</SelectItem>
+            {Object.entries(FEEDBACK_TYPE_LABELS).map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Select value={status} onValueChange={setStatus}>
+          <SelectTrigger className="w-[180px]" aria-label="Filter by status"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="open">Waiting for review</SelectItem>
+            {Object.entries(FEEDBACK_STATUS_LABELS).map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}
+            <SelectItem value="all">Everything</SelectItem>
           </SelectContent>
         </Select>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg text-[#1B355E]">Feedback ({(feedback.data ?? []).length})</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {feedback.isLoading ? (
-            <div className="flex items-center justify-center py-12">
-              <Loader2 className="h-6 w-6 animate-spin text-[#138A73]" />
-            </div>
-          ) : (feedback.data ?? []).length === 0 ? (
-            <div className="text-center py-12 text-[#5D7086]">
-              <MessageSquare className="h-12 w-12 mx-auto mb-3 opacity-30" />
-              <p className="font-medium">No feedback found</p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {(feedback.data ?? []).map((item: any) => (
-                <div key={item.id} className="flex items-center gap-4 rounded-lg border border-[#E7F4F0] p-4 hover:bg-[#F8FBFA] transition-colors">
-                  <div className="rounded-lg bg-blue-50 p-2.5">
-                    <MessageSquare className="h-5 w-5 text-blue-600" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <h3 className="font-semibold text-[#1B355E] truncate">{item.title || `Feedback #${item.id}`}</h3>
-                      <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${item.status === "resolved" ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-600"}`}>
-                        {item.status}
-                      </span>
+      {list.isLoading ? (
+        <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-[#138A73]" /></div>
+      ) : (list.data ?? []).length === 0 ? (
+        <Card>
+          <CardContent className="py-12 text-center text-[#5D7086]">
+            <MessageSquare className="mx-auto mb-3 h-12 w-12 opacity-30" aria-hidden />
+            <p className="font-medium">No feedback here</p>
+            <p className="mt-1 text-sm">Members send feedback from "Give feedback" in their portal.</p>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="space-y-3">
+          {(list.data ?? []).map((f) => (
+            <Card key={f.id}>
+              <CardContent className="space-y-3 pt-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-[#1B355E]">{f.subject}</span>
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${TYPE_STYLES[f.type]}`}>{FEEDBACK_TYPE_LABELS[f.type]}</span>
                     </div>
-                    <p className="text-xs text-[#5D7086] mt-1">{item.type}</p>
+                    <p className="mt-1 text-xs text-[#5D7086]">
+                      {f.submitter ? `${f.submitter.name}${f.submitter.membershipId ? ` (${f.submitter.membershipId})` : ""}` : "Anonymous"} ·{" "}
+                      {FEEDBACK_AREA_LABELS[f.area]} · {new Date(f.createdAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}
+                    </p>
                   </div>
-                  <ChevronRight className="h-4 w-4 text-[#5D7086]" />
+                  <div className="flex items-center gap-3">
+                    {f.rating != null && <Stars value={f.rating} />}
+                    <Select value={f.status} onValueChange={(v) => setItemStatus.mutate({ id: f.id, status: v as never })}>
+                      <SelectTrigger className="h-8 w-[150px]" aria-label={`Status of ${f.subject}`}><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {Object.entries(FEEDBACK_STATUS_LABELS).map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
                 </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+                <p className="whitespace-pre-wrap text-sm text-[#23344E]">{f.body}</p>
+                {f.response ? (
+                  <div className="rounded-lg border border-[#BFE3D7] bg-[#F1FAF7] p-3 text-sm">
+                    <p className="text-xs font-semibold text-[#106E5B]">Response by {f.response.byName}</p>
+                    <p className="mt-1 whitespace-pre-wrap text-[#23344E]">{f.response.body}</p>
+                  </div>
+                ) : f.submitter ? (
+                  <RespondBox id={f.id} onDone={refresh} />
+                ) : null}
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
     </div>
+  );
+}
+
+function RespondBox({ id, onDone }: { id: number; onDone: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [body, setBody] = useState("");
+  const respond = trpc.admin.feedback.respond.useMutation({
+    onSuccess: () => {
+      toast.success("Response sent. The member sees it on their feedback page.");
+      setOpen(false);
+      setBody("");
+      onDone();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  if (!open) {
+    return <Button variant="outline" size="sm" onClick={() => setOpen(true)}>Respond to member</Button>;
+  }
+  return (
+    <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); respond.mutate({ id, body }); }}>
+      <Textarea rows={3} aria-label="Response" value={body} onChange={(e) => setBody(e.target.value)} maxLength={5000} autoFocus />
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)}>Cancel</Button>
+        <Button type="button" variant="outline" size="sm" disabled={respond.isPending || body.trim().length < 2}
+          onClick={() => respond.mutate({ id, body, status: "actioned" })}>
+          Send and mark acted on
+        </Button>
+        <Button type="submit" size="sm" className="bg-[#138A73] text-white hover:bg-[#106E5B]" disabled={respond.isPending || body.trim().length < 2}>
+          <Send className="mr-1.5 h-3.5 w-3.5" aria-hidden /> Send response
+        </Button>
+      </div>
+    </form>
   );
 }
