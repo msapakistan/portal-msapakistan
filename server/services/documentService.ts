@@ -471,11 +471,29 @@ export async function generatePremiumMembershipCardPdf(
   const page = (footer: "corner" | "band") => {
     doc.addPage();
     doc.save().roundedRect(0, 0, CR80_W, CR80_H, F(14)).clip();
-    doc.rect(0, 0, CR80_W, CR80_H).fill(doc.linearGradient(0, 0, 0, CR80_H).stop(0, "#FFFFFF").stop(1, "#F3F5F8"));
+    doc.rect(0, 0, CR80_W, CR80_H).fill(
+      doc.radialGradient(F(61), F(75), 0, F(61), F(75), F(260)).stop(0, "#FFFFFF").stop(1, "#E9EEF5")
+    );
+    // Security print: fine interlaced wave lines (same generator as the client).
+    for (let family = 0; family < 2; family++) {
+      for (let gy = 46, row = 0; gy <= 200; gy += 7, row++) {
+        const amp = 2.6, step = 17, shift = family === 0 ? 0 : step / 2;
+        let sign = family === 0 ? 1 : -1;
+        doc.save().scale(S).moveTo(-shift, gy);
+        for (let gx = -shift; gx < W + step; gx += step) {
+          doc.quadraticCurveTo(gx + step / 2, gy + amp * sign, gx + step, gy);
+          sign = -sign;
+        }
+        doc.lineWidth(0.45).strokeColor(family ? GREEN : NAVY).strokeOpacity(0.055).stroke().strokeOpacity(1).restore();
+      }
+    }
     if (watermark) doc.save().opacity(0.05).image(watermark, F(190), F(52), { width: F(120) }).restore();
     shape(HEADER.navy, "navy");
     shape(HEADER.green, "green");
-    doc.save().scale(S).path(HEADER.gold).lineWidth(0.9).strokeColor(GOLD).stroke().restore();
+    doc.save().scale(S).path(HEADER.navy)
+      .fill(doc.linearGradient(0, 0, W, 44).stop(0, "#FFFFFF", 0).stop(0.5, "#FFFFFF", 0.1).stop(1, "#FFFFFF", 0)).restore();
+    doc.save().scale(S).path(HEADER.gold).lineWidth(1.1)
+      .strokeColor(doc.linearGradient(0, 0, W, 0).stop(0, "#B8922A").stop(0.5, "#F3D77A").stop(1, GOLD)).stroke().restore();
     if (footer === "corner") {
       shape(FOOT.cornerNavy, "navy");
       shape(FOOT.cornerGreen, "green");
@@ -504,11 +522,18 @@ export async function generatePremiumMembershipCardPdf(
   if (photo) {
     doc.image(photo, F(pX), F(pY), { cover: [F(pW), F(pH)], align: "center", valign: "center" });
   } else {
-    doc.rect(F(pX), F(pY), F(pW), F(pH)).fill("#E3E8F0");
+    doc.rect(F(pX), F(pY), F(pW), F(pH)).fill(doc.linearGradient(F(pX), F(pY), F(pX + pW), F(pY + pH)).stop(0, "#E8EDF4").stop(1, "#D6DEE9"));
     text(initialsOf(name), pX, pY + pH / 2 - 11, { font: "Helvetica-Bold", size: 22, color: NAVY, width: pW, align: "center" });
   }
   doc.restore();
-  doc.roundedRect(F(pX), F(pY), F(pW), F(pH), F(8)).lineWidth(0.6).strokeColor("#D5DCE6").stroke();
+  doc.roundedRect(F(pX - 1.5), F(pY - 1.5), F(pW + 3), F(pH + 3), F(9)).lineWidth(F(2)).strokeColor("#FFFFFF").stroke();
+  doc.roundedRect(F(pX), F(pY), F(pW), F(pH), F(8)).lineWidth(F(1.2)).strokeColor(GOLD).stroke();
+  // Membership status under the photo.
+  const active = card.status === "Active";
+  doc.roundedRect(F(pX), F(138), F(pW), F(10), F(5)).fill(active ? GREEN : MUTED);
+  text(active ? "ACTIVE MEMBER" : String(card.status || "Pending").toUpperCase(), pX, 140.6, {
+    font: "Helvetica-Bold", size: 5.4, color: "#FFFFFF", width: pW, align: "center", spacing: 0.4,
+  });
 
   // Identity.
   const iX = 92, iW = W - PAD - iX;
@@ -588,6 +613,11 @@ export async function generatePremiumMembershipCardPdf(
   const qS = 76, qX = W - PAD - qS, qY = 52;
   doc.roundedRect(F(qX), F(qY), F(qS), F(qS), F(6)).fill("#FFFFFF");
   doc.roundedRect(F(qX), F(qY), F(qS), F(qS), F(6)).lineWidth(0.7).strokeColor(NAVY).stroke();
+  // Gold corner marks around the QR frame.
+  for (const [cx, cy, dx, dy] of [[qX - 3, qY - 3, 1, 1], [qX + qS + 3, qY - 3, -1, 1], [qX - 3, qY + qS + 3, 1, -1], [qX + qS + 3, qY + qS + 3, -1, -1]]) {
+    doc.save().scale(S).moveTo(cx, cy + 10 * dy).lineTo(cx, cy).lineTo(cx + 10 * dx, cy)
+      .lineWidth(1.6).strokeColor(GOLD).stroke().restore();
+  }
   if (card.verificationToken && card.membershipId) {
     const verifyUrl = `${portalBaseUrl()}/verify?m=${encodeURIComponent(card.membershipId)}&t=${encodeURIComponent(card.verificationToken)}`;
     const qrBuf = await QRCode.toBuffer(verifyUrl, { width: 400, margin: 0, errorCorrectionLevel: "M", color: { dark: NAVY_DEEP, light: "#FFFFFF" } });
@@ -598,7 +628,7 @@ export async function generatePremiumMembershipCardPdf(
   }
 
   text("msapakistan.org", PAD, 198, { font: "Helvetica-Bold", size: 8, color: "#FFFFFF" });
-  text("Unity  •  Service  •  Progress", 180, 199, { font: "Helvetica-Oblique", size: 7, color: "#FFFFFF", opacity: 0.9, width: W - PAD - 180, align: "right" });
+  text("Medical Students Nationwide", 180, 199, { font: "Helvetica-Oblique", size: 7, color: "#FFFFFF", opacity: 0.9, width: W - PAD - 180, align: "right" });
   doc.restore();
 
   // ---------- Buffer ----------

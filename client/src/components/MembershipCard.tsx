@@ -29,8 +29,8 @@ const LINE_DARK = "#B8C2D0";
 const FONT = "'Montserrat', ui-sans-serif, system-ui, sans-serif";
 
 const PAD = 16;
-/** Shown in the back's footer band, from the approved design. */
-export const MOTTO = "Unity  •  Service  •  Progress";
+/** The official motto, shown in the back's footer band. */
+export const MOTTO = "Medical Students Nationwide";
 
 // ============================================================================
 // Helpers
@@ -120,7 +120,7 @@ function cardShell(): CSSProperties {
     borderRadius: CARD_RADIUS,
     position: "relative",
     overflow: "hidden",
-    background: "linear-gradient(180deg, #FFFFFF 0%, #F3F5F8 100%)",
+    background: "#F3F6FA",
     boxShadow: "0 14px 34px -12px rgba(11,23,48,.45), 0 2px 6px rgba(11,23,48,.15)",
     fontFamily: FONT,
     color: NAVY,
@@ -149,6 +149,53 @@ export const FOOTER_PATHS = {
   bandGreen: "M150 186 C230 184 300 176 340 164 V174 C290 184 220 188 150 188 Z",
 };
 
+/**
+ * Fine interlaced wave lines, like the security print on bank cards and
+ * IDs. Same generator as the PDF (guillochePaths in documentService.ts).
+ */
+export function guillochePaths(top = 46, bottom = 200): string[] {
+  const out: string[] = [];
+  for (let family = 0; family < 2; family++) {
+    for (let y = top; y <= bottom; y += 7) {
+      const amp = 2.6;
+      const step = 17;
+      const shift = family === 0 ? 0 : step / 2;
+      let d = `M${-shift} ${y}`;
+      let sign = family === 0 ? 1 : -1;
+      for (let x = -shift; x < CARD_W + step; x += step) {
+        d += ` Q${(x + step / 2).toFixed(1)} ${(y + amp * sign).toFixed(1)} ${(x + step).toFixed(1)} ${y}`;
+        sign = -sign;
+      }
+      out.push(d);
+    }
+  }
+  return out;
+}
+const GUILLOCHE = guillochePaths();
+
+function SecurityPattern() {
+  return (
+    <svg
+      width={CARD_W}
+      height={CARD_H}
+      viewBox={`0 0 ${CARD_W} ${CARD_H}`}
+      style={{ position: "absolute", inset: 0 }}
+      aria-hidden
+    >
+      <defs>
+        <radialGradient id="msap-glow" cx="0.18" cy="0.35" r="0.75">
+          <stop offset="0" stopColor="#FFFFFF" stopOpacity="1" />
+          <stop offset="1" stopColor="#E9EEF5" stopOpacity="1" />
+        </radialGradient>
+      </defs>
+      <rect width={CARD_W} height={CARD_H} fill="url(#msap-glow)" />
+      {GUILLOCHE.map((d, i) => (
+        <path key={i} d={d} fill="none" stroke={i % 2 ? "#0E8A5F" : "#13294B"} strokeOpacity={0.07} strokeWidth={0.45} />
+      ))}
+    </svg>
+  );
+}
+
 function Swoosh({ paths }: { paths: { d: string; fill: string }[] }) {
   return (
     <svg
@@ -163,6 +210,16 @@ function Swoosh({ paths }: { paths: { d: string; fill: string }[] }) {
           <stop offset="0" stopColor={NAVY_DEEP} />
           <stop offset="1" stopColor={NAVY} />
         </linearGradient>
+        <linearGradient id="msap-gold" x1="0" x2="1" y1="0" y2="0">
+          <stop offset="0" stopColor="#B8922A" />
+          <stop offset="0.5" stopColor="#F3D77A" />
+          <stop offset="1" stopColor={GOLD} />
+        </linearGradient>
+        <linearGradient id="msap-sheen" x1="0" x2="1" y1="0" y2="1">
+          <stop offset="0" stopColor="#FFFFFF" stopOpacity="0" />
+          <stop offset="0.5" stopColor="#FFFFFF" stopOpacity="0.10" />
+          <stop offset="1" stopColor="#FFFFFF" stopOpacity="0" />
+        </linearGradient>
         <linearGradient id="msap-green" x1="0" x2="1" y1="0" y2="0">
           <stop offset="0" stopColor={GREEN} stopOpacity="0" />
           <stop offset="0.5" stopColor={GREEN} />
@@ -171,11 +228,12 @@ function Swoosh({ paths }: { paths: { d: string; fill: string }[] }) {
       </defs>
       {paths.map((p, i) =>
         p.fill === "gold" ? (
-          <path key={i} d={p.d} fill="none" stroke={GOLD} strokeWidth={0.9} />
+          <path key={i} d={p.d} fill="none" stroke="url(#msap-gold)" strokeWidth={1.1} />
         ) : (
           <path key={i} d={p.d} fill={p.fill} />
         )
       )}
+      <path d={HEADER_PATHS.navy} fill="url(#msap-sheen)" />
     </svg>
   );
 }
@@ -217,6 +275,7 @@ export function MembershipCardFront({
 
   return (
     <div style={cardShell()}>
+      <SecurityPattern />
       <Watermark />
       <Swoosh
         paths={[
@@ -246,7 +305,8 @@ export function MembershipCardFront({
       <div
         style={{
           position: "absolute", left: PAD, top: 54, width: 62, height: 78, borderRadius: 8,
-          background: "#E3E8F0", border: "1px solid #D5DCE6", overflow: "hidden",
+          background: "linear-gradient(160deg, #E8EDF4, #D6DEE9)", border: `1.2px solid ${GOLD}`, overflow: "hidden",
+          boxShadow: "0 0 0 2px #FFFFFF, 0 4px 10px -4px rgba(11,23,48,.45)",
           display: "flex", alignItems: "center", justifyContent: "center",
         }}
       >
@@ -255,6 +315,17 @@ export function MembershipCardFront({
         ) : (
           <span style={{ fontSize: 22, fontWeight: 800, color: NAVY }}>{initialsOf(name)}</span>
         )}
+      </div>
+
+      {/* Membership status under the photo */}
+      <div
+        style={{
+          position: "absolute", left: PAD, top: 138, width: 62, textAlign: "center", padding: "2px 0",
+          borderRadius: 999, fontSize: 5.4, fontWeight: 800, letterSpacing: 0.4, whiteSpace: "nowrap",
+          color: "#FFFFFF", background: card.status === "Active" ? GREEN : MUTED,
+        }}
+      >
+        {card.status === "Active" ? "ACTIVE MEMBER" : String(card.status || "PENDING").toUpperCase()}
       </div>
 
       {/* Identity */}
@@ -336,6 +407,7 @@ export function MembershipCardBack({
 
   return (
     <div style={cardShell()}>
+      <SecurityPattern />
       <Watermark />
       <Swoosh
         paths={[
@@ -391,9 +463,18 @@ export function MembershipCardBack({
         <div
           style={{
             width: 76, height: 76, borderRadius: 6, background: "#FFFFFF", border: `1px solid ${NAVY}`,
-            display: "flex", alignItems: "center", justifyContent: "center",
+            display: "flex", alignItems: "center", justifyContent: "center", position: "relative",
+            boxShadow: "0 4px 10px -5px rgba(11,23,48,.4)",
           }}
         >
+          {[
+            { top: -3, left: -3, borderTop: `1.6px solid ${GOLD}`, borderLeft: `1.6px solid ${GOLD}` },
+            { top: -3, right: -3, borderTop: `1.6px solid ${GOLD}`, borderRight: `1.6px solid ${GOLD}` },
+            { bottom: -3, left: -3, borderBottom: `1.6px solid ${GOLD}`, borderLeft: `1.6px solid ${GOLD}` },
+            { bottom: -3, right: -3, borderBottom: `1.6px solid ${GOLD}`, borderRight: `1.6px solid ${GOLD}` },
+          ].map((c, k) => (
+            <span key={k} style={{ position: "absolute", width: 10, height: 10, ...c }} />
+          ))}
           {verifyUrl ? (
             <QRCodeCanvas value={verifyUrl} size={66} level="M" bgColor="#ffffff" fgColor={NAVY_DEEP} />
           ) : (
