@@ -1,6 +1,5 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import { useModuleAccess } from "@/hooks/useModuleAccess";
-import { ModuleAccessBadge } from "@/components/ModuleAccessBadge";
 import { isOfficialRole } from "@/_core/access";
 import { MSAPLogo } from "@/components/MSAPLogo";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -52,30 +51,37 @@ import {
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { DashboardLayoutSkeleton } from "./DashboardLayoutSkeleton";
+import { canSeeMemberPage, hiddenReason, type Audience } from "@/lib/memberNav";
+import { trpc } from "@/lib/trpc";
 
-const navItems = [
-  { icon: LayoutDashboard, label: "Dashboard", path: "/dashboard", module: null as string | null },
-  { icon: FolderOpen, label: "Activities", path: "/activities", module: "activities" },
-  { icon: Calendar, label: "Events", path: "/events", module: "events" },
-  { icon: Vote, label: "Elections", path: "/elections", module: "elections" },
-  { icon: Scale, label: "Plenary", path: "/plenary", module: "governance" },
-  { icon: Coins, label: "NEF/NRF", path: "/nef-nrf", module: "nef" },
-  { icon: DollarSign, label: "Finance", path: "/finance", module: "finance" },
-  { icon: FileText, label: "Documents", path: "/documents", module: "documents" },
-  { icon: Megaphone, label: "Updates", path: "/communications", module: "communications" },
-  { icon: Building, label: "Chapters", path: "/chapters", module: "chapters" },
-  { icon: FolderKanban, label: "Projects", path: "/projects", module: "projects" },
-  { icon: GraduationCap, label: "Training", path: "/training", module: "training" },
-  { icon: Calendar, label: "Meetings", path: "/meetings", module: "meetings" },
-  { icon: Flag, label: "NGA Portal", path: "/nga", module: "governance" },
-  { icon: Vote, label: "Voting", path: "/voting", module: "governance" },
-  { icon: Briefcase, label: "Opportunities", path: "/opportunities", module: "recruitment" },
-  { icon: BookOpen, label: "CV Maker", path: "/cv-maker", module: "members" },
-  { icon: Users, label: "Directory", path: "/directory", module: "members" },
-  { icon: IdCard, label: "Membership Card", path: "/membership-card", module: "members" },
-  { icon: LifeBuoy, label: "Get help", path: "/help", module: null },
-  { icon: MessageSquareHeart, label: "Give feedback", path: "/feedback", module: null },
-  { icon: Settings, label: "Settings", path: "/settings", module: null },
+type NavItem = { icon: typeof LayoutDashboard; label: string; path: string; module: string | null; audience: Audience };
+
+// Grouped so members see their own things first. Who sees what: lib/memberNav.ts.
+const navItems: NavItem[] = [
+  { icon: LayoutDashboard, label: "Dashboard", path: "/dashboard", module: null, audience: "everyone" },
+  { icon: IdCard, label: "Membership Card", path: "/membership-card", module: "members", audience: "everyone" },
+  { icon: FileText, label: "My documents", path: "/documents", module: "documents", audience: "everyone" },
+  { icon: FolderOpen, label: "Activities", path: "/activities", module: "activities", audience: "everyone" },
+  { icon: Calendar, label: "Events", path: "/events", module: "events", audience: "everyone" },
+  { icon: GraduationCap, label: "Training", path: "/training", module: "training", audience: "everyone" },
+  { icon: Briefcase, label: "Opportunities", path: "/opportunities", module: "recruitment", audience: "everyone" },
+  { icon: Vote, label: "Elections", path: "/elections", module: "elections", audience: "everyone" },
+  { icon: Megaphone, label: "Updates", path: "/communications", module: "communications", audience: "everyone" },
+  { icon: Users, label: "Directory", path: "/directory", module: "members", audience: "everyone" },
+  { icon: BookOpen, label: "CV Maker", path: "/cv-maker", module: "members", audience: "everyone" },
+  // Only for members with a role in the module.
+  { icon: Coins, label: "NEF/NRF", path: "/nef-nrf", module: "nef", audience: "role" },
+  { icon: DollarSign, label: "Expense claims", path: "/finance", module: "finance", audience: "role" },
+  { icon: FolderKanban, label: "Projects", path: "/projects", module: "projects", audience: "role" },
+  { icon: Calendar, label: "Meetings", path: "/meetings", module: "meetings", audience: "role" },
+  { icon: Building, label: "Chapters", path: "/chapters", module: "chapters", audience: "role" },
+  // Only for NGA delegates and voting members.
+  { icon: Flag, label: "NGA Portal", path: "/nga", module: "governance", audience: "delegate" },
+  { icon: Scale, label: "Plenary", path: "/plenary", module: "governance", audience: "delegate" },
+  { icon: Vote, label: "Voting", path: "/voting", module: "governance", audience: "delegate" },
+  { icon: LifeBuoy, label: "Get help", path: "/help", module: null, audience: "everyone" },
+  { icon: MessageSquareHeart, label: "Give feedback", path: "/feedback", module: null, audience: "everyone" },
+  { icon: Settings, label: "Settings", path: "/settings", module: null, audience: "everyone" },
 ];
 
 
@@ -162,16 +168,16 @@ function MemberLayoutContent({ children, setSidebarWidth }: MemberLayoutContentP
   const sidebarRef = useRef<HTMLDivElement>(null);
 
   const activeItem = navItems.find((item) => location.split("?")[0] === item.path);
-  const visibleNavItems = navItems.filter(
-    (item) =>
-      !item.module ||
-      moduleAccess.loading ||
-      moduleAccess.isModuleEnabled(item.module)
-  );
-  const moduleUnavailable =
-    !moduleAccess.loading &&
-    Boolean(activeItem?.module) &&
-    !moduleAccess.isModuleEnabled(activeItem!.module!);
+  // Notices only appear for a member who has one.
+  const notices = trpc.member.notices.mine.useQuery(undefined, { retry: false, staleTime: 60_000 });
+  const noticeItem: NavItem | null = (notices.data ?? []).length
+    ? { icon: Scale, label: "Notices", path: "/notices", module: null, audience: "everyone" }
+    : null;
+  const visibleNavItems = [
+    ...navItems.filter((item) => canSeeMemberPage(item, moduleAccess)),
+  ];
+  if (noticeItem) visibleNavItems.splice(1, 0, noticeItem);
+  const blockedReason = activeItem ? hiddenReason(activeItem, moduleAccess) : null;
 
   useEffect(() => {
     if (isCollapsed) setIsResizing(false);
@@ -251,9 +257,6 @@ function MemberLayoutContent({ children, setSidebarWidth }: MemberLayoutContentP
                         className={`h-4 w-4 ${isActive ? "text-[#106E5B]" : "text-[#5D7086]"}`}
                       />
                       <span className="flex-1 text-left">{item.label}</span>
-                      {item.module && (
-                        <ModuleAccessBadge level={moduleAccess.getAccess(item.module)} compact className="ml-auto shrink-0" />
-                      )}
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 );
@@ -329,12 +332,11 @@ function MemberLayoutContent({ children, setSidebarWidth }: MemberLayoutContentP
           </div>
         )}
         <main className="flex-1">
-          {moduleUnavailable ? (
+          {blockedReason ? (
             <div className="mx-auto max-w-3xl px-6 py-16 text-center" role="status">
-              <h1 className="text-xl font-semibold text-[#1B355E]">Module not available yet</h1>
-              <p className="mt-2 text-sm text-[#66788D]">
-                This module is being developed and has not been opened by the Superadmin.
-              </p>
+              <h1 className="text-xl font-semibold text-[#1B355E]">Not part of your membership</h1>
+              <p className="mt-2 text-sm text-[#66788D]">{blockedReason}</p>
+              <a href="/dashboard" className="mt-4 inline-block text-sm font-semibold text-[#138A73] hover:underline">Back to your dashboard</a>
             </div>
           ) : children}
         </main>

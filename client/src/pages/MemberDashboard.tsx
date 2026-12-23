@@ -25,6 +25,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
+import { canSeeMemberPage, type Audience } from "@/lib/memberNav";
 import { useScrollReveal } from "@/hooks/useScrollReveal";
 
 function initialsOf(name: string | null | undefined): string {
@@ -337,15 +338,15 @@ export default function MemberDashboard() {
               { label: "Activities", desc: "View & join activities", icon: <Calendar className="h-5 w-5" />, to: "/activities", module: "activities" },
               { label: "Events", desc: "Browse upcoming events", icon: <Calendar className="h-5 w-5" />, to: "/events", module: "events" },
               { label: "Elections", desc: "Vote in elections", icon: <Users className="h-5 w-5" />, to: "/elections", module: "elections" },
-              { label: "Finance", desc: "Expenses & claims", icon: <Wallet className="h-5 w-5" />, to: "/finance", module: "finance" },
-              { label: "NEF/NRF", desc: "Activity enrollment", icon: <FileText className="h-5 w-5" />, to: "/nef-nrf", module: "nef" },
-              { label: "Plenary", desc: "Sessions & resolutions", icon: <BookOpen className="h-5 w-5" />, to: "/plenary", module: "governance" },
+              { label: "Expense claims", desc: "For coordinators", icon: <Wallet className="h-5 w-5" />, to: "/finance", module: "finance", audience: "role" as Audience },
+              { label: "NEF/NRF", desc: "Activity forms", icon: <FileText className="h-5 w-5" />, to: "/nef-nrf", module: "nef", audience: "role" as Audience },
+              { label: "Plenary", desc: "Sessions & resolutions", icon: <BookOpen className="h-5 w-5" />, to: "/plenary", module: "governance", audience: "delegate" as Audience },
               { label: "Communications", desc: "Announcements", icon: <Mail className="h-5 w-5" />, to: "/communications", module: "communications" },
-              { label: "Documents", desc: "Public documents", icon: <FileText className="h-5 w-5" />, to: "/documents", module: "documents" },
+              { label: "My documents", desc: "Letters and files", icon: <FileText className="h-5 w-5" />, to: "/documents", module: "documents" },
               { label: "Directory", desc: "Find members", icon: <Users className="h-5 w-5" />, to: "/directory", module: "members" },
               { label: "Settings", desc: "Account preferences", icon: <GraduationCap className="h-5 w-5" />, to: "/settings", module: null as string | null },
             ]
-              .filter((item) => !item.module || moduleAccess.loading || moduleAccess.isModuleEnabled(item.module))
+              .filter((item) => canSeeMemberPage({ module: item.module, audience: ("audience" in item ? item.audience : "everyone") as Audience }, moduleAccess))
               .map((item) => (
               <button
                 key={item.label}

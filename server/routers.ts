@@ -4896,6 +4896,15 @@ export const appRouter = router({
       }),
 
     /** Set a user's access level for a module (superadmin only) */
+    /** Look a person up by membership ID or email, for granting roles (superadmin only). */
+    findPerson: superAdminProcedure
+      .input(z.object({ identifier: z.string().min(3).max(120) }))
+      .query(async ({ input }) => {
+        const u = memberAccounts.findUserByIdentity(input.identifier.trim());
+        if (!u) return null;
+        return { id: u.id, name: u.name ?? u.email ?? `User ${u.id}`, membershipId: u.membershipId ?? null, email: u.email ?? null, role: u.role ?? "user" };
+      }),
+
     setAccess: superAdminProcedure
       .input(z.object({
         userId: z.number().int().positive(),

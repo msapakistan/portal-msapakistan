@@ -70,6 +70,11 @@ export default function AdminModulePermissions() {
   const modulesQuery = trpc.modulePermissions.modules.useQuery();
   const summaryQuery = trpc.modulePermissions.getSummary.useQuery();
   const availabilityQuery = trpc.modulePermissions.availability.useQuery();
+  const [personQuery, setPersonQuery] = useState("");
+  const personLookup = trpc.modulePermissions.findPerson.useQuery(
+    { identifier: personQuery.trim() },
+    { enabled: personQuery.trim().length >= 3 }
+  );
   const userPermsQuery = trpc.modulePermissions.getUserPermissions.useQuery(
     { userId: selectedUserId! },
     { enabled: selectedUserId !== null }
@@ -332,32 +337,39 @@ export default function AdminModulePermissions() {
               Per-User Permissions
             </CardTitle>
             <CardDescription>
-              Override the default access level for specific users. Enter a user ID to manage their module permissions.
+              Give an official or a member a role in a module. Look them up by membership ID or email.
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="flex items-center gap-3 mb-6">
-              <label className="text-sm font-medium">User ID:</label>
-              <input
-                type="number"
-                className="border rounded-md px-3 py-1.5 text-sm w-32"
-                placeholder="e.g. 1"
-                value={selectedUserId ?? ""}
-                onChange={(e) => {
-                  const val = e.target.value ? parseInt(e.target.value) : null;
-                  setSelectedUserId(val);
-                }}
-              />
-              {selectedUserId && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => userPermsQuery.refetch()}
-                >
-                  <RefreshCw className="h-4 w-4 mr-1" />
-                  Refresh
-                </Button>
-              )}
+            <div className="mb-6 space-y-2">
+              <label htmlFor="perm-person" className="text-sm font-medium">Membership ID or email</label>
+              <div className="flex flex-wrap items-center gap-3">
+                <input
+                  id="perm-person"
+                  className="w-72 rounded-md border px-3 py-1.5 text-sm"
+                  placeholder="e.g. MSAP-LHR-2026-0142"
+                  value={personQuery}
+                  onChange={(e) => setPersonQuery(e.target.value)}
+                />
+                {personLookup.data ? (
+                  <Button variant="outline" size="sm" onClick={() => setSelectedUserId(personLookup.data!.id)}>
+                    Manage {personLookup.data.name}
+                    {personLookup.data.membershipId ? ` (${personLookup.data.membershipId})` : ""}
+                  </Button>
+                ) : personQuery.trim().length >= 3 && !personLookup.isLoading ? (
+                  <span className="text-xs text-red-600">No one found.</span>
+                ) : null}
+                {selectedUserId && (
+                  <Button variant="ghost" size="sm" onClick={() => userPermsQuery.refetch()}>
+                    <RefreshCw className="mr-1 h-4 w-4" />
+                    Refresh
+                  </Button>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                For members: Edit on NEF, Finance, Projects, Meetings or Chapters gives an activity coordinator those pages.
+                Comment or more on Governance makes them an NGA delegate (NGA Portal, Plenary and Voting).
+              </p>
             </div>
 
             {selectedUserId && (
