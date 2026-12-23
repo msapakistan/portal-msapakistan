@@ -416,13 +416,10 @@ export async function generatePremiumMembershipCardPdf(
     gold: "M0 43.5 C170 45.5 270 37.5 340 31.5",
   };
   const FOOT = {
-    cornerNavy: "M254 160 C290 157 320 146 340 128 V148 C318 160 288 166 254 160 Z",
-    cornerGreen: "M266 156 C298 152 324 141 340 126 V133 C322 148 296 156 266 156 Z",
     bandNavy: "M0 188 C120 186 240 182 340 166 V214 H0 Z",
     bandGreen: "M150 186 C230 184 300 176 340 164 V174 C290 184 220 188 150 188 Z",
   };
   const name = card.memberName || "Member";
-  const term = (await getTermDisplayString()).replace(/^TERM\s+/i, "");
   const serial = await serialOfPdf(card.membershipId, card.issuedAt);
   const logo = loadLogo("logo-horizontal-compact-white.png");
   let watermark: Buffer | null = null;
@@ -494,10 +491,7 @@ export async function generatePremiumMembershipCardPdf(
       .fill(doc.linearGradient(0, 0, W, 44).stop(0, "#FFFFFF", 0).stop(0.5, "#FFFFFF", 0.1).stop(1, "#FFFFFF", 0)).restore();
     doc.save().scale(S).path(HEADER.gold).lineWidth(1.1)
       .strokeColor(doc.linearGradient(0, 0, W, 0).stop(0, "#B8922A").stop(0.5, "#F3D77A").stop(1, GOLD)).stroke().restore();
-    if (footer === "corner") {
-      shape(FOOT.cornerNavy, "navy");
-      shape(FOOT.cornerGreen, "green");
-    } else {
+    if (footer === "band") {
       shape(FOOT.bandNavy, "navy");
       shape(FOOT.bandGreen, "green");
     }
@@ -507,13 +501,15 @@ export async function generatePremiumMembershipCardPdf(
 
   // ======================= FRONT =======================
   page("corner");
-  // Term pill.
-  const pill = card.issued ? `TERM ${term}` : "NOT YET ISSUED";
-  doc.font("Helvetica-Bold").fontSize(F(7));
-  const pillW = doc.widthOfString(pill, { characterSpacing: F(0.6) }) / S + 18;
-  doc.roundedRect(F(W - PAD - pillW), F(10), F(pillW), F(15), F(7.5)).fillOpacity(0.35).fill(NAVY_DEEP).fillOpacity(1);
-  doc.roundedRect(F(W - PAD - pillW), F(10), F(pillW), F(15), F(7.5)).lineWidth(0.7).strokeColor(GOLD).stroke();
-  text(pill, W - PAD - pillW, 14, { font: "Helvetica-Bold", size: 7, color: GOLD, width: pillW, align: "center", spacing: 0.6 });
+  // Only a card that isn't issued yet gets a marker; no term on the card.
+  if (!card.issued) {
+    const pill = "NOT YET ISSUED";
+    doc.font("Helvetica-Bold").fontSize(F(7));
+    const pillW = doc.widthOfString(pill, { characterSpacing: F(0.6) }) / S + 18;
+    doc.roundedRect(F(W - PAD - pillW), F(10), F(pillW), F(15), F(7.5)).fillOpacity(0.35).fill(NAVY_DEEP).fillOpacity(1);
+    doc.roundedRect(F(W - PAD - pillW), F(10), F(pillW), F(15), F(7.5)).lineWidth(0.7).strokeColor(GOLD).stroke();
+    text(pill, W - PAD - pillW, 14, { font: "Helvetica-Bold", size: 7, color: GOLD, width: pillW, align: "center", spacing: 0.6 });
+  }
 
   // Photo.
   const pX = PAD, pY = 54, pW = 62, pH = 78;

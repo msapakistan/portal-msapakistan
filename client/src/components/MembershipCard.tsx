@@ -127,10 +127,6 @@ function cardShell(): CSSProperties {
   };
 }
 
-function termOf(card: CardData): string {
-  return (card.termDisplay ?? "2026–27").replace(/^TERM\s+/i, "");
-}
-
 /**
  * The curved navy header with a green sweep and a gold hairline. Shapes are
  * shared with the PDF (HEADER_PATHS) so both versions match.
@@ -141,9 +137,6 @@ export const HEADER_PATHS = {
   gold: "M0 43.5 C170 45.5 270 37.5 340 31.5",
 };
 export const FOOTER_PATHS = {
-  // Front: a thin crescent at the right edge, above the President's line.
-  cornerNavy: "M254 160 C290 157 320 146 340 128 V148 C318 160 288 166 254 160 Z",
-  cornerGreen: "M266 156 C298 152 324 141 340 126 V133 C322 148 296 156 266 156 Z",
   // Back: the full-width footer band.
   bandNavy: "M0 188 C120 186 240 182 340 166 V214 H0 Z",
   bandGreen: "M150 186 C230 184 300 176 340 164 V174 C290 184 220 188 150 188 Z",
@@ -282,8 +275,6 @@ export function MembershipCardFront({
           { d: HEADER_PATHS.navy, fill: "url(#msap-navy)" },
           { d: HEADER_PATHS.green, fill: "url(#msap-green)" },
           { d: HEADER_PATHS.gold, fill: "gold" },
-          { d: FOOTER_PATHS.cornerNavy, fill: "url(#msap-navy)" },
-          { d: FOOTER_PATHS.cornerGreen, fill: "url(#msap-green)" },
         ]}
       />
 
@@ -291,15 +282,18 @@ export function MembershipCardFront({
       <div style={{ position: "absolute", left: PAD, top: 9 }}>
         <MSAPLogo variant="horizontal-compact" tone="white" className="w-[92px]" />
       </div>
-      <div
-        style={{
-          position: "absolute", right: PAD, top: 10, padding: "3px 9px", borderRadius: 999,
-          border: `1px solid ${GOLD}`, color: GOLD, fontSize: 7, fontWeight: 700, letterSpacing: 0.6,
-          background: "rgba(11,23,48,.35)",
-        }}
-      >
-        {card.issued ? `TERM ${termOf(card)}` : "NOT YET ISSUED"}
-      </div>
+      {/* Only a card that isn't issued yet gets a marker; no term on the card. */}
+      {!card.issued && (
+        <div
+          style={{
+            position: "absolute", right: PAD, top: 10, padding: "3px 9px", borderRadius: 999,
+            border: `1px solid ${GOLD}`, color: GOLD, fontSize: 7, fontWeight: 700, letterSpacing: 0.6,
+            background: "rgba(11,23,48,.35)",
+          }}
+        >
+          NOT YET ISSUED
+        </div>
+      )}
 
       {/* Photo */}
       <div
