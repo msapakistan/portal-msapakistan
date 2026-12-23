@@ -5,7 +5,7 @@ import { QRCodeCanvas } from "qrcode.react";
 // ============================================================================
 // MSA Pakistan — National Membership Card
 // Two faces at CR80 proportions (85.60 × 53.98 mm → 340 × 214 px,
-// scale 3 = 300 DPI). html2canvas-safe: inline styles only.
+// scale 3 = 300 DPI). Inline styles only, so captured images match the screen.
 // White card with a curved navy header, a green sweep and a gold hairline
 // (the approved design). Front: who the member is. Back: the single
 // verification QR, terms, issue date and serial. Mirrors the PDF in
@@ -496,21 +496,120 @@ export function MembershipCardBack({
 // Export helper — 300 DPI PNG
 // ============================================================================
 
+// ── Capturing a face as an image ───────────────────────────────────────
+// html2canvas misplaces this card's text (names and institutions came out
+// clipped), so the card is captured the way the browser draws it: the face is
+// copied into an SVG snapshot with its font and pictures embedded, then
+// painted onto a canvas.
+
+let fontCssCache: Promise<string> | null = null;
+
+async function toDataUrl(url: string): Promise<string> {
+  if (url.startsWith("data:")) return url;
+  const sameSite = new URL(url, window.location.href).origin === window.location.origin;
+  const res = await fetch(url, { credentials: sameSite ? "include" : "omit" });
+  if (!res.ok) throw new Error(`Couldn't load ${url}`);
+  const blob = await res.blob();
+  return await new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = reject;
+    r.readAsDataURL(blob);
+  });
+}
+
+/** Montserrat (latin) as embedded @font-face rules, fetched once. */
+function embeddedFontCss(): Promise<string> {
+  if (!fontCssCache) {
+    fontCssCache = (async () => {
+      const link = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')).find((l) =>
+        l.href.includes("fonts.googleapis.com") && l.href.includes("Montserrat")
+      );
+      if (!link) return "";
+      const css = await (await fetch(link.href)).text();
+      // Keep only the latin blocks; the card has no other scripts.
+      const blocks = css.split("/* ").filter((b) => b.startsWith("latin */")).map((b) => b.slice("latin */".length));
+      const out: string[] = [];
+      for (const block of blocks) {
+        const m = block.match(/url\((https:[^)]+)\)/);
+        out.push(m ? block.replace(m[1], await toDataUrl(m[1])) : block);
+      }
+      return out.join("\n");
+    })().catch(() => "");
+  }
+  return fontCssCache;
+}
+
+/** The page's style rules that the cloned card's classes use (e.g. the logo's width). */
+function pageCssFor(root: HTMLElement): string {
+  const classes = new Set<string>();
+  root.querySelectorAll<HTMLElement>("[class]").forEach((n) => {
+    String(n.getAttribute("class") || "").split(/\s+/).forEach((c) => c && classes.add(c));
+  });
+  const parts: string[] = [];
+  const visit = (rules: CSSRuleList) => {
+    for (const rule of Array.from(rules)) {
+      if (rule instanceof CSSStyleRule) {
+        const sel = rule.selectorText;
+        const used = Array.from(classes).some((c) => sel.includes("." + CSS.escape(c)));
+        if (used) parts.push(rule.cssText);
+      } else if ("cssRules" in rule && (rule as CSSGroupingRule).cssRules) {
+        visit((rule as CSSGroupingRule).cssRules);
+      }
+    }
+  };
+  for (const sheet of Array.from(document.styleSheets)) {
+    try {
+      visit(sheet.cssRules);
+    } catch {
+      // Cross-origin sheets (the font CSS) can't be read; the font is embedded separately.
+    }
+  }
+  return parts.join("\n");
+}
+
+/** Draw one card face onto a canvas at the given scale (3 = 300 DPI for CR80). */
+export async function captureCardFace(element: HTMLElement, scale = 3): Promise<HTMLCanvasElement> {
+  const clone = element.cloneNode(true) as HTMLElement;
+  // <picture> sources would point outside the snapshot; the <img> fallback is embedded instead.
+  clone.querySelectorAll("source").forEach((n) => n.remove());
+  // Pictures must be embedded, or the snapshot draws them blank.
+  const imgs = Array.from(clone.querySelectorAll("img"));
+  await Promise.all(imgs.map(async (img) => {
+    try {
+      img.setAttribute("src", await toDataUrl(img.getAttribute("src") || ""));
+    } catch {
+      img.remove();
+    }
+  }));
+  const css = (await embeddedFontCss()) + "\n" + pageCssFor(clone);
+  const xhtml = new XMLSerializer().serializeToString(clone);
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${CARD_W}" height="${CARD_H}">` +
+    `<style><![CDATA[${css.replace(/]]>/g, "")}]]></style>` +
+    `<foreignObject x="0" y="0" width="100%" height="100%">` +
+    `<div xmlns="http://www.w3.org/1999/xhtml" style="width:${CARD_W}px;height:${CARD_H}px">${xhtml}</div>` +
+    `</foreignObject></svg>`;
+  const image = new Image();
+  image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  await image.decode();
+  // Give the embedded font a moment to apply inside the snapshot.
+  await new Promise((r) => setTimeout(r, 60));
+  const canvas = document.createElement("canvas");
+  canvas.width = CARD_W * scale;
+  canvas.height = CARD_H * scale;
+  const ctx = canvas.getContext("2d")!;
+  ctx.scale(scale, scale);
+  ctx.drawImage(image, 0, 0, CARD_W, CARD_H);
+  return canvas;
+}
+
 export async function exportCardFacePng(
   element: HTMLElement,
   card: CardData,
-  face: "front" | "back",
-  html2canvas: (el: HTMLElement, opts?: object) => Promise<HTMLCanvasElement>
+  face: "front" | "back"
 ): Promise<void> {
-  const canvas = await html2canvas(element, {
-    backgroundColor: null,
-    scale: 3,
-    useCORS: true,
-    width: CARD_W,
-    height: CARD_H,
-    windowWidth: CARD_W,
-    windowHeight: CARD_H,
-  });
+  const canvas = await captureCardFace(element);
   const link = document.createElement("a");
   link.href = canvas.toDataURL("image/png");
   link.download = `MSAP-Membership-Card-${face === "front" ? "FRONT" : "BACK"}-${card.membershipId || "member"}.png`;

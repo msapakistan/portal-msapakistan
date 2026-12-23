@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import SignatureEditor from "@/components/SignatureEditor";
 import { QRCodeCanvas } from "qrcode.react";
-import {
+import { RotateCw,
   AlertTriangle,
   CheckCircle2,
   Clock,
@@ -27,6 +27,7 @@ import { toast } from "sonner";
 import {
   MembershipCardFront,
   MembershipCardBack,
+  captureCardFace,
   formatDate,
   type CardData,
 } from "@/components/MembershipCard";
@@ -76,31 +77,9 @@ export default function MembershipCardGenerator() {
     try {
       // Render both canvases first, then trigger both downloads back-to-back
       // so the browser treats them as one gesture (never loses the second).
-      const CARD_W = 340;
-      const CARD_H = 214;
       const [front, back] = await Promise.allSettled([
-        import("html2canvas").then((m) =>
-          m.default(frontRef.current as HTMLElement, {
-            backgroundColor: null,
-            scale: 3,
-            useCORS: true,
-            width: CARD_W,
-            height: CARD_H,
-            windowWidth: CARD_W,
-            windowHeight: CARD_H,
-          })
-        ),
-        import("html2canvas").then((m) =>
-          m.default(backRef.current as HTMLElement, {
-            backgroundColor: null,
-            scale: 3,
-            useCORS: true,
-            width: CARD_W,
-            height: CARD_H,
-            windowWidth: CARD_W,
-            windowHeight: CARD_H,
-          })
-        ),
+        captureCardFace(frontRef.current as HTMLElement),
+        captureCardFace(backRef.current as HTMLElement),
       ]);
       if (front.status === "fulfilled") {
         triggerPngDownload(front.value, `MSAP-Card-FRONT-${card.membershipId || "member"}.png`);
@@ -160,9 +139,9 @@ export default function MembershipCardGenerator() {
           </p>
         </div>
 
-        <div className="grid gap-8 lg:grid-cols-3">
+        <div className="grid gap-8 xl:grid-cols-3">
           {/* ===== Left: status, signature, download ===== */}
-          <div className="space-y-6 lg:col-span-1">
+          <div className="space-y-6 xl:col-span-1">
             {/* Card status */}
             <Card className="msap-card">
               <CardHeader>
@@ -250,7 +229,7 @@ export default function MembershipCardGenerator() {
                   )}
                 </div>
 
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-2">
                   <Button
                     onClick={downloadBoth}
                     disabled={downloading}
@@ -261,7 +240,7 @@ export default function MembershipCardGenerator() {
                     ) : (
                       <Download className="mr-2 h-4 w-4" />
                     )}
-                    Download Front &amp; Back
+                    Download images (front and back)
                   </Button>
                   <a
                     href="/api/card-pdf"
@@ -269,7 +248,7 @@ export default function MembershipCardGenerator() {
                     title="Print-ready PDF generated server-side"
                   >
                     <FileDown className="mr-2 h-4 w-4" />
-                    PDF (Print)
+                    Download PDF for printing
                   </a>
                 </div>
                 <p className="text-[11px] leading-5 text-[#8A9BAE]">
@@ -422,7 +401,7 @@ export default function MembershipCardGenerator() {
           </div>
 
           {/* ===== Right: card preview (front + back) ===== */}
-          <div className="lg:col-span-2">
+          <div className="order-first xl:order-none xl:col-span-2">
             {/* Face tabs */}
             <div className="mb-4 flex items-center gap-2">
               {(["front", "back"] as const).map((face) => (
@@ -446,15 +425,25 @@ export default function MembershipCardGenerator() {
               </span>
             </div>
 
-            <div className="flex items-center justify-center rounded-[2rem] border border-[#D9E4E1] bg-[linear-gradient(180deg,#E9F0EE_0%,#F7FAF9_60%,#E9F0EE_100%)] p-8 md:p-10">
-              <div className="flex flex-wrap items-center justify-center gap-10">
-                <div className="flex flex-col items-center gap-3">
-                  <div
-                    ref={frontRef}
-                    className={`rounded-[1rem] transition-all duration-300 ${
-                      activeFace === "front" ? "ring-2 ring-[#C9A227]/70 ring-offset-4 ring-offset-transparent" : "opacity-70"
-                    }`}
-                  >
+            <div className="flex flex-col items-center justify-center gap-4 rounded-[2rem] border border-[#D9E4E1] bg-[linear-gradient(180deg,#E9F0EE_0%,#F7FAF9_60%,#E9F0EE_100%)] p-8 md:p-10">
+              {/* One card that turns over. Downloads are captured from the flat
+                  copies below, never from the turning card (3D transforms
+                  would mirror or crop the image). */}
+              <button
+                type="button"
+                onClick={() => setActiveFace(activeFace === "front" ? "back" : "front")}
+                aria-label={activeFace === "front" ? "Turn the card over to see the back" : "Turn the card over to see the front"}
+                className="group rounded-[1rem] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A227] focus-visible:ring-offset-4"
+                style={{ perspective: "1400px" }}
+              >
+                <div
+                  className="relative transition-transform duration-700 ease-[cubic-bezier(.2,.7,.2,1)] motion-reduce:transition-none"
+                  style={{
+                    transformStyle: "preserve-3d",
+                    transform: activeFace === "back" ? "rotateY(180deg)" : "rotateY(0deg)",
+                  }}
+                >
+                  <div style={{ backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden", transform: "rotateY(0deg)" }} aria-hidden={activeFace !== "front"}>
                     <MembershipCardFront
                       card={card}
                       verifyUrl={verifyUrl}
@@ -462,24 +451,27 @@ export default function MembershipCardGenerator() {
                       onSignatureFailed={() => setPresSigFailed(true)}
                     />
                   </div>
-                  <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#5D7086]">
-                    Front — Identity
-                  </span>
-                </div>
-                <div className="flex flex-col items-center gap-3">
                   <div
-                    ref={backRef}
-                    className={`rounded-[1rem] transition-all duration-300 ${
-                      activeFace === "back" ? "ring-2 ring-[#C9A227]/70 ring-offset-4 ring-offset-transparent" : "opacity-70"
-                    }`}
+                    className="absolute inset-0"
+                    style={{ backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden", transform: "rotateY(180deg)" }}
+                    aria-hidden={activeFace !== "back"}
                   >
                     <MembershipCardBack card={card} verifyUrl={verifyUrl} />
                   </div>
-                  <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#5D7086]">
-                    Back — Verification
-                  </span>
+                </div>
+              </button>
+              <div aria-hidden style={{ position: "fixed", left: -10000, top: 0, pointerEvents: "none" }}>
+                <div ref={frontRef} className="rounded-[1rem]">
+                  <MembershipCardFront card={card} verifyUrl={verifyUrl} signatureFailed={presSigFailed} onSignatureFailed={() => setPresSigFailed(true)} />
+                </div>
+                <div ref={backRef} className="rounded-[1rem]">
+                  <MembershipCardBack card={card} verifyUrl={verifyUrl} />
                 </div>
               </div>
+              <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-[#5D7086]">
+                <RotateCw className="h-3.5 w-3.5" aria-hidden />
+                {activeFace === "front" ? "Front, identity · tap to turn over" : "Back, verification · tap to turn over"}
+              </span>
             </div>
 
             <div className="mt-6 grid gap-4 sm:grid-cols-3">
