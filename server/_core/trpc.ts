@@ -129,8 +129,8 @@ const MODULE_PROCEDURE_PREFIXES: Record<string, string> = {
   "admin.safeguarding": "settings",
   "admin.feedback": "members",
   "admin.helpdesk": "members",
-  "admin.inventory": "settings",
-  "admin.travel": "settings",
+  "admin.inventory": "finance",
+  "admin.travel": "members", // any official can request; decisions still need finance access
   "admin.importExport": "settings",
   "admin.analytics": "settings",
   "admin.institutions": "members",

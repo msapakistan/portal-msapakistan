@@ -14,6 +14,7 @@ import { z } from "zod";
 import { cccRouter } from "./cccRouter";
 import { adminHelpdeskRouter, memberHelpdeskRouter } from "./helpdeskRouter";
 import { adminFeedbackRouter, memberFeedbackRouter } from "./feedbackRouter";
+import { inventoryRouter, travelRouter } from "./assetsRouter";
 import { TRPCError } from "@trpc/server";
 import * as db from "./db";
 import { sdk } from "./_core/sdk";
@@ -2642,16 +2643,10 @@ export const appRouter = router({
     helpdesk: adminHelpdeskRouter,
 
     // ── Inventory (§92) ──────────────────────────────────────────────
-    inventory: router({
-      stats: officialModuleProcedure("config").query(async () => ({ total: 0, available: 0, assigned: 0, maintenance: 0 })),
-      list: officialModuleProcedure("config").input(z.object({ status: z.string().optional(), limit: z.number().optional() }).optional()).query(async () => []),
-    }),
+    inventory: inventoryRouter,
 
     // ── Travel (§93) ─────────────────────────────────────────────────
-    travel: router({
-      stats: officialModuleProcedure("config").query(async () => ({ total: 0, pending: 0, approved: 0, completed: 0 })),
-      list: officialModuleProcedure("config").input(z.object({ status: z.string().optional(), limit: z.number().optional() }).optional()).query(async () => []),
-    }),
+    travel: travelRouter,
 
     // ── MFA (§35) ────────────────────────────────────────────────────
     mfa: router({
