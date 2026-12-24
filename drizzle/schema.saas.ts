@@ -13,17 +13,17 @@ import {
   boolean,
   mysqlEnum,
   mysqlTable,
-  json,
   decimal,
   index,
   uniqueIndex,
 } from "drizzle-orm/mysql-core";
+import { json } from "./json";
 
 // ============================================================================
 // ORGANIZATIONS (tenants)
 // ============================================================================
 
-export const organizations = mysqlTable("organizations", {
+export const organizations = mysqlTable("saas_organizations", {
   id: int("id").autoincrement().primaryKey(),
   name: varchar("name", { length: 255 }).notNull(),
   slug: varchar("slug", { length: 100 }).notNull().unique(),

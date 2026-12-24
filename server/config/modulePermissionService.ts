@@ -73,6 +73,7 @@ const ACCESS_RANK: Record<ModuleAccessLevel, number> = {
 
 import * as fs from "fs";
 import * as path from "path";
+import { registerSnapshotStore } from "../services/snapshotStore";
 
 const STORE_PATH = path.join(process.cwd(), ".data", "module-permissions.json");
 
@@ -104,6 +105,7 @@ function loadStore(): void {
 }
 
 function saveStore(): void {
+  saveToDatabase();
   try {
     const dir = path.dirname(STORE_PATH);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
@@ -116,6 +118,13 @@ function saveStore(): void {
 
 // Initialize on import
 loadStore();
+const saveToDatabase = registerSnapshotStore(
+  "module-permissions",
+  () => store,
+  (saved: Partial<StoredPermissions>) => {
+    store = { ...store, ...saved };
+  }
+);
 
 // ============================================================================
 // Public API

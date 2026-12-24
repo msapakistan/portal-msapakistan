@@ -19,6 +19,7 @@
  * File-backed (.data/disciplinary-store.json, override with
  * DISCIPLINARY_STORE_FILE). Tests never touch the disk.
  */
+import { registerSnapshotStore } from "./snapshotStore";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -71,6 +72,13 @@ const STORE_FILE =
 const persistenceEnabled = () => process.env.NODE_ENV !== "test";
 
 let store: Store = loadStore();
+const saveToDatabase = registerSnapshotStore(
+  "disciplinary",
+  () => store,
+  (saved: Partial<Store>) => {
+    store = { ...emptyStore(), ...saved, version: 1 };
+  }
+);
 
 function loadStore(): Store {
   if (!persistenceEnabled()) return emptyStore();
@@ -84,6 +92,7 @@ function loadStore(): Store {
 
 function save(): void {
   if (!persistenceEnabled()) return;
+  saveToDatabase();
   try {
     fs.mkdirSync(path.dirname(STORE_FILE), { recursive: true });
     const tmp = `${STORE_FILE}.tmp`;

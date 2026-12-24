@@ -20,10 +20,10 @@ import {
   boolean,
   mysqlEnum,
   mysqlTable,
-  json,
   decimal,
   index,
 } from "drizzle-orm/mysql-core";
+import { json } from "./json";
 
 // ============================================================================
 // VOLUNTEER MANAGEMENT (§127)

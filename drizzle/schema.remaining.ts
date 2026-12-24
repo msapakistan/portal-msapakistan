@@ -21,11 +21,11 @@ import {
   boolean,
   mysqlEnum,
   mysqlTable,
-  json,
   decimal,
   index,
   uniqueIndex,
 } from "drizzle-orm/mysql-core";
+import { json } from "./json";
 
 // ============================================================================
 // MFA (§35)

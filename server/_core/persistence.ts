@@ -1,0 +1,61 @@
+/**
+ * Loads saved records before the server accepts requests, and saves pending
+ * changes when the host stops the process.
+ */
+import { flushMemberStore, loadMemberStore, ensureBootstrapSuperAdmin } from "../services/memberAccountService";
+import { flushSnapshotStores, loadSnapshotStores } from "../services/snapshotStore";
+import { childLogger } from "./logger";
+
+// Every module that keeps its records through snapshotStore must be registered
+// before loadSnapshotStores() runs.
+import "../services/helpdeskService";
+import "../services/feedbackService";
+import "../services/assetsService";
+import "../services/disciplinaryService";
+import "../config/cccEngine";
+import "../config/cmsEngine";
+import "../config/modulePermissionService";
+
+const log = childLogger("Persistence");
+const ATTEMPTS = 5;
+
+/**
+ * In production a database that can't be read stops the start: running on an
+ * empty store would show members no records and save that state.
+ */
+export async function loadPersistedState(): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await loadMemberStore();
+      await loadSnapshotStores();
+      break;
+    } catch (error) {
+      if (process.env.NODE_ENV !== "production") {
+        log.warn({ err: error }, "Database could not be read; using local files only");
+        break;
+      }
+      if (attempt >= ATTEMPTS) {
+        log.fatal({ err: error }, "Database could not be read. Check DATABASE_URL and run `pnpm db:migrate`.");
+        throw error;
+      }
+      log.warn({ attempt }, "Database could not be read; trying again");
+      await new Promise(resolve => setTimeout(resolve, attempt * 1000));
+    }
+  }
+  ensureBootstrapSuperAdmin();
+}
+
+/** Save pending changes when the host restarts or redeploys the portal. */
+export function saveOnShutdown(): void {
+  let stopping = false;
+  const stop = async (signal: string) => {
+    if (stopping) return;
+    stopping = true;
+    log.info({ signal }, "Saving pending changes before stopping");
+    const timeout = new Promise(resolve => setTimeout(resolve, 8000));
+    await Promise.race([Promise.all([flushMemberStore(), flushSnapshotStores()]), timeout]).catch(() => {});
+    process.exit(0);
+  };
+  process.on("SIGTERM", () => void stop("SIGTERM"));
+  process.on("SIGINT", () => void stop("SIGINT"));
+}

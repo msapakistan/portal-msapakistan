@@ -21,6 +21,7 @@ import { seedMockData, getMockDataStats } from "../config/mockDataSeeder";
 import { googleDriveEngine } from "../config/googleDriveEngine";
 import { documentUploadEngine } from "../config/documentUploadEngine";
 import { registerHealthRoutes, markReady } from "./health";
+import { loadPersistedState, saveOnShutdown } from "./persistence";
 
 const log = childLogger("Server");
 import { buildMemberCard } from "../services/memberAccountService";
@@ -213,6 +214,10 @@ async function startServer() {
 
   const port = (parseInt(process.env.PORT as string) || 3000) as number;
 
+  // Saved records must be in place before the first request.
+  await loadPersistedState();
+  saveOnShutdown();
+
   // Pre-load branding defaults so sync getSmtpConfig() uses real values.
   await initEmailBranding();
 
@@ -246,4 +251,7 @@ async function startServer() {
   });
 }
 
-startServer().catch(err => log.fatal({ err }, "Server failed to start"));
+startServer().catch(err => {
+  log.fatal({ err }, "Server failed to start");
+  process.exit(1);
+});

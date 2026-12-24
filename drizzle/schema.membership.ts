@@ -20,9 +20,9 @@ import {
   boolean,
   mysqlEnum,
   mysqlTable,
-  json,
   index,
 } from "drizzle-orm/mysql-core";
+import { json } from "./json";
 
 // ============================================================================
 // ACADEMIC / INSTITUTION DIRECTORY (§7)
@@ -56,7 +56,7 @@ export type Institution = typeof institutions.$inferSelect;
 // MEMBERSHIP LIFECYCLE (§9)
 // ============================================================================
 
-export const membershipApplications = mysqlTable("membership_applications", {
+export const membershipApplications = mysqlTable("membership_workflow_applications", {
   id: int("id").autoincrement().primaryKey(),
   userId: int("userId").notNull(),
   institutionId: int("institutionId"),

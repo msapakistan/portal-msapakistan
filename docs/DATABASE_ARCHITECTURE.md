@@ -157,7 +157,7 @@ tags: json("tags").$type<string[]>(); // Use a junction table instead
 
 ### Development
 1. Modify schema files
-2. Run `pnpm db:push` to sync
+2. Run `pnpm db:generate`, review the SQL, then `pnpm db:migrate`
 3. Test locally
 
 ### Production

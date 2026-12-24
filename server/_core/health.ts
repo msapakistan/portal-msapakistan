@@ -113,6 +113,18 @@ function checkMemory(): DependencyStatus {
   return { name: "memory", status: "ok", message: `RSS ${rssMB} MB` };
 }
 
+/** Report records that are held in memory but not yet saved to the database. */
+async function checkRecords(): Promise<DependencyStatus> {
+  const [{ memberStoreUnsaved }, { unsavedSnapshotStores }] = await Promise.all([
+    import("../services/memberStoreDb"),
+    import("../services/snapshotStore"),
+  ]);
+  const unsaved = [...(memberStoreUnsaved() ? ["members"] : []), ...unsavedSnapshotStores()];
+  return unsaved.length > 0
+    ? { name: "records", status: "degraded", message: `Not saved yet: ${unsaved.join(", ")}` }
+    : { name: "records", status: "ok" };
+}
+
 // ── Route registration ───────────────────────────────────────────────────────
 
 export function registerHealthRoutes(app: Express): void {
@@ -131,13 +143,14 @@ export function registerHealthRoutes(app: Express): void {
       return;
     }
 
-    const [db, smtp, memory] = await Promise.all([
+    const [db, smtp, memory, records] = await Promise.all([
       checkDatabase(),
       checkSmtp(),
       checkMemory(),
+      checkRecords(),
     ]);
 
-    const deps = [db, smtp, memory];
+    const deps = [db, smtp, memory, records];
     const hasDown = deps.some(d => d.status === "down");
     const httpStatus = hasDown ? 503 : 200;
 
@@ -160,13 +173,14 @@ export function registerHealthRoutes(app: Express): void {
       return;
     }
 
-    const [db, smtp, memory] = await Promise.all([
+    const [db, smtp, memory, records] = await Promise.all([
       checkDatabase(),
       checkSmtp(),
       checkMemory(),
+      checkRecords(),
     ]);
 
-    const deps = [db, smtp, memory];
+    const deps = [db, smtp, memory, records];
     const hasDown = deps.some(d => d.status === "down");
     const httpStatus = hasDown ? 503 : 200;
 

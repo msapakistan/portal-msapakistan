@@ -12,6 +12,7 @@
  */
 
 import crypto from "crypto";
+import { registerSnapshotStore } from "../services/snapshotStore";
 
 // ============================================================================
 // TYPES
@@ -396,28 +397,84 @@ class WidgetRegistry {
 // CMS ENGINE
 // ============================================================================
 
+/** A Map that reports changes, so content is saved after any edit. */
+class TrackedMap<K, V> extends Map<K, V> {
+  constructor(private readonly changed: () => void) {
+    super();
+  }
+  set(key: K, value: V): this {
+    super.set(key, value);
+    this.changed?.();
+    return this;
+  }
+  delete(key: K): boolean {
+    const removed = super.delete(key);
+    if (removed) this.changed();
+    return removed;
+  }
+}
+
+const CONTENT_MAPS = [
+  "pages",
+  "posts",
+  "media",
+  "menus",
+  "themes",
+  "plugins",
+  "redirects",
+  "forms",
+  "formSubmissions",
+  "postTypes",
+  "taxonomies",
+  "terms",
+  "widgetsStore",
+  "fieldGroups",
+] as const;
+
+const DATE_FIELDS = new Set(["createdAt", "updatedAt", "publishedAt", "installedAt", "submittedAt"]);
+
+/** Dates are saved as text; turn the known date fields back into dates. */
+function reviveDates<T>(entry: T): T {
+  if (!entry || typeof entry !== "object") return entry;
+  const out: Record<string, unknown> = { ...(entry as Record<string, unknown>) };
+  for (const key of Object.keys(out)) {
+    if (DATE_FIELDS.has(key) && typeof out[key] === "string") out[key] = new Date(out[key] as string);
+  }
+  return out as T;
+}
+
+export type CmsSnapshot = {
+  maps: Record<string, Array<[string, unknown]>>;
+  customPostData: Array<[string, Array<[string, Record<string, unknown>]>]>;
+  revisions: CmsRevision[];
+};
+
 class CMSEngine {
   readonly hooks = new HookSystem();
   readonly shortcodes = new ShortcodeSystem();
   readonly widgets = new WidgetRegistry();
 
+  /** Set by the persistence wiring below; called after every content change. */
+  onChange: () => void = () => {};
+  private readonly changed = () => this.onChange();
+
   // Content stores
-  private pages: Map<string, CmsPage> = new Map();
-  private posts: Map<string, CmsPost> = new Map();
-  private media: Map<string, CmsMediaItem> = new Map();
-  private menus: Map<string, CmsMenu> = new Map();
-  private themes: Map<string, CmsTheme> = new Map();
-  private plugins: Map<string, CmsPlugin> = new Map();
+  private pages: Map<string, CmsPage> = new TrackedMap(this.changed);
+  private posts: Map<string, CmsPost> = new TrackedMap(this.changed);
+  private media: Map<string, CmsMediaItem> = new TrackedMap(this.changed);
+  private menus: Map<string, CmsMenu> = new TrackedMap(this.changed);
+  private themes: Map<string, CmsTheme> = new TrackedMap(this.changed);
+  private plugins: Map<string, CmsPlugin> = new TrackedMap(this.changed);
   private revisions: CmsRevision[] = [];
-  private redirects: Map<string, CmsRedirect> = new Map();
-  private forms: Map<string, CmsForm> = new Map();
-  private formSubmissions: Map<string, CmsFormSubmission> = new Map();
-  private postTypes: Map<string, CmsPostType> = new Map();
-  private customPostData: Map<string, Map<string, Record<string, unknown>>> = new Map();
-  private taxonomies: Map<string, CmsTaxonomy> = new Map();
-  private terms: Map<string, CmsTerm> = new Map();
-  private widgetsStore: Map<string, CmsWidget> = new Map();
-  private fieldGroups: Map<string, { id: string; slug: string; name: string; fields: unknown[]; location: unknown[]; menuOrder: number }> = new Map();
+  private redirects: Map<string, CmsRedirect> = new TrackedMap(this.changed);
+  private forms: Map<string, CmsForm> = new TrackedMap(this.changed);
+  private formSubmissions: Map<string, CmsFormSubmission> = new TrackedMap(this.changed);
+  private postTypes: Map<string, CmsPostType> = new TrackedMap(this.changed);
+  private customPostData: Map<string, Map<string, Record<string, unknown>>> = new TrackedMap(this.changed);
+  private taxonomies: Map<string, CmsTaxonomy> = new TrackedMap(this.changed);
+  private terms: Map<string, CmsTerm> = new TrackedMap(this.changed);
+  private widgetsStore: Map<string, CmsWidget> = new TrackedMap(this.changed);
+  private fieldGroups: Map<string, { id: string; slug: string; name: string; fields: unknown[]; location: unknown[]; menuOrder: number }> = new TrackedMap(this.changed);
 
   constructor() {
     this.registerBuiltinWidgets();
@@ -733,7 +790,7 @@ class CMSEngine {
     const id = crypto.randomUUID();
     const pt: CmsPostType = { ...data, id, createdAt: new Date() };
     this.postTypes.set(id, pt);
-    this.customPostData.set(data.slug, new Map());
+    this.customPostData.set(data.slug, new TrackedMap(this.changed));
     return pt;
   }
 
@@ -1210,6 +1267,39 @@ class CMSEngine {
   }
 
   // ==========================================================================
+  // PERSISTENCE
+  // ==========================================================================
+
+  /** Everything an editor can change, JSON-safe. */
+  snapshot(): CmsSnapshot {
+    const maps: CmsSnapshot["maps"] = {};
+    for (const name of CONTENT_MAPS) maps[name] = Array.from((this[name] as Map<string, unknown>).entries());
+    return {
+      maps,
+      customPostData: Array.from(this.customPostData.entries()).map(([type, posts]) => [type, Array.from(posts.entries())]),
+      revisions: this.revisions,
+    };
+  }
+
+  /** Replace all content, including the built-in defaults, with a saved copy. */
+  restore(saved: CmsSnapshot): void {
+    for (const name of CONTENT_MAPS) {
+      const entries = saved.maps?.[name];
+      if (!entries) continue;
+      const target = this[name] as Map<string, unknown>;
+      target.clear();
+      for (const [id, entry] of entries) target.set(id, reviveDates(entry));
+    }
+    this.customPostData.clear();
+    for (const [type, posts] of saved.customPostData ?? []) {
+      const target = new TrackedMap<string, Record<string, unknown>>(this.changed);
+      for (const [id, post] of posts) target.set(id, reviveDates(post));
+      this.customPostData.set(type, target);
+    }
+    this.revisions = (saved.revisions ?? []).map((r) => ({ ...reviveDates(r), content: reviveDates(r.content) }));
+  }
+
+  // ==========================================================================
   // SEED DATA
   // ==========================================================================
 
@@ -1346,3 +1436,9 @@ class CMSEngine {
 
 // Singleton
 export const cmsEngine = new CMSEngine();
+
+cmsEngine.onChange = registerSnapshotStore(
+  "cms",
+  () => cmsEngine.snapshot(),
+  (saved: CmsSnapshot) => cmsEngine.restore(saved)
+);

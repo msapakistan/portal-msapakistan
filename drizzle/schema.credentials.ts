@@ -17,9 +17,9 @@ import {
   boolean,
   mysqlEnum,
   mysqlTable,
-  json,
   index,
 } from "drizzle-orm/mysql-core";
+import { json } from "./json";
 
 // ============================================================================
 // CREDENTIAL FORM SUBMISSIONS

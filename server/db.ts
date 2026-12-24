@@ -82,16 +82,11 @@ function getPool(): mysql.Pool | null {
 
 export function getDb() {
   if (_db) return _db;
-  const url = process.env.DATABASE_URL;
-  if (!isMySqlDatabaseUrl(url)) return null;
-  try {
-    // Drizzle can connect directly from a URL string
-    _db = drizzle(url);
-    log.info("Drizzle connected");
-  } catch (error) {
-    log.warn({ err: error }, "Failed to create Drizzle instance");
-    _db = null;
-  }
+  // Shares the one pool: small hosting plans cap connections per user.
+  const pool = getPool();
+  if (!pool) return null;
+  _db = drizzle(pool) as unknown as ReturnType<typeof drizzle>;
+  log.info("Drizzle connected");
   return _db;
 }
 

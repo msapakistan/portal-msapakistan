@@ -34,7 +34,8 @@ second terminal: `pnpm mock:oauth`.
 | `pnpm test` | Run the test suite |
 | `pnpm build` | Build the client (`dist/public`) and server bundle (`dist/index.js`) |
 | `pnpm start` | Run the production build |
-| `pnpm db:push` | Generate and apply Drizzle migrations |
+| `pnpm db:generate` | Write a migration after changing `drizzle/schema*.ts` |
+| `pnpm db:migrate` | Apply migrations to `DATABASE_URL` |
 
 ## Configuration
 

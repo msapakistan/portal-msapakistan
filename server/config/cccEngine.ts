@@ -10,6 +10,7 @@
  * (override with CCC_STORE_FILE). Tests never touch the disk.
  */
 
+import { registerSnapshotStore } from "../services/snapshotStore";
 import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
@@ -199,6 +200,13 @@ const STORE_FILE =
 const persistenceEnabled = () => process.env.NODE_ENV !== "test";
 
 let store: CccStore = loadStore();
+const saveToDatabase = registerSnapshotStore(
+  "ccc",
+  () => store,
+  (saved: Partial<CccStore>) => {
+    store = { ...emptyStore(), ...saved, version: 1 };
+  }
+);
 
 function loadStore(): CccStore {
   if (!persistenceEnabled()) return emptyStore();
@@ -213,6 +221,7 @@ function loadStore(): CccStore {
 
 function save(): void {
   if (!persistenceEnabled()) return;
+  saveToDatabase();
   try {
     fs.mkdirSync(path.dirname(STORE_FILE), { recursive: true });
     const tmp = `${STORE_FILE}.tmp`;

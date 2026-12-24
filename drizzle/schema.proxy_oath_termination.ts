@@ -14,9 +14,9 @@ import {
   boolean,
   mysqlEnum,
   mysqlTable,
-  json,
   index,
 } from "drizzle-orm/mysql-core";
+import { json } from "./json";
 
 // ============================================================================
 // PROXY VOTING (B-8.7.14)

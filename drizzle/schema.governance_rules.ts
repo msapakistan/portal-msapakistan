@@ -16,10 +16,10 @@ import {
   boolean,
   mysqlEnum,
   mysqlTable,
-  json,
   index,
   uniqueIndex,
 } from "drizzle-orm/mysql-core";
+import { json } from "./json";
 
 // ============================================================================
 // GOVERNANCE DOCUMENTS

@@ -2,58 +2,76 @@
 
 ## Hostinger Node.js Web App (`portal.msapakistan.org`)
 
-Create a **separate Web App** in hPanel for `portal.msapakistan.org`
-(`Websites → Create site → Web App`). Do not replace or change the existing
-WordPress site on `msapakistan.org`. Select Node.js 24 and connect the app to
-this repository's root; the project uses pnpm and its committed
-`pnpm-lock.yaml`.
+This is the chosen live host. Create a **separate Web App** in hPanel for
+`portal.msapakistan.org` (`Websites → Create site → Web App`). Do not replace
+or change the existing WordPress site on `msapakistan.org`.
 
-Configure the build command as:
+### How a change goes live
+
+1. Push to `main`.
+2. GitHub Actions runs the type check, tests, build and database check.
+3. If all pass, the "Release to live" job moves the `live` branch to that commit.
+4. Hostinger deploys `live`. A failing check leaves `live`, and the portal, as is.
+
+Connect the app to the **`live`** branch, never `main`. The branch appears after
+the first passing push to `main`. To undo a release, use Hostinger's rollback,
+then revert the commit on `main`. Never push to `live` by hand.
+
+### App settings
+
+| Setting | Value |
+|---|---|
+| Node.js | 24 |
+| Branch | `live` |
+| Build command | `corepack enable && pnpm install --frozen-lockfile && pnpm build` |
+| Start command | `pnpm start` (entry file `dist/index.js`) |
+
+Environment variables (hPanel only, never in Git or chat):
+
+- `NODE_ENV=production`, `PORTAL_BASE_URL=https://portal.msapakistan.org`
+- `DATABASE_URL`, using the host and port hPanel shows. URL-encode special
+  characters in the username and password.
+- `JWT_SECRET` and `ELECTION_SECRET`: new random values of 32+ characters. Keep a
+  safe copy of `ELECTION_SECRET`; ballots can't be read without it.
+- `SUPER_ADMIN_EMAIL`
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `FROM_EMAIL`
+- `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`,
+  `S3_SECRET_ACCESS_KEY` for a **private** bucket (Cloudflare R2: endpoint
+  `https://<account-id>.r2.cloudflarestorage.com`, region `auto`)
+- `MEMBERSHIP_LETTER_TEMPLATE` and `LETTER_FONT_DIR`: absolute paths in a private
+  folder outside the app and outside `public_html`. Upload the files there by
+  hand. They must not be in this public repository.
+
+Hostinger builds each deployment in a new folder, so nothing may be kept inside
+the app folder.
+
+### Database
+
+Create a MySQL database and user in hPanel. Before the first deployment, and
+before any deployment that adds a file under `drizzle/`:
 
 ```bash
-corepack enable && pnpm install --frozen-lockfile && pnpm build
+DATABASE_URL=… pnpm db:migrate
 ```
 
-Configure the start command as `pnpm start`, the health-check path as
-`/health/live`, and the production environment variable `NODE_ENV=production`.
-Set `PORTAL_BASE_URL=https://portal.msapakistan.org` and a newly generated,
-private `JWT_SECRET` in hPanel. The server reads the port assigned by the
-hosting platform. Production now gives hPanel-injected variables precedence
-over a `.env` file; never upload or commit a local `.env`.
+Back up first. Migrations are deliberately not part of a deployment. In
+production the portal refuses to start when it can't read its tables.
 
-In hPanel, open **Databases → Management** (the menu label may vary), create a
-new MySQL database and user, and grant that user access to the new database.
-Use the database host and port shown by Hostinger; do not assume the host is
-`localhost`. Save the database name, username, and a strong password privately.
-In the Web App's environment settings, configure `DATABASE_URL` with the
-Hostinger MySQL connection details. URL-encode special characters in the
-username or password. Apply reviewed schema migrations from a trusted terminal
-with the production database configured (`pnpm db:push`); back up the database
-first and do not run migrations as part of every deployment.
+Members, cards and cases are saved as rows. Help desk, disciplinary, feedback,
+assets, CCC, module permissions and website content are saved in
+`portal_snapshots` (see `server/services/snapshotStore.ts`). A new module that
+keeps records in memory must register there and be imported in
+`server/_core/persistence.ts`. `GET /health/ready` lists records that could not
+be saved.
 
-Before switching real members to the portal, configure and test transactional
-email (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, and
-`FROM_EMAIL`) and private S3-compatible object storage for document uploads.
-Cloudflare R2 is supported with `S3_ENDPOINT` set to
-`https://<account-id>.r2.cloudflarestorage.com`, `S3_REGION=auto`, and the
-bucket name and access-key credentials provided by R2. Keep the bucket private;
-the application issues short-lived signed download URLs. Configure any OAuth
-or Apps Script integrations only if they are enabled for the production
-workflow. Enter secrets only in hPanel, not in Git or chat.
+Run **one** app instance: each instance holds the records in memory.
 
-Deploy the Web App, then verify `https://portal.msapakistan.org/health/live`
-returns HTTP 200, HTTPS is active, login and password setup work, database
-health is good, and email and upload flows pass end to end. Preserve the
-existing WordPress DNS and mail records; connect only the `portal` hostname
-using the DNS target shown by Hostinger.
+### Before real members use it
 
-Keep the first release to one app instance. The portal has process-local
-state/background work, and uploads need external durable storage. Before
-storing real member documents or personal information, confirm database and
-upload backup/restore procedures, verify which member/account workflows are
-persisted across restarts, and complete the organization's privacy and
-security checks. The Node.js web-app feature by itself does not configure
-these dependencies or make them durable.
+Check that `/health/live` returns 200, HTTPS works, and login, password setup,
+email, uploads and the membership letter work end to end. Test restoring a
+backup. Connect only the `portal` hostname, using the DNS target Hostinger
+shows; leave the WordPress and mail DNS records alone.
 
 ## Always-on hosting budget (USD)
 
@@ -217,7 +235,7 @@ Drizzle migrations apply cleanly to the selected TiDB version. Apply them
 from a trusted machine with `DATABASE_URL` set to the TiDB connection URL:
 
 ```bash
-pnpm db:push
+pnpm db:migrate
 ```
 
 Back up the database before schema changes. Do not run schema generation as an
@@ -338,7 +356,7 @@ cp .env.example .env
 # Edit .env with your values
 
 # Generate and apply schema migrations
-pnpm db:push
+pnpm db:migrate
 
 # Start development server
 pnpm dev
@@ -351,7 +369,8 @@ pnpm dev          # Start dev server
 pnpm build        # Build for production
 pnpm start        # Start production server
 pnpm test         # Run tests
-pnpm db:push      # Generate and apply Drizzle migrations
+pnpm db:generate  # Write a migration after a schema change
+pnpm db:migrate   # Apply migrations
 ```
 
 ---
@@ -418,7 +437,7 @@ CMD ["node", "dist/index.js"]
 
 ```bash
 # Generate and apply migrations (DATABASE_URL must be set)
-pnpm db:push
+pnpm db:migrate
 ```
 
 ### Backup

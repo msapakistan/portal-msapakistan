@@ -16,11 +16,11 @@ import {
   boolean,
   mysqlEnum,
   mysqlTable,
-  json,
   decimal,
   index,
   uniqueIndex,
 } from "drizzle-orm/mysql-core";
+import { json } from "./json";
 
 // ============================================================================
 // ACTIVITIES MODULE (§61-70)
@@ -165,7 +165,7 @@ export const activityReports = mysqlTable("activity_reports", {
 // DOCUMENT MANAGEMENT (§54-58)
 // ============================================================================
 
-export const documents = mysqlTable("documents", {
+export const documents = mysqlTable("org_documents", {
   id: int("id").autoincrement().primaryKey(),
   organizationId: int("organizationId"),
   title: varchar("title", { length: 255 }).notNull(),
@@ -493,7 +493,7 @@ export const announcements = mysqlTable("announcements", {
 }));
 
 // Notification Templates
-export const notificationTemplates = mysqlTable("notification_templates", {
+export const notificationTemplates = mysqlTable("communication_templates", {
   id: int("id").autoincrement().primaryKey(),
   name: varchar("name", { length: 255 }).notNull(),
   channel: mysqlEnum("channel", ["email", "sms", "push", "in_app"]).notNull(),
@@ -595,7 +595,8 @@ export const searchIndex = mysqlTable("search_index", {
   entityIdx: index("si_entity_idx").on(table.entityType, table.entityId),
   orgIdx: index("si_org_idx").on(table.organizationId),
   visIdx: index("si_vis_idx").on(table.visibility),
-  fulltextIdx: index("si_fulltext_idx").on(table.title, table.content),
+  // `content` is a text column, which MySQL can only index by prefix.
+  titleIdx: index("si_title_idx").on(table.title),
 }));
 
 // ============================================================================

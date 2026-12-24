@@ -6,7 +6,11 @@ if (!connectionString) {
 }
 
 export default defineConfig({
-  schema: "./drizzle/schema.ts",
+  // Every MySQL schema file. schema.cms.ts is a Postgres draft and is not used.
+  schema: [
+    "./drizzle/schema.ts",
+    "./drizzle/schema.!(cms).ts",
+  ],
   out: "./drizzle",
   dialect: "mysql",
   dbCredentials: {

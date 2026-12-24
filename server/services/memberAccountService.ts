@@ -2754,7 +2754,7 @@ export function applyStoreState(snapshot: MemberStoreSnapshot): void {
 // so there is always a local fallback if the database is temporarily
 // unreachable.
 
-import { loadStoreFromDb, saveStoreToDb } from "./memberStoreDb";
+import { loadMemberStoreFromDb, memberStoreUnsaved, saveMemberStoreToDb } from "./memberStoreDb";
 
 // Coalesce disk writes: a burst of mutations (e.g. login reconciliation =
 // upsertUser + issueSetupToken + recordLastSignIn) settles into ONE write per
@@ -2783,16 +2783,6 @@ function flushStoreToFile(): void {
   }
 }
 
-/** Write the current store state to MySQL (async, best-effort). */
-async function flushStoreToDb(): Promise<void> {
-  try {
-    const snapshot = snapshotStoreState();
-    await saveStoreToDb(snapshot);
-  } catch (error) {
-    log.error({ err: error }, "Failed to persist store to database");
-  }
-}
-
 /** Flush to both the JSON file and MySQL. */
 function flushStore(): void {
   persistQueued = false;
@@ -2801,7 +2791,7 @@ function flushStore(): void {
   // Sync write to JSON file (local backup)
   flushStoreToFile();
   // Async write to MySQL (durable storage)
-  void flushStoreToDb();
+  void saveMemberStoreToDb(snapshotStoreState).then(retryUnsaved);
 }
 
 /**
@@ -2836,36 +2826,45 @@ export function restoreStoreFromDisk(): void {
   }
 }
 
-/**
- * Restore the store from MySQL at boot. Falls back to the JSON file when
- * the database is unavailable or empty.
- */
-async function restoreStore(): Promise<void> {
-  if (!persistenceEnabled()) return;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
-  // Try MySQL first
-  try {
-    const dbSnapshot = await loadStoreFromDb();
-    if (dbSnapshot && dbSnapshot.users.length > 0) {
-      applyStoreState(dbSnapshot);
-      log.info({ users: dbSnapshot.users.length, cards: dbSnapshot.cards.length }, "Restored store from MySQL");
-      return;
-    }
-  } catch (error) {
-    log.warn({ err: error }, "MySQL load failed — trying JSON file");
-  }
-
-  // Fall back to JSON file
-  restoreStoreFromDisk();
+/** Try again shortly after a failed database write. */
+function retryUnsaved(): void {
+  if (!memberStoreUnsaved() || retryTimer) return;
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    void saveMemberStoreToDb(snapshotStoreState).then(retryUnsaved);
+  }, 30_000);
+  retryTimer.unref();
 }
 
-// Restore at module load (skipped under NODE_ENV=test), then apply the
-// SUPER_ADMIN_EMAIL bootstrap so ops can designate the first super admin.
-// When DATABASE_URL is configured the async MySQL load runs in the
-// background; the JSON file provides immediate state so the server can
-// start accepting requests before the DB round-trip completes.
+/**
+ * Load members from MySQL. Must finish before the server accepts requests.
+ * Throws when the database can't be read. A database without members takes
+ * over whatever the JSON file held.
+ */
+export async function loadMemberStore(): Promise<void> {
+  if (!persistenceEnabled()) return;
+  const saved = await loadMemberStoreFromDb();
+  if (saved) {
+    applyStoreState(saved);
+    log.info({ users: saved.users.length, cards: saved.cards.length }, "Restored store from MySQL");
+  } else {
+    await saveMemberStoreToDb(snapshotStoreState);
+  }
+}
+
+/** Wait until the latest change is in the database (graceful shutdown). */
+export async function flushMemberStore(): Promise<void> {
+  if (!persistenceEnabled()) return;
+  if (persistQueued || persistDirty) flushStoreToFile();
+  await saveMemberStoreToDb(snapshotStoreState);
+}
+
+// The JSON file gives local development its state at once. With a database
+// configured, server/_core/persistence.ts loads the saved members over it
+// before the server starts listening.
 restoreStoreFromDisk();
-void restoreStore().then(() => ensureBootstrapSuperAdmin());
 
 // Flush any pending write before the process exits, so the last mutation is
 // not lost on a graceful shutdown/restart (e.g. `tsx watch` restart).

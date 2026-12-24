@@ -12,11 +12,11 @@ import {
   boolean,
   mysqlEnum,
   mysqlTable,
-  json,
   decimal,
   index,
   uniqueIndex,
 } from "drizzle-orm/mysql-core";
+import { json } from "./json";
 
 // ============================================================================
 // RBAC (Role-Based Access Control)
@@ -143,7 +143,7 @@ export const organizationalUnits = mysqlTable(
 export type OrganizationalUnit = typeof organizationalUnits.$inferSelect;
 export type InsertOrganizationalUnit = typeof organizationalUnits.$inferInsert;
 
-export const institutions = mysqlTable("institutions", {
+export const institutions = mysqlTable("org_institutions", {
   id: int("id").autoincrement().primaryKey(),
   name: varchar("name", { length: 255 }).notNull(),
   shortName: varchar("shortName", { length: 100 }),

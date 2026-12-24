@@ -1,538 +1,195 @@
 /**
  * MySQL persistence for the member account store.
  *
- * Replaces the JSON-file snapshot with MySQL-backed load/save so issued cards,
- * member accounts and lifecycle cases survive server restarts without relying
- * on a fragile JSON blob.
+ * Members, documents, CV entries, lifecycle cases and cards are kept as rows
+ * in their own tables. A save writes only the rows that changed since the last
+ * one and removes the rows that are gone, one save at a time.
  *
- * Usage:
- *   - `loadStoreFromDb()` replaces `restoreStoreFromDisk()` at boot
- *   - `saveStoreToDb()` replaces `flushStore()` on every mutation
- *
- * Both functions are best-effort: a missing or misconfigured database simply
- * means the in-memory store is used without persistence (same as the legacy
- * JSON-file fallback).
+ * loadMemberStoreFromDb() throws when the database can't be read. It never
+ * reports "empty" for a failed read, because the caller would then start on an
+ * empty store and write that over the real records.
  */
-
-import { eq, inArray, and } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import {
   users,
   documents,
   cvEntries,
   lifecycleCases,
   memberCards,
-  configuration,
-  type User,
-  type Document,
-  type CvEntry,
-  type LifecycleCase,
-  type LifecycleEvidenceItem,
-  type LifecycleTimelineEvent,
-  type MemberCardRow,
+  portalSnapshots,
 } from "../../drizzle/schema";
 import type { MemberStoreSnapshot } from "./memberAccountService";
 import { childLogger } from "../_core/logger";
 
 const log = childLogger("MemberStoreDb");
 
-// ============================================================================
-// Helpers
-// ============================================================================
+/** Counters and settings that don't belong to one member. */
+const SETTINGS_ROW = "member-settings";
+type Settings = Pick<
+  MemberStoreSnapshot,
+  "nextUserId" | "nextDocId" | "nextCvEntryId" | "presidentSignatureUrl" | "privacy" | "cardValidity"
+>;
 
-/** Safely convert a value to a Date (handles strings from MySQL). */
-function toDate(v: unknown): Date | null {
-  if (v === null || v === undefined) return null;
-  if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : v;
-  if (typeof v === "string") {
-    const d = new Date(v);
-    return Number.isNaN(d.getTime()) ? null : d;
-  }
-  return null;
+type Row = Record<string, any>;
+type TableSpec = {
+  name: string;
+  table: any;
+  /** Column that identifies a row in the in-memory store. */
+  key: string;
+  rows: (snapshot: MemberStoreSnapshot) => Row[];
+};
+
+const TABLES: TableSpec[] = [
+  {
+    name: "users",
+    table: users,
+    key: "id",
+    // cnic and membershipId are unique: "" would collide, NULL does not.
+    rows: s => s.users.map(u => ({ ...u, cnic: u.cnic || null, membershipId: u.membershipId || null })),
+  },
+  { name: "documents", table: documents, key: "id", rows: s => s.docs },
+  { name: "cv_entries", table: cvEntries, key: "id", rows: s => s.cvEntries },
+  { name: "lifecycle_cases", table: lifecycleCases, key: "id", rows: s => s.lifecycleCases },
+  { name: "member_cards", table: memberCards, key: "userId", rows: s => s.cards },
+];
+
+/** What the database holds, per table: row key -> serialized row. */
+const saved = new Map<string, Map<number, string>>();
+let savedSettings: string | null = null;
+let loaded = false;
+let failed = false;
+let queue: Promise<void> = Promise.resolve();
+
+async function database() {
+  // Imported on use: db.ts imports memberAccountService, which imports this.
+  const { getDb } = await import("../db");
+  return getDb();
 }
 
-/** Parse a JSON column value that may already be an object or a string. */
-function parseJson<T>(v: unknown, fallback: T): T {
-  if (v === null || v === undefined) return fallback;
-  if (typeof v === "object") return v as T;
-  if (typeof v === "string") {
-    try {
-      return JSON.parse(v) as T;
-    } catch {
-      return fallback;
-    }
-  }
-  return fallback;
-}
-
-// ============================================================================
-// Load from MySQL
-// ============================================================================
+const settingsOf = (s: MemberStoreSnapshot): Settings => ({
+  nextUserId: s.nextUserId,
+  nextDocId: s.nextDocId,
+  nextCvEntryId: s.nextCvEntryId,
+  presidentSignatureUrl: s.presidentSignatureUrl,
+  privacy: s.privacy,
+  cardValidity: s.cardValidity,
+});
 
 /**
- * Load the full member store from MySQL. Returns null when the database is
- * unavailable or empty (caller falls back to an empty store or JSON file).
+ * Read the member store. Returns null when no database is configured or it
+ * holds no members yet; throws when it can't be read.
  */
-export async function loadStoreFromDb(): Promise<MemberStoreSnapshot | null> {
-  // Dynamic import breaks the db.ts -> memberAccountService -> memberStoreDb
-  // -> db.ts cycle: db.ts's `let _pool` is still in its temporal dead zone
-  // when the store restores itself at module load, so a static import of
-  // getPoolDirect() throws "Cannot access '_pool' before initialization".
-  const { getPoolDirect } = await import("../db");
-  const pool = getPoolDirect();
-  if (!pool) return null;
+export async function loadMemberStoreFromDb(): Promise<MemberStoreSnapshot | null> {
+  const db = await database();
+  if (!db) return null;
 
+  const [userRows, docs, cv, cases, cards, settingsRows] = await Promise.all([
+    db.select().from(users),
+    db.select().from(documents),
+    db.select().from(cvEntries),
+    db.select().from(lifecycleCases),
+    db.select().from(memberCards),
+    db.select().from(portalSnapshots).where(eq(portalSnapshots.name, SETTINGS_ROW)),
+  ]);
+  const settings: Partial<Settings> = settingsRows[0] ? JSON.parse(settingsRows[0].data) : {};
+  const snapshot = {
+    version: 1,
+    savedAt: new Date().toISOString(),
+    nextUserId: 1,
+    nextDocId: 1,
+    nextCvEntryId: 1,
+    presidentSignatureUrl: null,
+    ...settings,
+    users: userRows,
+    docs,
+    cvEntries: cv,
+    lifecycleCases: cases,
+    cards: cards.map(({ id: _id, createdAt: _c, updatedAt: _u, ...card }) => card),
+  } as unknown as MemberStoreSnapshot;
+
+  for (const spec of TABLES) {
+    saved.set(spec.name, new Map(spec.rows(snapshot).map(r => [r[spec.key], JSON.stringify(r)])));
+  }
+  savedSettings = settingsRows[0]?.data ?? null;
+  loaded = true;
+  return userRows.length > 0 ? snapshot : null;
+}
+
+/** Save what changed. Never throws; a failure is logged and retried on the next save. */
+export function saveMemberStoreToDb(snapshot: () => MemberStoreSnapshot): Promise<void> {
+  if (!loaded) return Promise.resolve();
+  queue = queue.then(() => save(snapshot()));
+  return queue;
+}
+
+async function save(snapshot: MemberStoreSnapshot): Promise<void> {
+  const written: Array<() => void> = [];
+  let skipped = 0;
   try {
-    const conn = await pool.getConnection();
-    try {
-      // ── Users ──────────────────────────────────────────────────────────
-      const [userRows] = await conn.query(
-        "SELECT * FROM users ORDER BY id ASC"
-      );
-      const dbUsers = (userRows as any[]).map(rowToUser);
+    const db = await database();
+    if (!db) throw new Error("Database is not available");
+    await db.transaction(async tx => {
+      for (const { name, table, key, rows } of TABLES) {
+        const known = saved.get(name) ?? new Map<number, string>();
+        saved.set(name, known);
+        const current = new Map(rows(snapshot).map(r => [r[key] as number, r]));
 
-      // ── Documents ──────────────────────────────────────────────────────
-      const [docRows] = await conn.query(
-        "SELECT * FROM documents ORDER BY id ASC"
-      );
-      const dbDocs = (docRows as any[]).map(rowToDocument);
-
-      // ── CV entries ─────────────────────────────────────────────────────
-      const [cvRows] = await conn.query(
-        "SELECT * FROM cv_entries ORDER BY id ASC"
-      );
-      const dbCvEntries = (cvRows as any[]).map(rowToCvEntry);
-
-      // ── Lifecycle cases ────────────────────────────────────────────────
-      const [lcRows] = await conn.query(
-        "SELECT * FROM lifecycle_cases ORDER BY id ASC"
-      );
-      const dbLifecycleCases = (lcRows as any[]).map(rowToLifecycleCase);
-
-      // ── Member cards ───────────────────────────────────────────────────
-      const [cardRows] = await conn.query(
-        "SELECT * FROM member_cards ORDER BY id ASC"
-      );
-      const dbCards = (cardRows as any[]).map(rowToCardRecord);
-
-      // ── Counters ───────────────────────────────────────────────────────
-      const maxUserId =
-        dbUsers.length > 0 ? Math.max(...dbUsers.map((u) => u.id)) + 1 : 1;
-      const maxDocId =
-        dbDocs.length > 0 ? Math.max(...dbDocs.map((d) => d.id)) + 1 : 1;
-      const maxCvId =
-        dbCvEntries.length > 0
-          ? Math.max(...dbCvEntries.map((c) => c.id)) + 1
-          : 1;
-
-      // ── President signature (from configuration table) ─────────────────
-      const [sigRows] = await conn.query(
-        "SELECT value FROM configuration WHERE `key` = ?",
-        ["presidentSignatureUrl"]
-      );
-      const sigRow = (sigRows as any[])[0];
-      const presidentSignatureUrl = sigRow?.value || null;
-
-      // ── Member privacy choices (JSON in the configuration table) ───────
-      const [privacyRows] = await conn.query(
-        "SELECT value FROM configuration WHERE `key` = ?",
-        ["memberPrivacy"]
-      );
-      let privacy: MemberStoreSnapshot["privacy"] = [];
-      try {
-        const raw = (privacyRows as any[])[0]?.value;
-        const parsed = raw ? JSON.parse(raw) : [];
-        privacy = Array.isArray(parsed) ? parsed : [];
-      } catch {
-        privacy = [];
+        for (const id of Array.from(known.keys())) {
+          if (current.has(id)) continue;
+          await tx.delete(table).where(eq(table[key], id));
+          written.push(() => known.delete(id));
+        }
+        for (const [id, row] of Array.from(current)) {
+          const data = JSON.stringify(row);
+          if (known.get(id) === data) continue;
+          try {
+            if (known.has(id)) await tx.update(table).set(row).where(eq(table[key], id));
+            else await tx.insert(table).values(row);
+            written.push(() => known.set(id, data));
+          } catch (error) {
+            // One bad row (too long, duplicate CNIC) must not block the rest.
+            if (!isRowError(error)) throw error;
+            skipped++;
+            log.error({ code: errorCode(error), table: name, row: id }, "Record could not be saved");
+          }
+        }
       }
-
-      return {
-        version: 1,
-        savedAt: new Date().toISOString(),
-        nextUserId: maxUserId,
-        nextDocId: maxDocId,
-        nextCvEntryId: maxCvId,
-        presidentSignatureUrl,
-        users: dbUsers,
-        docs: dbDocs,
-        cvEntries: dbCvEntries,
-        cards: dbCards,
-        lifecycleCases: dbLifecycleCases,
-        privacy,
-      };
-    } finally {
-      conn.release();
-    }
+      const settings = JSON.stringify(settingsOf(snapshot));
+      if (settings !== savedSettings) {
+        await tx
+          .insert(portalSnapshots)
+          .values({ name: SETTINGS_ROW, data: settings })
+          .onDuplicateKeyUpdate({ set: { data: settings } });
+        written.push(() => (savedSettings = settings));
+      }
+    });
+    // Only after the commit: a rolled-back row must be written again.
+    written.forEach(apply => apply());
+    failed = skipped > 0;
   } catch (error) {
-    log.warn({ err: error }, "Failed to load from database");
-    return null;
+    failed = true;
+    log.error({ code: errorCode(error), err: error }, "Could not save member records");
   }
 }
 
-// ============================================================================
-// Save to MySQL
-// ============================================================================
-
-/**
- * Persist the full member store snapshot to MySQL. Uses a transaction for
- * atomicity: delete-then-insert for each table.
- *
- * This is called from `persistStore()` in memberAccountService.ts, replacing
- * the JSON-file write.
- */
-export async function saveStoreToDb(snapshot: MemberStoreSnapshot): Promise<void> {
-  const { getPoolDirect } = await import("../db");
-  const pool = getPoolDirect();
-  if (!pool) return;
-
-  const conn = await pool.getConnection();
-  try {
-    await conn.beginTransaction();
-
-    // ── Users ──────────────────────────────────────────────────────────
-    await conn.query("DELETE FROM users");
-    if (snapshot.users.length > 0) {
-      // Batch insert in chunks of 100 to avoid packet-size limits
-      for (let i = 0; i < snapshot.users.length; i += 100) {
-        const chunk = snapshot.users.slice(i, i + 100);
-        const values = chunk.map((u) => userToRow(u));
-        const placeholders = values.map(() => "(?)").join(",");
-        await conn.query(
-          `INSERT INTO users VALUES ${placeholders}`,
-          values.map((v) => [v]).flat()
-        );
-      }
-    }
-
-    // ── Documents ──────────────────────────────────────────────────────
-    await conn.query("DELETE FROM documents");
-    if (snapshot.docs.length > 0) {
-      for (let i = 0; i < snapshot.docs.length; i += 100) {
-        const chunk = snapshot.docs.slice(i, i + 100);
-        const values = chunk.map((d) => documentToRow(d));
-        const placeholders = values.map(() => "(?)").join(",");
-        await conn.query(
-          `INSERT INTO documents VALUES ${placeholders}`,
-          values.map((v) => [v]).flat()
-        );
-      }
-    }
-
-    // ── CV entries ─────────────────────────────────────────────────────
-    await conn.query("DELETE FROM cv_entries");
-    if (snapshot.cvEntries.length > 0) {
-      for (let i = 0; i < snapshot.cvEntries.length; i += 100) {
-        const chunk = snapshot.cvEntries.slice(i, i + 100);
-        const values = chunk.map((c) => cvEntryToRow(c));
-        const placeholders = values.map(() => "(?)").join(",");
-        await conn.query(
-          `INSERT INTO cv_entries VALUES ${placeholders}`,
-          values.map((v) => [v]).flat()
-        );
-      }
-    }
-
-    // ── Lifecycle cases ────────────────────────────────────────────────
-    await conn.query("DELETE FROM lifecycle_cases");
-    if (snapshot.lifecycleCases.length > 0) {
-      for (let i = 0; i < snapshot.lifecycleCases.length; i += 100) {
-        const chunk = snapshot.lifecycleCases.slice(i, i + 100);
-        const values = chunk.map((lc) => lifecycleCaseToRow(lc));
-        const placeholders = values.map(() => "(?)").join(",");
-        await conn.query(
-          `INSERT INTO lifecycle_cases VALUES ${placeholders}`,
-          values.map((v) => [v]).flat()
-        );
-      }
-    }
-
-    // ── Member cards ───────────────────────────────────────────────────
-    await conn.query("DELETE FROM member_cards");
-    if (snapshot.cards.length > 0) {
-      for (let i = 0; i < snapshot.cards.length; i += 100) {
-        const chunk = snapshot.cards.slice(i, i + 100);
-        const values = chunk.map((c) => cardRecordToRow(c));
-        const placeholders = values.map(() => "(?)").join(",");
-        await conn.query(
-          `INSERT INTO member_cards VALUES ${placeholders}`,
-          values.map((v) => [v]).flat()
-        );
-      }
-    }
-
-    // ── President signature (configuration table) ──────────────────────
-    if (snapshot.presidentSignatureUrl !== undefined) {
-      await conn.query(
-        "INSERT INTO configuration (`key`, `value`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)",
-        ["presidentSignatureUrl", snapshot.presidentSignatureUrl || ""]
-      );
-    }
-
-    if (snapshot.privacy) {
-      await conn.query(
-        "INSERT INTO configuration (`key`, `value`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)",
-        ["memberPrivacy", JSON.stringify(snapshot.privacy)]
-      );
-    }
-
-    await conn.commit();
-  } catch (error) {
-    await conn.rollback().catch(() => {});
-    log.warn({ err: error }, "Failed to save to database");
-  } finally {
-    conn.release();
-  }
+function errorCode(error: any): string | undefined {
+  return error?.cause?.code ?? error?.code;
 }
 
-// ============================================================================
-// Row converters: MySQL row → in-memory type
-// ============================================================================
-
-function rowToUser(row: any): User {
-  return {
-    id: row.id,
-    openId: row.openId,
-    email: row.email,
-    name: row.name ?? null,
-    cnic: row.cnic ?? null,
-    phone: row.phone ?? null,
-    institution: row.institution ?? null,
-    degree: row.degree ?? null,
-    graduationYear: row.graduationYear ?? null,
-    localCouncilId: row.localCouncilId ?? null,
-    discipline: row.discipline ?? null,
-    yearOfStudy: row.yearOfStudy ?? null,
-    localCouncil: row.localCouncil ?? null,
-    membershipStatus: row.membershipStatus ?? "Pending",
-    membershipId: row.membershipId ?? null,
-    membershipStartDate: toDate(row.membershipStartDate),
-    membershipEndDate: toDate(row.membershipEndDate),
-    profilePhotoUrl: row.profilePhotoUrl ?? null,
-    bio: row.bio ?? null,
-    loginMethod: row.loginMethod ?? null,
-    role: row.role ?? "user",
-    officialPosition: row.officialPosition ?? null,
-    domain: row.domain ?? null,
-    moduleAccess: parseJson<string[]>(row.moduleAccess, []),
-    standingCommittee: row.standingCommittee ?? null,
-    termStart: toDate(row.termStart),
-    termEnd: toDate(row.termEnd),
-    affiliatedChapterId: row.affiliatedChapterId ?? null,
-    createdAt: toDate(row.createdAt) ?? new Date(),
-    updatedAt: toDate(row.updatedAt) ?? new Date(),
-    lastSignedIn: toDate(row.lastSignedIn),
-    passwordHash: row.passwordHash ?? null,
-    passwordSetupRequired: row.passwordSetupRequired ?? true,
-    setupTokenHash: row.setupTokenHash ?? null,
-    setupTokenExpiresAt: toDate(row.setupTokenExpiresAt),
-    setupTokenUsedAt: toDate(row.setupTokenUsedAt),
-    active: row.active ?? true,
-    sessionEpoch: row.sessionEpoch ?? 0,
-  };
+const ROW_ERRORS = new Set([
+  "ER_DUP_ENTRY",
+  "ER_DATA_TOO_LONG",
+  "ER_BAD_NULL_ERROR",
+  "ER_TRUNCATED_WRONG_VALUE",
+  "ER_TRUNCATED_WRONG_VALUE_FOR_FIELD",
+  "ER_WARN_DATA_OUT_OF_RANGE",
+  "WARN_DATA_TRUNCATED",
+]);
+function isRowError(error: unknown): boolean {
+  return ROW_ERRORS.has(errorCode(error) ?? "");
 }
 
-function rowToDocument(row: any): Document {
-  return {
-    id: row.id,
-    memberId: row.memberId,
-    type: row.type,
-    documentUrl: row.documentUrl,
-    documentKey: row.documentKey,
-    fileName: row.fileName ?? null,
-    generatedAt: toDate(row.generatedAt) ?? new Date(),
-    createdAt: toDate(row.createdAt) ?? new Date(),
-  };
-}
-
-function rowToCvEntry(row: any): CvEntry {
-  return {
-    id: row.id,
-    memberId: row.memberId,
-    type: row.type,
-    title: row.title,
-    description: row.description ?? null,
-    organization: row.organization ?? null,
-    startDate: toDate(row.startDate),
-    endDate: toDate(row.endDate),
-    isCurrent: row.isCurrent ?? false,
-    order: row.order ?? 0,
-    createdAt: toDate(row.createdAt) ?? new Date(),
-  };
-}
-
-function rowToLifecycleCase(row: any): LifecycleCase {
-  return {
-    id: row.id,
-    userId: row.userId,
-    membershipId: row.membershipId ?? "",
-    memberName: row.memberName ?? "",
-    action: row.action,
-    reason: row.reason,
-    description: row.description ?? null,
-    status: row.status ?? "pending",
-    evidence: parseJson<LifecycleEvidenceItem[]>(row.evidence, []),
-    requestedByName: row.requestedByName ?? null,
-    requestedByEmail: row.requestedByEmail ?? null,
-    requestedAt: toDate(row.requestedAt) ?? new Date(),
-    decidedByName: row.decidedByName ?? null,
-    decidedByEmail: row.decidedByEmail ?? null,
-    decidedAt: toDate(row.decidedAt),
-    decisionNotes: row.decisionNotes ?? null,
-    effectiveDate: toDate(row.effectiveDate),
-    notificationQueued: row.notificationQueued ?? false,
-    timeline: parseJson<LifecycleTimelineEvent[]>(row.timeline, []).map(
-      (e) => ({
-        ...e,
-        at: toDate(e.at) ?? new Date(),
-      })
-    ),
-    createdAt: toDate(row.createdAt) ?? new Date(),
-    updatedAt: toDate(row.updatedAt) ?? new Date(),
-  };
-}
-
-function rowToCardRecord(row: any): import("./memberAccountService").MemberCardRecord {
-  const sig = parseJson<{
-    dataUrl: string | null;
-    status: string;
-    submittedAt: string | null;
-    reviewedAt: string | null;
-  }>(row.holderSignature, {
-    dataUrl: null,
-    status: "none",
-    submittedAt: null,
-    reviewedAt: null,
-  });
-
-  return {
-    userId: row.userId,
-    version: row.version ?? 0,
-    holderSignature: {
-      dataUrl: sig.dataUrl ?? null,
-      status: (sig.status as any) ?? "none",
-      submittedAt: toDate(sig.submittedAt),
-      reviewedAt: toDate(sig.reviewedAt),
-    },
-    identitySnapshot: parseJson<any>(row.identitySnapshot, null),
-    reissueRequested: row.reissueRequested ?? false,
-    reissueRequestedAt: toDate(row.reissueRequestedAt),
-    issuedAt: toDate(row.issuedAt),
-    expiresAt: toDate(row.expiresAt),
-    verificationToken: row.verificationToken ?? null,
-  };
-}
-
-// ============================================================================
-// Row converters: in-memory type → MySQL row arrays
-// ============================================================================
-
-function userToRow(u: User): any[] {
-  return [
-    u.id,
-    u.openId,
-    u.email,
-    u.name,
-    u.cnic,
-    u.phone,
-    u.institution,
-    u.degree,
-    u.graduationYear,
-    u.localCouncilId,
-    u.discipline,
-    u.yearOfStudy,
-    u.localCouncil,
-    u.membershipStatus,
-    u.membershipId,
-    u.membershipStartDate,
-    u.membershipEndDate,
-    u.profilePhotoUrl,
-    u.bio,
-    u.loginMethod,
-    u.role,
-    u.officialPosition,
-    u.domain,
-    u.moduleAccess ? JSON.stringify(u.moduleAccess) : null,
-    u.createdAt,
-    u.updatedAt,
-    u.lastSignedIn,
-    u.passwordHash,
-    u.passwordSetupRequired,
-    u.setupTokenHash,
-    u.setupTokenExpiresAt,
-    u.setupTokenUsedAt,
-    u.active,
-    u.sessionEpoch,
-  ];
-}
-
-function documentToRow(d: Document): any[] {
-  return [
-    d.id,
-    d.memberId,
-    d.type,
-    d.documentUrl,
-    d.documentKey,
-    d.fileName,
-    d.generatedAt,
-    d.createdAt,
-  ];
-}
-
-function cvEntryToRow(c: CvEntry): any[] {
-  return [
-    c.id,
-    c.memberId,
-    c.type,
-    c.title,
-    c.description,
-    c.organization,
-    c.startDate,
-    c.endDate,
-    c.isCurrent,
-    c.order,
-    c.createdAt,
-  ];
-}
-
-function lifecycleCaseToRow(lc: LifecycleCase): any[] {
-  return [
-    lc.id,
-    lc.userId,
-    lc.membershipId,
-    lc.memberName,
-    lc.action,
-    lc.reason,
-    lc.description,
-    lc.status,
-    JSON.stringify(lc.evidence),
-    lc.requestedByName,
-    lc.requestedByEmail,
-    lc.requestedAt,
-    lc.decidedByName,
-    lc.decidedByEmail,
-    lc.decidedAt,
-    lc.decisionNotes,
-    lc.effectiveDate,
-    lc.notificationQueued,
-    JSON.stringify(lc.timeline),
-    lc.createdAt,
-    lc.updatedAt,
-  ];
-}
-
-function cardRecordToRow(c: import("./memberAccountService").MemberCardRecord): any[] {
-  return [
-    null, // auto-increment id
-    c.userId,
-    c.version,
-    JSON.stringify(c.holderSignature),
-    c.identitySnapshot ? JSON.stringify(c.identitySnapshot) : null,
-    c.reissueRequested,
-    c.reissueRequestedAt,
-    c.issuedAt,
-    c.expiresAt,
-    c.verificationToken,
-    new Date(), // createdAt
-    new Date(), // updatedAt
-  ];
+/** True when the latest member change is not in the database. */
+export function memberStoreUnsaved(): boolean {
+  return failed;
 }

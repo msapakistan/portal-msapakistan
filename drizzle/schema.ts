@@ -2,13 +2,15 @@ import {
   int,
   varchar,
   text,
+  mediumtext,
+  longtext,
   timestamp,
   boolean,
   mysqlEnum,
   mysqlTable,
-  json,
   index,
 } from "drizzle-orm/mysql-core";
+import { json } from "./json";
 
 /**
  * MSAP Member Portal - Clean Schema
@@ -46,7 +48,8 @@ export const users = mysqlTable(
     membershipId: varchar("membershipId", { length: 50 }).unique(),
     membershipStartDate: timestamp("membershipStartDate"),
     membershipEndDate: timestamp("membershipEndDate"),
-    profilePhotoUrl: varchar("profilePhotoUrl", { length: 500 }),
+    // Holds an uploaded photo as a data URL, or a link.
+    profilePhotoUrl: mediumtext("profilePhotoUrl"),
     bio: text("bio"),
     loginMethod: varchar("loginMethod", { length: 64 }),
     role: mysqlEnum("role", ["user", "admin", "superadmin", "official"]).default("user"),
@@ -288,7 +291,7 @@ export const documents = mysqlTable(
       "Appointment Letter",
       "Other",
     ]).notNull(),
-    documentUrl: varchar("documentUrl", { length: 500 }).notNull(),
+    documentUrl: mediumtext("documentUrl").notNull(),
     documentKey: varchar("documentKey", { length: 255 }).notNull(),
     fileName: varchar("fileName", { length: 255 }),
     generatedAt: timestamp("generatedAt").defaultNow(),
@@ -345,6 +348,17 @@ export const configuration = mysqlTable("configuration", {
 
 export type Configuration = typeof configuration.$inferSelect;
 export type InsertConfiguration = typeof configuration.$inferInsert;
+
+// ============ PORTAL SNAPSHOTS ============
+// One JSON document per module that keeps its records in memory (help desk,
+// disciplinary, feedback, assets, CCC, module permissions, website content).
+// See server/services/snapshotStore.ts.
+
+export const portalSnapshots = mysqlTable("portal_snapshots", {
+  name: varchar("name", { length: 64 }).primaryKey(),
+  data: longtext("data").notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
 
 // ============ AUDIT LOG ============
 
