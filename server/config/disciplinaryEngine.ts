@@ -22,7 +22,7 @@ export const disciplinaryEngine = {
         respondentId: input.respondentId, respondentName: input.respondentName,
         organizationId: input.organizationId, createdBy: input.createdBy,
       });
-      return { id: Number((result as any)[0].insertId), caseNumber };
+      return { id: Number(result.insertId), caseNumber };
     } catch { return null; }
   },
 
@@ -104,7 +104,7 @@ export const safeguardingEngine = {
         affectedPersonId: input.affectedPersonId, affectedPersonName: input.affectedPersonName,
         organizationId: input.organizationId, createdBy: input.createdBy,
       });
-      return { id: Number((result as any)[0].insertId), incidentNumber };
+      return { id: Number(result.insertId), incidentNumber };
     } catch { return null; }
   },
 
@@ -165,7 +165,7 @@ export const feedbackEngine = {
         submitterId: input.submitterId, isAnonymous: input.isAnonymous ?? false,
         organizationId: input.organizationId, createdBy: input.createdBy,
       });
-      return { id: Number((result as any)[0].insertId) };
+      return { id: Number(result.insertId) };
     } catch { return null; }
   },
 
@@ -215,7 +215,7 @@ export const helpdeskEngine = {
         category: input.category, priority: (input.priority as any) ?? "medium",
         requesterId: input.requesterId, organizationId: input.organizationId, createdBy: input.createdBy,
       });
-      return { id: Number((result as any)[0].insertId), ticketNumber };
+      return { id: Number(result.insertId), ticketNumber };
     } catch { return null; }
   },
 
@@ -285,7 +285,7 @@ export const inventoryEngine = {
         purchasePrice: input.purchasePrice ? String(input.purchasePrice) : undefined,
         location: input.location, organizationId: input.organizationId, createdBy: input.createdBy,
       });
-      return { id: Number((result as any)[0].insertId) };
+      return { id: Number(result.insertId) };
     } catch { return null; }
   },
 
@@ -352,7 +352,7 @@ export const travelEngine = {
         travelMode: input.travelMode, estimatedCost: input.estimatedCost ? String(input.estimatedCost) : undefined,
         requesterId: input.requesterId, organizationId: input.organizationId, createdBy: input.createdBy,
       } as any);
-      return { id: Number((result as any)[0].insertId) };
+      return { id: Number(result.insertId) };
     } catch { return null; }
   },
 

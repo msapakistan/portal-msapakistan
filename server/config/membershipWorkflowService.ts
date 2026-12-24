@@ -184,7 +184,7 @@ export async function submitMembershipApplication(input: {
     status: "pending",
   });
 
-  const applicationId = Number((result as any)[0].insertId);
+  const applicationId = Number(result.insertId);
 
   // ── START WORKFLOW ────────────────────────────────────────────
   const workflowResult = await startWorkflow(
@@ -337,7 +337,7 @@ export async function approveMembership(
     role: "user",
   });
 
-  const userId = Number((userResult as any)[0].insertId);
+  const userId = Number(userResult.insertId);
 
   // ── CREATE MEMBER CARD ────────────────────────────────────────
   await db.insert(memberCards).values({
@@ -603,7 +603,7 @@ export const memberLifecycleEngine = {
         membershipType: input.membershipType ?? "ordinary",
         status: "submitted" as any,
       });
-      return { id: Number((result as any)[0].insertId) };
+      return { id: Number(result.insertId) };
     } catch { return null; }
   },
 
@@ -668,7 +668,7 @@ export const onboardingEngine = {
         required: input.required ?? true, order: input.order ?? 0,
         membershipType: input.membershipType,
       });
-      return { id: Number((result as any)[0].insertId) };
+      return { id: Number(result.insertId) };
     } catch { return null; }
   },
 

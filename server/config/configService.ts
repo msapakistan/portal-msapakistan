@@ -164,13 +164,13 @@ export async function setConfig(
 
   try {
     // Try to update first
-    const result = await store.db
+    const [result] = await store.db
       .update(store.configuration)
       .set({ value, ...(category ? { category } : {}) })
       .where(eq(store.configuration.key, key));
 
     // If no rows were affected, insert
-    if (!result || (result as any).affectedRows === 0) {
+    if (result.affectedRows === 0) {
       await store.db.insert(store.configuration).values({
         key,
         value,

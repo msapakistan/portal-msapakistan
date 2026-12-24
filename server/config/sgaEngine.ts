@@ -112,7 +112,7 @@ export async function proposeSGA(
       createdById: input.createdById,
     });
 
-    const id = Number((result as any)[0].insertId);
+    const id = Number(result.insertId);
 
     await logAuditEvent({
       userId: input.createdById,

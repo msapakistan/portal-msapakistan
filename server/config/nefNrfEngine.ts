@@ -102,7 +102,7 @@ export const nefNrfEngine = {
         createdBy: input.submittedById,
         organizationId: input.organizationId,
       } as any);
-      return { id: Number((result as any)[0].insertId) };
+      return { id: Number(result.insertId) };
     } catch {
       return null;
     }
@@ -210,7 +210,7 @@ export const nefNrfEngine = {
         updatedAt: new Date(),
       }).where(eq(activities.id, input.activityId));
 
-      return { id: Number((result as any)[0].insertId) };
+      return { id: Number(result.insertId) };
     } catch {
       return null;
     }

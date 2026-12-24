@@ -132,7 +132,7 @@ export async function createPipeline(
       createdBy: input.createdBy,
     });
 
-    const id = Number((result as any)[0].insertId);
+    const id = Number(result.insertId);
     console.log(`[Pipeline] Created pipeline "${input.name}" (#${id}).`);
 
     await logAuditEvent({
@@ -301,7 +301,7 @@ export async function triggerPipeline(
       approvalChain: approvalSteps as any,
     });
 
-    const instanceId = Number((instanceResult as any)[0].insertId);
+    const instanceId = Number(instanceResult.insertId);
 
     await logAuditEvent({
       action: "pipeline.triggered",
@@ -388,7 +388,7 @@ async function executePipelineSteps(
           metadata: { pipelineInstanceId: instanceId, mappedData },
           startedBy: null,
         });
-        workflowInstanceId = Number((wfResult as any)[0].insertId);
+        workflowInstanceId = Number(wfResult.insertId);
 
         steps[2].status = "completed";
         steps[2].completedAt = new Date().toISOString();
@@ -849,7 +849,7 @@ export async function createApprovalChain(
       createdBy,
     });
 
-    const id = Number((result as any)[0].insertId);
+    const id = Number(result.insertId);
     console.log(`[Pipeline] Created approval chain "${chainConfig.name}" (#${id}).`);
     return { id };
   } catch (error) {

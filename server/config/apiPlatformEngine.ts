@@ -50,7 +50,7 @@ export const apiPlatformEngine = {
         rateLimit: input.rateLimit ?? 1000,
         expiresAt: input.expiresAt,
       });
-      return { id: Number((result as any)[0].insertId), key: rawKey, prefix };
+      return { id: Number(result.insertId), key: rawKey, prefix };
     } catch { return null; }
   },
 
@@ -103,7 +103,7 @@ export const apiPlatformEngine = {
         rateLimit: oldKey.rateLimit,
         expiresAt: oldKey.expiresAt,
       });
-      return { id: Number((result as any)[0].insertId), key: rawKey, prefix };
+      return { id: Number(result.insertId), key: rawKey, prefix };
     } catch { return null; }
   },
 
@@ -179,7 +179,7 @@ export const integrationsEngine = {
         config: input.config, webhookUrl: input.webhookUrl,
         createdBy: input.createdBy,
       } as any);
-      return { id: Number((result as any)[0].insertId) };
+      return { id: Number(result.insertId) };
     } catch { return null; }
   },
 

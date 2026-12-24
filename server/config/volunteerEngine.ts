@@ -26,7 +26,7 @@ export const volunteerEngine = {
         maxVolunteers: input.maxVolunteers,
         organizationId: input.organizationId, createdBy: input.createdBy,
       } as any);
-      return { id: Number((result as any)[0].insertId) };
+      return { id: Number(result.insertId) };
     } catch { return null; }
   },
 

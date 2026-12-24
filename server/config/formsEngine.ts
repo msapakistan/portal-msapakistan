@@ -58,7 +58,7 @@ export async function createForm(input: CreateFormInput): Promise<{ id: number }
       status: "draft",
     });
 
-    const formId = Number((result as any)[0].insertId);
+    const formId = Number(result.insertId);
     console.log(`[Forms] Created form "${input.name}" (#${formId}).`);
     return { id: formId };
   } catch (error) {
@@ -214,7 +214,7 @@ export async function addFormField(
       width: input.width,
     });
 
-    return { id: Number((result as any)[0].insertId) };
+    return { id: Number(result.insertId) };
   } catch (error) {
     console.error("[Forms] Failed to add field:", error);
     return null;
@@ -283,7 +283,7 @@ export async function submitForm(
       status: "submitted",
     });
 
-    const submissionId = Number((result as any)[0].insertId);
+    const submissionId = Number(result.insertId);
 
     await logAuditEvent({
       userId: submittedBy,
@@ -578,7 +578,7 @@ export async function createEnhancedField(
       width: input.width ?? "full",
     });
 
-    const fieldId = Number((fieldResult as any)[0].insertId);
+    const fieldId = Number(fieldResult.insertId);
 
     // Insert extended builder info if custom type
     let infoId = fieldId;
@@ -615,7 +615,7 @@ export async function createEnhancedField(
         readOnly: input.readOnly ?? false,
         hidden: input.hidden ?? false,
       });
-      infoId = Number((infoResult as any)[0].insertId);
+      infoId = Number(infoResult.insertId);
     }
 
     console.log(`[FormsBuilder] Created field "${input.name}" (#${fieldId}, info #${infoId}).`);
@@ -817,7 +817,7 @@ export async function createFormTemplate(
       createdBy: input.createdBy,
     });
 
-    const id = Number((result as any)[0].insertId);
+    const id = Number(result.insertId);
     console.log(`[FormsBuilder] Created template "${input.name}" (#${id}).`);
     return { id };
   } catch (error) {
@@ -857,7 +857,7 @@ export async function applyTemplate(
       createdBy,
     });
 
-    const formId = Number((formResult as any)[0].insertId);
+    const formId = Number(formResult.insertId);
 
     // Add fields from template
     for (const fieldDef of def.fields ?? []) {
@@ -1114,7 +1114,7 @@ export async function createValidationRule(
       createdBy: input.createdBy,
     });
 
-    const id = Number((result as any)[0].insertId);
+    const id = Number(result.insertId);
     console.log(`[FormsBuilder] Created validation rule "${input.name}" (#${id}).`);
     return { id };
   } catch (error) {
@@ -1393,7 +1393,7 @@ export async function duplicateFormField(
       width: original.width ?? undefined,
     });
 
-    return { id: Number((result as any)[0].insertId) };
+    return { id: Number(result.insertId) };
   } catch (error) {
     console.error("[FormsBuilder] Failed to duplicate field:", error);
     return null;

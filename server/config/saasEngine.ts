@@ -134,7 +134,7 @@ export const saasEngine = {
         trialEndsAt: trialEnds,
       });
 
-      const orgId = Number((result as any)[0].insertId);
+      const orgId = Number(result.insertId);
 
       // Create onboarding steps
       const steps = ["organization_info", "branding", "modules", "invite_admins", "configure_governance", "launch"];
@@ -302,7 +302,7 @@ export const saasEngine = {
         periodEnd: input.periodEnd,
         dueDate: input.dueDate,
       });
-      return { id: Number((result as any)[0].insertId), invoiceNumber };
+      return { id: Number(result.insertId), invoiceNumber };
     } catch { return null; }
   },
 

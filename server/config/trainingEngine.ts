@@ -24,7 +24,7 @@ export const trainingEngine = {
         maxEnrollments: input.maxEnrollments, passingScore: input.passingScore,
         organizationId: input.organizationId, createdBy: input.createdBy,
       } as any);
-      return { id: Number((result as any)[0].insertId) };
+      return { id: Number(result.insertId) };
     } catch { return null; }
   },
 
@@ -100,7 +100,7 @@ export const skillsEngine = {
         userId: input.userId, skillName: input.skillName,
         category: input.category, proficiency: (input.proficiency as any) ?? "intermediate",
       } as any);
-      return { id: Number((result as any)[0].insertId) };
+      return { id: Number(result.insertId) };
     } catch { return null; }
   },
 

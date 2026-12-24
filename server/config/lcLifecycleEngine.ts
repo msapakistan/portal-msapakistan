@@ -331,7 +331,7 @@ export async function createLC(
       logoUrl: input.logoUrl,
     });
 
-    const id = Number((result as any)[0].insertId);
+    const id = Number(result.insertId);
 
     // Also create organizational unit for NGA/SGA participation
     await db.insert(organizationalUnits).values({

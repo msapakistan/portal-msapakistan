@@ -23,7 +23,7 @@ export const applicationPlatformEngine = {
         formSchema: input.formSchema, workflowId: input.workflowId,
         organizationId: input.organizationId, createdBy: input.createdBy,
       } as any);
-      return { id: Number((result as any)[0].insertId) };
+      return { id: Number(result.insertId) };
     } catch { return null; }
   },
 
@@ -38,7 +38,7 @@ export const applicationPlatformEngine = {
         definitionId: input.definitionId, applicantId: input.applicantId,
         formData: input.formData, organizationId: input.organizationId,
       });
-      return { id: Number((result as any)[0].insertId) };
+      return { id: Number(result.insertId) };
     } catch { return null; }
   },
 

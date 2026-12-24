@@ -152,7 +152,7 @@ export async function createNGA(
       createdById: input.createdById,
     });
 
-    const id = Number((result as any)[0].insertId);
+    const id = Number(result.insertId);
 
     // Create default agenda items
     await createDefaultAgenda(id);
@@ -367,7 +367,7 @@ export async function registerDelegation(
       status: "registered",
     });
 
-    const id = Number((result as any)[0].insertId);
+    const id = Number(result.insertId);
 
     // Recalculate quorum
     await recalculateQuorum(meetingId);
@@ -645,7 +645,7 @@ export async function addAgendaItem(
       timeAllotted: options.timeAllotted,
     });
 
-    return { id: Number((result as any)[0].insertId) };
+    return { id: Number(result.insertId) };
   } catch (error) {
     console.error("[NGA] Failed to add agenda item:", error);
     return null;

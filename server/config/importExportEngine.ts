@@ -24,7 +24,7 @@ export const importEngine = {
         mapping: input.mapping,
         organizationId: input.organizationId, createdBy: input.createdBy,
       } as any);
-      return { id: Number((result as any)[0].insertId) };
+      return { id: Number(result.insertId) };
     } catch { return null; }
   },
 
@@ -86,7 +86,7 @@ export const exportEngine = {
         filters: input.filters,
         organizationId: input.organizationId, createdBy: input.createdBy,
       } as any);
-      return { id: Number((result as any)[0].insertId) };
+      return { id: Number(result.insertId) };
     } catch { return null; }
   },
 

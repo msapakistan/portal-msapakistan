@@ -20,7 +20,7 @@ export const projectsEngine = {
         endDate: input.endDate, budget: input.budget ? String(input.budget) : undefined,
         ownerId: input.ownerId, createdBy: input.createdBy,
       });
-      return { id: Number((result as any)[0].insertId) };
+      return { id: Number(result.insertId) };
     } catch { return null; }
   },
 
@@ -35,7 +35,7 @@ export const projectsEngine = {
         assignedTo: input.assignedTo, dueDate: input.dueDate,
         priority: (input.priority as any) ?? "medium", createdBy: input.createdBy,
       });
-      return { id: Number((result as any)[0].insertId) };
+      return { id: Number(result.insertId) };
     } catch { return null; }
   },
 

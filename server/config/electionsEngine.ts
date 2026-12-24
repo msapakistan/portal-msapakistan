@@ -147,7 +147,7 @@ export async function createElection(
       createdById,
     });
 
-    const electionId = Number((result as any)[0].insertId);
+    const electionId = Number(result.insertId);
 
     await logAuditEvent({
       userId: createdById,
@@ -370,7 +370,7 @@ export async function nominateCandidate(
       status: "nominated",
     });
 
-    const candidateId = Number((result as any)[0].insertId);
+    const candidateId = Number(result.insertId);
 
     await logAuditEvent({
       action: "election.candidate_nominated",
@@ -632,7 +632,7 @@ export async function castBallot(
       userId: input.voterId,
       action: "election.ballot_cast",
       entityType: "ballot",
-      entityId: Number((result as any)[0].insertId),
+      entityId: Number(result.insertId),
       after: { electionId: input.electionId },
       // Note: ballot content is NOT logged for secrecy
     });
@@ -791,7 +791,7 @@ export async function countVotes(
       method,
     });
 
-    const resultId = Number((result as any)[0].insertId);
+    const resultId = Number(result.insertId);
 
     // Update election status
     await db
@@ -889,7 +889,7 @@ export async function fileDispute(
       status: "filed",
     });
 
-    const disputeId = Number((result as any)[0].insertId);
+    const disputeId = Number(result.insertId);
 
     await logAuditEvent({
       userId: filedBy,

@@ -419,7 +419,7 @@ export async function secureCastBallot(
       method: (election.votingMethod as any)?.type ?? "plurality",
     });
 
-    const ballotId = Number((result as any)[0].insertId);
+    const ballotId = Number(result.insertId);
 
     // Audit trail (without revealing vote content)
     await logAuditEvent({

@@ -27,7 +27,7 @@ export const meetingsEngine = {
         quorum: input.quorum, agenda: input.agenda,
         organizationId: input.organizationId, createdBy: input.createdBy,
       } as any);
-      return { id: Number((result as any)[0].insertId) };
+      return { id: Number(result.insertId) };
     } catch { return null; }
   },
 

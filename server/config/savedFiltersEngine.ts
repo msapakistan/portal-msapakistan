@@ -29,7 +29,7 @@ export const savedFiltersEngine = {
         sortBy: input.sortBy, sortOrder: (input.sortOrder as any) ?? "asc",
         isDefault: input.isDefault ?? false, isShared: input.isShared ?? false,
       });
-      return { id: Number((result as any)[0].insertId) };
+      return { id: Number(result.insertId) };
     } catch { return null; }
   },
 

@@ -31,7 +31,7 @@ export const communicationsEngine = {
         targetAudience: input.targetAudience, organizationId: input.organizationId,
         createdBy: input.createdBy, status: "draft",
       });
-      return { id: Number((result as any)[0].insertId) };
+      return { id: Number(result.insertId) };
     } catch { return null; }
   },
 
@@ -58,7 +58,7 @@ export const communicationsEngine = {
         name: input.name, channel: input.channel as any,
         subject: input.subject, body: input.body, variables: input.variables,
       });
-      return { id: Number((result as any)[0].insertId) };
+      return { id: Number(result.insertId) };
     } catch { return null; }
   },
 

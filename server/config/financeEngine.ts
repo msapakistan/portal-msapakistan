@@ -30,7 +30,7 @@ export const financeEngine = {
         totalBudget: String(input.totalBudget),
         organizationId: input.organizationId, createdBy: input.createdBy,
       });
-      return { id: Number((result as any)[0].insertId) };
+      return { id: Number(result.insertId) };
     } catch { return null; }
   },
 
@@ -48,7 +48,7 @@ export const financeEngine = {
         accountId: input.accountId, budgetId: input.budgetId,
         organizationId: input.organizationId, createdBy: input.createdBy,
       });
-      return { id: Number((result as any)[0].insertId) };
+      return { id: Number(result.insertId) };
     } catch { return null; }
   },
 
@@ -67,7 +67,7 @@ export const financeEngine = {
         description: input.description, category: input.category,
         receiptUrls: input.receiptUrls, organizationId: input.organizationId,
       });
-      return { id: Number((result as any)[0].insertId) };
+      return { id: Number(result.insertId) };
     } catch { return null; }
   },
 

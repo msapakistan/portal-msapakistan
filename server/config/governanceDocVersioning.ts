@@ -102,7 +102,7 @@ export async function createDocumentVersion(
       createdBy: input.createdBy,
     });
 
-    const id = Number((result as any)[0].insertId);
+    const id = Number(result.insertId);
 
     await logAuditEvent({
       userId: input.createdBy,

@@ -527,7 +527,7 @@ export async function recordDecision(input: {
       metadata: input.metadata,
     });
 
-    const id = Number((result as any)[0].insertId);
+    const id = Number(result.insertId);
 
     await logAuditEvent({
       action: "governance.decision_recorded",

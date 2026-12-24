@@ -122,6 +122,48 @@ describe.skipIf(!url)("records in the database", () => {
     expect(p.cmsEngine.getRevisions("page", page.id)).toHaveLength(1);
   });
 
+  it("returns the id of a record it has just created", async () => {
+    vi.resetModules();
+    const { financeEngine } = await import("../config/financeEngine");
+    const { plenaryEngine } = await import("../config/plenaryEngine");
+    const { createForm } = await import("../config/formsEngine");
+
+    const budget = await financeEngine.createBudget({ name: "Budget", fiscalYear: "2026-27", totalBudget: 1000 });
+    const claim = await financeEngine.submitExpense({ userId: 1, title: "Travel", totalAmount: 50 });
+    const session = await plenaryEngine.createSession({
+      title: "Session",
+      scheduledStart: new Date("2027-01-01T09:00:00Z"),
+      scheduledEnd: new Date("2027-01-01T17:00:00Z"),
+      chairId: 1,
+      secretaryId: 2,
+    });
+    const form = await createForm({ name: "Form", usageType: "general", createdBy: 1 });
+
+    for (const [table, created] of [
+      ["finance_budgets", budget],
+      ["expense_claims", claim],
+      ["plenary_sessions", session],
+      ["forms", form],
+    ] as const) {
+      const [rows] = await conn.query<mysql.RowDataPacket[]>(`SELECT MAX(id) AS id FROM ${table}`);
+      expect(created?.id, table).toBeGreaterThan(0);
+      expect(created?.id, table).toBe(rows[0].id);
+    }
+  });
+
+  it("saves a setting that has no row yet, then updates it", async () => {
+    vi.resetModules();
+    const { getConfig, setConfig } = await import("../config/configService");
+    const key = "test.new_setting";
+    await conn.query("DELETE FROM configuration WHERE `key` = ?", [key]);
+    await setConfig(key, "first", "test");
+    await setConfig(key, "second", "test");
+    const [rows] = await conn.query<mysql.RowDataPacket[]>("SELECT value FROM configuration WHERE `key` = ?", [key]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].value).toBe("second");
+    expect(await getConfig(key)).toBe("second");
+  });
+
   it("refuses to report an unreadable database as empty", async () => {
     vi.resetModules();
     process.env.DATABASE_URL = "mysql://nobody:wrong@127.0.0.1:1/none";

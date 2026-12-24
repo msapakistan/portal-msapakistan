@@ -479,7 +479,7 @@ export async function markAsRead(
   const db = getDb();
   if (!db) return { updated: 0 };
 
-  const result = await db
+  const [result] = await db
     .update(inAppNotifications)
     .set({ read: true, readAt: new Date() })
     .where(
@@ -489,7 +489,7 @@ export async function markAsRead(
       )
     );
 
-  return { updated: (result as any).affectedRows ?? 0 };
+  return { updated: result.affectedRows };
 }
 
 /**

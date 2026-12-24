@@ -26,7 +26,7 @@ export const institutionEngine = {
         website: input.website, contactEmail: input.contactEmail,
         contactPhone: input.contactPhone, address: input.address,
       } as any);
-      return { id: Number((result as any)[0].insertId) };
+      return { id: Number(result.insertId) };
     } catch { return null; }
   },
 

@@ -32,7 +32,7 @@ export const documentsEngine = {
         visibility: (input.visibility as any) ?? "members_only",
         organizationId: input.organizationId, tags: input.tags, createdBy: input.createdBy,
       });
-      const id = Number((result as any)[0].insertId);
+      const id = Number(result.insertId);
       await logAuditEvent({ userId: input.createdBy, action: "document.created", entityType: "document", entityId: id });
       return { id };
     } catch { return null; }

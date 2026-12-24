@@ -33,7 +33,7 @@ export const chaptersEngine = {
         type: (input.type as any) ?? "candidate",
         organizationId: input.organizationId, createdBy: input.createdBy,
       });
-      return { id: Number((result as any)[0].insertId) };
+      return { id: Number(result.insertId) };
     } catch { return null; }
   },
 

@@ -40,7 +40,7 @@ export const impersonationEngine = {
         actionsPerformed: [],
       });
 
-      const sessionId = Number((result as any)[0].insertId);
+      const sessionId = Number(result.insertId);
 
       await logAuditEvent({
         userId: input.administratorId,

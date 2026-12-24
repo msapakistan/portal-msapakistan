@@ -88,7 +88,7 @@ export const plenaryEngine = {
         status: "scheduled",
         rules: { ...(await getDefaultRules()), ...input.rules } as any,
       });
-      return { id: Number((result as any)[0].insertId) };
+      return { id: Number(result.insertId) };
     } catch {
       return null;
     }
@@ -151,7 +151,7 @@ export const plenaryEngine = {
         proposedById: input.proposedById,
         timeAllotted: input.timeAllotted,
       });
-      return { id: Number((result as any)[0].insertId) };
+      return { id: Number(result.insertId) };
     } catch {
       return null;
     }
@@ -178,7 +178,7 @@ export const plenaryEngine = {
         amendmentTo: input.amendmentTo,
         amendmentPosition: input.amendmentPosition as any,
       });
-      return { id: Number((result as any)[0].insertId) };
+      return { id: Number(result.insertId) };
     } catch {
       return null;
     }
@@ -262,7 +262,7 @@ export const plenaryEngine = {
         decidedAt: new Date(),
       }).where(eq(motions.id, motionId));
 
-      return { id: Number((result as any)[0].insertId), adopted };
+      return { id: Number(result.insertId), adopted };
     } catch {
       return null;
     }
@@ -290,7 +290,7 @@ export const plenaryEngine = {
         assignedTo: input.assignedTo,
         implementationDeadline: input.implementationDeadline,
       });
-      return { id: Number((result as any)[0].insertId) };
+      return { id: Number(result.insertId) };
     } catch {
       return null;
     }
@@ -370,7 +370,7 @@ export const plenaryEngine = {
         status: input.adopted ? "adopted" : "rejected",
         decidedAt: new Date(),
       }).where(eq(motions.id, input.motionId));
-      return { id: Number((result as any)[0].insertId) };
+      return { id: Number(result.insertId) };
     } catch {
       return null;
     }
@@ -458,7 +458,7 @@ export async function addSpeaker(
     ).limit(1);
     if (!list) {
       const [newList] = await db.insert(speakerLists).values({ sessionId, motionId: motionId ?? null, isOpen: true });
-      list = { id: Number((newList as any)[0].insertId), sessionId, motionId: motionId ?? null, isOpen: true, closedAt: null, createdAt: new Date() };
+      list = { id: Number(newList.insertId), sessionId, motionId: motionId ?? null, isOpen: true, closedAt: null, createdAt: new Date() };
     }
     const [maxOrder] = await db.select({ maxOrder: speakerEntries.scheduledOrder }).from(speakerEntries).where(eq(speakerEntries.listId, list.id)).orderBy(desc(speakerEntries.scheduledOrder)).limit(1);
     const position = (maxOrder?.maxOrder ?? 0) + 1;
@@ -466,7 +466,7 @@ export async function addSpeaker(
     const rules = (session?.rules as Record<string, unknown>) ?? {};
     const timeLimit = (rules.maxSpeakerTimeSeconds as number) ?? 300;
     const [result] = await db.insert(speakerEntries).values({ listId: list.id, userId, scheduledOrder: position, speakingFor, timeLimit });
-    return { id: Number((result as any)[0].insertId), position };
+    return { id: Number(result.insertId), position };
   } catch {
     return null;
   }
@@ -555,7 +555,7 @@ export async function proposeProceduralMotion(sessionId: number, code: string, p
     const [session] = await db.select().from(plenarySessions).where(eq(plenarySessions.id, sessionId)).limit(1);
     if (!session || session.status !== "in_progress") return null;
     const [result] = await db.insert(motions).values({ sessionId, type: "procedural" as any, text: text ?? motionType.name, proposedById, status: "proposed" as any });
-    return { id: Number((result as any)[0].insertId) };
+    return { id: Number(result.insertId) };
   } catch {
     return null;
   }
@@ -586,7 +586,7 @@ export async function raisePointOfOrder(sessionId: number, raisedById: number, r
     const [session] = await db.select().from(plenarySessions).where(eq(plenarySessions.id, sessionId)).limit(1);
     if (!session || session.status !== "in_progress") return null;
     const [result] = await db.insert(pointsOfOrder).values({ sessionId, raisedById, type: "order", text: reason });
-    return { id: Number((result as any)[0].insertId) };
+    return { id: Number(result.insertId) };
   } catch {
     return null;
   }

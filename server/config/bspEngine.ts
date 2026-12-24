@@ -157,7 +157,7 @@ export async function proposeBSP(
       status: "proposed",
     });
 
-    const id = Number((result as any)[0].insertId);
+    const id = Number(result.insertId);
 
     await logAuditEvent({
       userId: input.createdBy,

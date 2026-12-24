@@ -64,7 +64,7 @@ export async function createWorkflow(
       status: "draft",
     });
 
-    const workflowId = Number((result as any)[0].insertId);
+    const workflowId = Number(result.insertId);
 
     // Create stages in order
     for (let i = 0; i < input.stages.length; i++) {
@@ -242,7 +242,7 @@ export async function startWorkflow(
       metadata,
     });
 
-    const instanceId = Number((instanceResult as any)[0].insertId);
+    const instanceId = Number(instanceResult.insertId);
 
     // Create task for the first stage
     await createTaskForStage(instanceId, firstStage);

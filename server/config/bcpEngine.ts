@@ -168,7 +168,7 @@ export async function submitBCP(
       createdBy: input.createdBy,
     });
 
-    const id = Number((result as any)[0].insertId);
+    const id = Number(result.insertId);
 
     await logAuditEvent({
       userId: input.createdBy,
@@ -672,7 +672,7 @@ async function supersedeClause(
     sourcePage: currentClause.sourcePage,
   });
 
-  const newClauseId = Number((newClauseResult as any)[0].insertId);
+  const newClauseId = Number(newClauseResult.insertId);
 
   // Update the superseded clause to point to the new one
   await db
