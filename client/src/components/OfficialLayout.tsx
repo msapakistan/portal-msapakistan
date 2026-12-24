@@ -77,6 +77,35 @@ type NavItem = {
   icon: typeof LayoutDashboard;
 };
 
+/**
+ * Technical settings pages: shown only to the super admin (President's
+ * decision, 2026-12-24). Other officials never see them in the sidebar, and
+ * opening one directly shows a short explanation instead of the page.
+ */
+export const SUPER_ADMIN_ONLY_PATHS = new Set([
+  "/admin/workflows",
+  "/admin/forms",
+  "/admin/notifications",
+  "/admin/import-export",
+  "/admin/analytics",
+  "/admin/feature-flags",
+  "/admin/i18n",
+  "/admin/page-builder",
+  "/admin/google-drive",
+  "/admin/ops",
+  "/admin/institutions",
+  "/admin/privacy",
+  "/admin/consent",
+  "/admin/mfa",
+  "/admin/impersonation",
+  "/admin/accessibility",
+  "/admin/module-permissions",
+  "/admin/config",
+  "/admin/modules",
+  "/admin/governance-config",
+  "/admin/saas",
+]);
+
 type NavGroup = {
   label: string;
   items: NavItem[];
@@ -204,7 +233,8 @@ export default function OfficialLayout({
         items: group.items.filter(
           (item) =>
             (user.role === "superadmin" && item.path === "/admin/module-permissions") ||
-            ((!item.module || moduleAccess.isModuleEnabled(item.module)) &&
+            ((user.role === "superadmin" || !SUPER_ADMIN_ONLY_PATHS.has(item.path)) &&
+              (!item.module || moduleAccess.isModuleEnabled(item.module)) &&
               (!item.module || canAccessModule(user, item.module)))
         ),
       })).filter((group) => group.items.length > 0)
@@ -509,7 +539,14 @@ export default function OfficialLayout({
                 ended. Contact the Super Admin to renew.
               </div>
             )}
-          {moduleUnavailable ? (
+          {user && user.role !== "superadmin" && SUPER_ADMIN_ONLY_PATHS.has(location.split("?")[0]) ? (
+            <div className="mx-auto max-w-3xl py-16 text-center" role="status">
+              <h1 className="text-xl font-semibold text-[#1B355E]">Super admin only</h1>
+              <p className="mt-2 text-sm text-[#66788D]">
+                This is a technical settings page. Only the super admin can open it.
+              </p>
+            </div>
+          ) : moduleUnavailable ? (
             <div className="mx-auto max-w-3xl py-16 text-center" role="status">
               <h1 className="text-xl font-semibold text-[#1B355E]">Module not available yet</h1>
               <p className="mt-2 text-sm text-[#66788D]">

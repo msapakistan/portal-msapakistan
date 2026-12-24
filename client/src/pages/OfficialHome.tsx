@@ -104,8 +104,8 @@ const CARD_GROUPS: CardGroup[] = [
     cards: [
       { module: "dashboard", title: "Statistics", description: "Membership and activity numbers", path: "/admin/dashboard", icon: BarChart3, accent: "from-[#1B355E] to-[#294A78]" },
       { module: "officials", title: "Officials", description: "Add officials and give them access", path: "/admin/officials", icon: UserCog, accent: "from-[#7A5C1E] to-[#A67C2E]" },
-      { module: "config", title: "Module Permissions", description: "Who can view or edit each module", path: "/admin/module-permissions", icon: ShieldCheck, accent: "from-[#7A5C1E] to-[#A67C2E]" },
-      { module: "config", title: "System Configuration", description: "Portal-wide settings", path: "/admin/config", icon: Settings, accent: "from-[#7A5C1E] to-[#A67C2E]" },
+      { module: "config", title: "Module Permissions", description: "Who can view or edit each module", path: "/admin/module-permissions", icon: ShieldCheck, accent: "from-[#7A5C1E] to-[#A67C2E]", show: (u) => u.role === "superadmin" },
+      { module: "config", title: "System Configuration", description: "Portal-wide settings", path: "/admin/config", icon: Settings, accent: "from-[#7A5C1E] to-[#A67C2E]", show: (u) => u.role === "superadmin" },
       { module: "audit", title: "Audit Log", description: "Every change officials have made", path: "/admin/audit", icon: ScrollText, accent: "from-[#7A5C1E] to-[#A67C2E]" },
     ],
   },
