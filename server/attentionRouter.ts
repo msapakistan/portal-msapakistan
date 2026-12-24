@@ -9,6 +9,7 @@ import * as helpdesk from "./services/helpdeskService";
 import * as feedback from "./services/feedbackService";
 import * as disciplinary from "./services/disciplinaryService";
 import * as assets from "./services/assetsService";
+import * as safeguarding from "./services/safeguardingService";
 import * as db from "./db";
 
 export type AttentionItem = {
@@ -55,6 +56,21 @@ export const attentionRouter = router({
     if (disciplinary.canManageCases(actor)) {
       const d = disciplinary.caseStats(actor);
       add({ key: "disciplinary", label: "Disciplinary cases", count: d.open, detail: "Open cases (confidential)", path: "/admin/disciplinary" });
+    }
+    const sgActor = user as unknown as safeguarding.Actor;
+    if (safeguarding.isHandler(sgActor)) {
+      const s = safeguarding.reportStats(sgActor);
+      add({
+        key: "safeguarding",
+        label: "Safeguarding reports",
+        count: s.newReports + s.awaitingDecision,
+        detail: s.urgentOpen > 0 ? `${s.urgentOpen} marked urgent` : "New reports, or findings waiting for a decision",
+        path: "/admin/safeguarding",
+        urgent: s.urgentOpen > 0,
+      });
+    } else if (safeguarding.isCoccMember(sgActor)) {
+      const s = safeguarding.reportStats(sgActor);
+      add({ key: "safeguarding", label: "COCC investigations", count: s.withCocc, detail: "Reports transferred to the committee", path: "/admin/safeguarding" });
     }
     if (userCanUseModule(user, "finance")) {
       const t = assets.travelStats();

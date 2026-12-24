@@ -39,6 +39,7 @@ import {
   IdCard,
   LayoutDashboard,
   LifeBuoy,
+  ShieldAlert,
   LogOut,
   Megaphone,
   MessageSquareHeart,
@@ -80,6 +81,7 @@ const navItems: NavItem[] = [
   { icon: Scale, label: "Plenary", path: "/plenary", module: "governance", audience: "delegate" },
   { icon: Vote, label: "Voting", path: "/voting", module: "governance", audience: "delegate" },
   { icon: LifeBuoy, label: "Get help", path: "/help", module: null, audience: "everyone" },
+  { icon: ShieldAlert, label: "Report a concern", path: "/report-concern", module: null, audience: "everyone" },
   { icon: MessageSquareHeart, label: "Give feedback", path: "/feedback", module: null, audience: "everyone" },
   { icon: Settings, label: "Settings", path: "/settings", module: null, audience: "everyone" },
 ];

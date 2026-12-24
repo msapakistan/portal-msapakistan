@@ -60,6 +60,7 @@ import AdminSafeguarding from "./pages/AdminSafeguarding";
 import AdminFeedback from "./pages/AdminFeedback";
 import AdminHelpdesk from "./pages/AdminHelpdesk";
 import MemberHelp from "./pages/MemberHelp";
+import MemberReportConcern from "./pages/MemberReportConcern";
 import MemberFeedback from "./pages/MemberFeedback";
 import MemberNotices from "./pages/MemberNotices";
 import AdminInventory from "./pages/AdminInventory";
@@ -229,6 +230,11 @@ function Router() {
       <Route path={"/help"}>
         <MemberLayout>
           <MemberHelp />
+        </MemberLayout>
+      </Route>
+      <Route path={"/report-concern"}>
+        <MemberLayout>
+          <MemberReportConcern />
         </MemberLayout>
       </Route>
       <Route path={"/settings"}>

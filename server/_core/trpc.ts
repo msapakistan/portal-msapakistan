@@ -146,7 +146,9 @@ export function moduleForProcedurePath(path: string): string | null {
     root === "comments" ||
     (root === "admin" && child === "officials") ||
     // The home-page summary checks each module itself.
-    (root === "admin" && child === "attention")
+    (root === "admin" && child === "attention") ||
+    // Safeguarding is never switched off: access is checked per report.
+    (root === "admin" && child === "safeguarding")
   ) {
     return null;
   }

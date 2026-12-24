@@ -61,6 +61,7 @@ const CARD_GROUPS: CardGroup[] = [
       { module: "members", title: "Helpdesk", description: "Answer members' help requests", path: "/admin/helpdesk", icon: LifeBuoy, accent: "from-sky-500 to-sky-600" },
       { module: "members", title: "Feedback", description: "Read and respond to member feedback", path: "/admin/feedback", icon: MessageSquare, accent: "from-sky-500 to-sky-600" },
       { module: "lifecycle", title: "Membership Lifecycle", description: "Suspend, terminate or reinstate memberships", path: "/admin/lifecycle", icon: Scale, accent: "from-[#8C3A2E] to-[#A9523F]" },
+      { module: null, title: "Safeguarding", description: "Report a concern, or handle reports if you're the VPI, SupCo or on the COCC", path: "/admin/safeguarding", icon: ShieldCheck, accent: "from-[#8C3A2E] to-[#A9523F]" },
       { module: null, title: "Disciplinary", description: "Confidential cases under bylaw 6.23", path: "/admin/disciplinary", icon: Gavel, accent: "from-[#8C3A2E] to-[#A9523F]", show: CAN_MANAGE_CASES },
     ],
   },

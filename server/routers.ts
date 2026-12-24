@@ -17,6 +17,7 @@ import { adminFeedbackRouter, memberFeedbackRouter } from "./feedbackRouter";
 import { inventoryRouter, travelRouter } from "./assetsRouter";
 import { adminDisciplinaryRouter, memberNoticesRouter } from "./disciplinaryRouter";
 import { attentionRouter } from "./attentionRouter";
+import { reportConcernRouter, safeguardingCasesRouter } from "./safeguardingRouter";
 import { TRPCError } from "@trpc/server";
 import * as db from "./db";
 import { sdk } from "./_core/sdk";
@@ -618,6 +619,7 @@ export const appRouter = router({
     helpdesk: memberHelpdeskRouter,
     feedback: memberFeedbackRouter,
     notices: memberNoticesRouter,
+    reportConcern: reportConcernRouter,
     getProfile: protectedProcedure.query(async ({ ctx }) => {
       if (!ctx.user) return null;
       return toPublicUser(ctx.user);
@@ -2715,11 +2717,8 @@ export const appRouter = router({
     disciplinary: adminDisciplinaryRouter,
     attention: attentionRouter,
 
-    // ── Safeguarding (§96) ───────────────────────────────────────────
-    safeguarding: router({
-      stats: officialModuleProcedure("config").query(async () => ({ total: 0, open: 0, investigating: 0, resolved: 0 })),
-      list: officialModuleProcedure("config").input(z.object({ status: z.string().optional(), limit: z.number().optional() }).optional()).query(async () => []),
-    }),
+    // Safeguarding reports: VPI and SupCo receive, COCC investigates, SupCo judges.
+    safeguarding: safeguardingCasesRouter,
 
     // ── Import/Export (§138) ──────────────────────────────────────────
     importExport: router({
