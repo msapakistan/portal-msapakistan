@@ -57,7 +57,7 @@ DATABASE_URL=… pnpm db:migrate
 Back up first. Migrations are deliberately not part of a deployment. In
 production the portal refuses to start when it can't read its tables.
 
-Members, cards and cases are saved as rows. Help desk, disciplinary, feedback,
+Members, cards and cases are saved as rows. Help desk, disciplinary, safeguarding, feedback,
 assets, CCC, module permissions and website content are saved in
 `portal_snapshots` (see `server/services/snapshotStore.ts`). A new module that
 keeps records in memory must register there and be imported in

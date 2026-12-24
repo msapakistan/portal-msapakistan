@@ -12,6 +12,7 @@ import "../services/helpdeskService";
 import "../services/feedbackService";
 import "../services/assetsService";
 import "../services/disciplinaryService";
+import "../services/safeguardingService";
 import "../config/cccEngine";
 import "../config/cmsEngine";
 import "../config/modulePermissionService";
