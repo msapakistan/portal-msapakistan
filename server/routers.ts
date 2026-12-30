@@ -2839,14 +2839,24 @@ export const appRouter = router({
 
     // ── Ops (§145) ───────────────────────────────────────────────────
     ops: router({
-      health: publicProcedure.query(async () => {
+      health: publicProcedure.query(async ({ ctx }) => {
+        // PUBLIC endpoint: anonymous callers get only coarse up/down status.
+        // Host resource metrics (cpu/memory/disk) are returned ONLY to
+        // authenticated officials, so they are never leaked to the public.
         const { enterpriseOpsEngine } = await import("./config/enterpriseOpsEngine");
         const h = enterpriseOpsEngine.getHealth();
-        return {
+        const base = {
           api: h.status === 'healthy' ? 'healthy' : h.status === 'degraded' ? 'degraded' : 'down',
           database: h.checks.database === 'ok' ? 'healthy' : 'down',
           uptime: `${Math.floor(h.uptime / 3600)}h ${Math.floor((h.uptime % 3600) / 60)}m`,
           lastDeploy: 'N/A',
+        };
+        const u = ctx.user;
+        const isOfficial =
+          !!u && (u.role === 'admin' || u.role === 'superadmin' || memberAccounts.isOfficialRole(u.role));
+        if (!isOfficial) return base;
+        return {
+          ...base,
           cpu: h.checks.cpu.usage,
           memory: h.checks.memory.percentage,
           disk: h.checks.disk.percentage,
@@ -3799,14 +3809,24 @@ export const appRouter = router({
 
     // ── Enterprise Operations (§147) ────────────────────────────────
     ops: router({
-      health: publicProcedure.query(async () => {
+      health: publicProcedure.query(async ({ ctx }) => {
+        // PUBLIC endpoint: anonymous callers get only coarse up/down status.
+        // Host resource metrics (cpu/memory/disk) are returned ONLY to
+        // authenticated officials, so they are never leaked to the public.
         const { enterpriseOpsEngine } = await import("./config/enterpriseOpsEngine");
         const h = enterpriseOpsEngine.getHealth();
-        return {
+        const base = {
           api: h.status === 'healthy' ? 'healthy' : h.status === 'degraded' ? 'degraded' : 'down',
           database: h.checks.database === 'ok' ? 'healthy' : 'down',
           uptime: `${Math.floor(h.uptime / 3600)}h ${Math.floor((h.uptime % 3600) / 60)}m`,
           lastDeploy: 'N/A',
+        };
+        const u = ctx.user;
+        const isOfficial =
+          !!u && (u.role === 'admin' || u.role === 'superadmin' || memberAccounts.isOfficialRole(u.role));
+        if (!isOfficial) return base;
+        return {
+          ...base,
           cpu: h.checks.cpu.usage,
           memory: h.checks.memory.percentage,
           disk: h.checks.disk.percentage,
@@ -4357,11 +4377,14 @@ export const appRouter = router({
      * as that would leak secrets, election keys, and internal thresholds.
      */
     getAll: publicProcedure
+      // SECURITY: this is a PUBLIC endpoint. Only ever expose the "branding"
+      // category. The caller-supplied category is intentionally ignored so a
+      // public caller cannot read email/finance/governance/security/election
+      // config by passing a different category. (Input kept for back-compat.)
       .input(z.object({ category: z.string().optional() }).optional())
-      .query(async ({ input }) => {
+      .query(async () => {
         const configs = await db.getAllConfiguration();
-        const category = input?.category ?? "branding";
-        return configs.filter((c) => c.category === category);
+        return configs.filter((c) => c.category === "branding");
       }),
   }),
 
@@ -4470,11 +4493,15 @@ export const appRouter = router({
         .input(z.object({ id: z.string().min(1), data: z.any() }))
         .mutation(async ({ input }) => {
           const { cmsEngine } = await import("./config/cmsEngine");
-          const { sanitizePageContent } = await import("./_core/sanitize");
-          // Sanitize content to prevent stored XSS
+          const { sanitizePageContent, sanitizeText } = await import("./_core/sanitize");
+          // Sanitize content to prevent stored XSS — must mirror the create
+          // path and sanitize BOTH content and contentHtml on every update.
           const sanitizedData = { ...input.data };
           if (sanitizedData.content) {
             sanitizedData.content = sanitizePageContent(sanitizedData.content);
+          }
+          if (sanitizedData.contentHtml) {
+            sanitizedData.contentHtml = sanitizeText(sanitizedData.contentHtml);
           }
           return cmsEngine.updatePage(input.id, sanitizedData);
         }),

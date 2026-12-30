@@ -1,4 +1,5 @@
 import type { CookieOptions, Request } from "express";
+import { ENV } from "./env";
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
 
@@ -39,7 +40,11 @@ export function getSessionCookieOptions(
   //       ? hostname
   //       : undefined;
 
-  const secure = isSecureRequest(req);
+  // In production always mark the session cookie Secure so it is never sent
+  // over plaintext HTTP, even if a misconfigured proxy fails to forward
+  // x-forwarded-proto. In development fall back to request-protocol detection
+  // so local http still works.
+  const secure = ENV.isProduction ? true : isSecureRequest(req);
 
   // SameSite=Lax always: the portal is same-site, so Lax blocks cross-site
   // cookie attachment (CSRF) while still working over both http and https.

@@ -4,7 +4,15 @@ export const ENV = {
   databaseUrl: process.env.DATABASE_URL ?? "",
   oAuthServerUrl: process.env.OAUTH_SERVER_URL ?? "",
   ownerOpenId: process.env.OWNER_OPEN_ID ?? "",
-  isProduction: process.env.NODE_ENV === "production",
+  // Fail CLOSED: treat anything that is not an explicit "development" or "test"
+  // as production. This prevents a bare Node host (e.g. Hostinger) that forgets
+  // to set NODE_ENV from silently running in insecure dev mode — which would
+  // otherwise enable the dev session-secret fallback and the dev-only account
+  // creation routes. Only "development"/"test" opt out of production hardening.
+  isProduction:
+    process.env.NODE_ENV !== "development" && process.env.NODE_ENV !== "test",
+  isDevelopment: process.env.NODE_ENV === "development",
+  isTest: process.env.NODE_ENV === "test",
   s3Endpoint: process.env.S3_ENDPOINT ?? "",
   s3Bucket: process.env.S3_BUCKET ?? "",
   s3Region: process.env.S3_REGION ?? "auto",
