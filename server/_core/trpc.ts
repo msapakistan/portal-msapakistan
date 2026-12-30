@@ -201,8 +201,8 @@ export const protectedProcedure = publicProcedure.use(requireUser);
 export function rateLimitedProcedure(limit: number, windowMs: number) {
   return publicProcedure.use(
     t.middleware(async opts => {
-      const { ctx, next } = opts;
-      const result = checkRateLimit(rateLimitKey(ctx.req), limit, windowMs);
+      const { ctx, next, path } = opts;
+      const result = checkRateLimit(`${path}|${rateLimitKey(ctx.req)}`, limit, windowMs);
       if (!result.allowed) {
         throw new TRPCError({
           code: "TOO_MANY_REQUESTS",

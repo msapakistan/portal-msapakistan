@@ -17,6 +17,7 @@
  * - Only safe profile fields are ever returned to the client.
  */
 
+import type { ImportedMember } from "./memberImport";
 import type {
   CvEntry,
   Document,
@@ -307,13 +308,14 @@ export function isSetupTokenValid(
  * Returns the raw token - this is the only time it exists outside the DB.
  */
 export function issueSetupToken(
-  userId: number
+  userId: number,
+  lifetimeMs: number = ENV.passwordSetupTokenExpiryMs
 ): { rawToken: string; expiresAt: Date } | null {
   const user = getById(userId);
   if (!user) return null;
 
   const rawToken = generateSecureToken(32);
-  const expiresAt = new Date(Date.now() + ENV.passwordSetupTokenExpiryMs);
+  const expiresAt = new Date(Date.now() + lifetimeMs);
   const updated: StoredUser = {
     ...user,
     setupTokenHash: hashToken(rawToken),
@@ -1429,6 +1431,29 @@ export function applyBulkMemberChanges(changes: BulkChange[]): {
   }
   if (diffs.length) persistStore();
   return { updated: diffs.length, skipped, diffs };
+}
+
+/**
+ * Create accounts for existing members from a checked list (memberImport.ts).
+ * No setup link is issued, so nobody can sign in until they are invited.
+ * Returns the new account ids.
+ */
+export function createImportedMembers(members: ImportedMember[]): number[] {
+  const ids: number[] = [];
+  for (const m of members) {
+    if (findUserByIdentity(m.membershipId) || findUserByIdentity(m.email)) continue;
+    const { joinDate, ...fields } = m;
+    const created = upsertUser({
+      ...fields,
+      openId: `member:${m.membershipId}`,
+      degree: m.discipline,
+      membershipStatus: "Active",
+      loginMethod: "member-password",
+    });
+    if (joinDate) indexUser({ ...created, membershipStartDate: joinDate });
+    ids.push(created.id);
+  }
+  return ids;
 }
 
 const MAX_PHOTO_BYTES = 300_000;
@@ -2781,6 +2806,9 @@ let persistWarned = false;
 
 /** Write the current store state to the JSON file (sync, best-effort). */
 function flushStoreToFile(): void {
+  // The live portal keeps members in the database only: this file sits outside
+  // the app folder, where the host may serve or back it up.
+  if (ENV.isProduction && ENV.databaseUrl) return;
   try {
     const dir = path.dirname(STORE_FILE);
     fs.mkdirSync(dir, { recursive: true });

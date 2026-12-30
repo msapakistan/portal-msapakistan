@@ -37,6 +37,7 @@ import {
   isSmtpConfigured,
   processPendingEmails,
 } from "../services/emailService";
+import { sendNextInvitations } from "../services/memberInvitationService";
 
 /**
  * Drains the email queue every minute (first pass shortly after boot).
@@ -49,6 +50,7 @@ function startEmailQueueProcessor() {
     if (running) return;
     running = true;
     try {
+      await sendNextInvitations();
       await processPendingEmails();
     } catch (error) {
       log.error({ err: error }, "Email queue processor error");

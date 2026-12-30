@@ -562,6 +562,49 @@ export async function queuePasswordSetupEmail(
   });
 }
 
+/**
+ * Invitation for a member who already has an account in the portal's list.
+ * Also used when an invited member asks for a new link, so the wording fits both.
+ */
+export async function getMemberInvitationEmail({
+  memberName,
+  membershipId,
+  setupUrl,
+  expiresAt,
+}: PasswordSetupEmailParams): Promise<string> {
+  const branding = await getBranding();
+  const emailBranding = await getEmailBranding();
+  const days = Math.max(1, Math.round((expiresAt.getTime() - Date.now()) / (24 * 60 * 60 * 1000)));
+  const support = escapeHtml(emailBranding.supportEmail);
+  const content = `
+    <h2 style="margin:0 0 16px;color:#122840;font-size:20px;line-height:1.4;">Dear ${escapeHtml(memberName)},</h2>
+    <p style="margin:0 0 16px;color:#475569;font-size:14px;line-height:1.7;">
+      Your ${escapeHtml(branding.orgName)} member portal account is ready. Choose a password to open it.
+      You can then sign in with this email address${membershipId ? " or your Membership ID" : ""}.
+    </p>
+    ${membershipId ? `<p style="margin:0 0 24px;color:#475569;font-size:14px;line-height:1.7;"><strong>Membership ID:</strong> ${escapeHtml(membershipId)}</p>` : ""}
+    <a href="${safeLink(setupUrl)}" style="display:inline-block;background:#16a34a;color:#ffffff;text-decoration:none;font-size:15px;font-weight:600;padding:14px 28px;border-radius:10px;">Choose my password</a>
+    <p style="margin:24px 0 0;color:#64748b;font-size:13px;line-height:1.7;">
+      The link works once and expires in <strong>${days} day${days === 1 ? "" : "s"}</strong>. After that, ask for a new one on the
+      portal's sign-in page. For help, write to <a href="mailto:${support}" style="color:#16a34a;">${support}</a>.
+    </p>
+    <p style="margin:16px 0 0;padding-top:16px;border-top:1px solid #e2e8f0;color:#94a3b8;font-size:12px;line-height:1.6;">
+      This link is only for you, so please don't forward it. ${escapeHtml(branding.orgShortName)} will never ask for your password.
+    </p>
+  `;
+  return wrapEmail("Member Portal", content);
+}
+
+/** Queue a member's invitation. Returns null when it could not be queued. */
+export async function queueMemberInvitationEmail(params: PasswordSetupEmailParams): Promise<number | null> {
+  return queueEmail({
+    recipientEmail: params.recipientEmail,
+    subject: `[${await getOrgName()}] Your member portal account`,
+    emailType: "MEMBER_INVITATION",
+    htmlBody: await getMemberInvitationEmail(params),
+  });
+}
+
 // ============================================================================
 // Official setup email (super-admin provisioned officials)
 // ============================================================================

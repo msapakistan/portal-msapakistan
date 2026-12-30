@@ -1,3 +1,7 @@
+import { checkRateLimit, resetRateLimit } from "./_core/rateLimit";
+import { childLogger } from "./_core/logger";
+import { memberInvitesRouter } from "./memberInvitesRouter";
+import { getInvitationSettings, resendOwnLink } from "./services/memberInvitationService";
 import { COOKIE_NAME, UNAUTHED_ERR_MSG } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import {
@@ -79,37 +83,14 @@ import {
   seedRbacDefaults,
 } from "./config/rbac";
 
+const log = childLogger("Routers");
+
 /**
  * Generic login failure used for every bad-credential path so the API never
  * reveals whether an identifier exists or a password is wrong.
  */
 const GENERIC_LOGIN_ERROR =
   "Invalid Membership ID/email or password.";
-
-// Cooldown map so a flood of failed logins cannot hammer the Apps Script
-// registry with reconciliation lookups for the same identifier. The map is
-// capped so an attacker cycling many identifiers cannot grow memory forever.
-const RECONCILIATION_COOLDOWN_MS = 60_000;
-const RECONCILIATION_COOLDOWN_MAX = 5_000;
-const reconciliationCooldowns = new Map<string, number>();
-
-function shouldReconcile(identifier: string): boolean {
-  const key = identifier.trim().toLowerCase();
-  const now = Date.now();
-  const last = reconciliationCooldowns.get(key) ?? 0;
-  if (now - last < RECONCILIATION_COOLDOWN_MS) return false;
-  if (reconciliationCooldowns.size >= RECONCILIATION_COOLDOWN_MAX) {
-    // Drop expired entries; if still at capacity, reset rather than grow.
-    reconciliationCooldowns.forEach((ts, k) => {
-      if (now - ts >= RECONCILIATION_COOLDOWN_MS) reconciliationCooldowns.delete(k);
-    });
-    if (reconciliationCooldowns.size >= RECONCILIATION_COOLDOWN_MAX) {
-      reconciliationCooldowns.clear();
-    }
-  }
-  reconciliationCooldowns.set(key, now);
-  return true;
-}
 
 /** Plenary records are stored only in the database; say so instead of failing silently. */
 function requirePlenaryDb() {
@@ -143,7 +124,7 @@ export const appRouter = router({
      * Member login. Accepts a Membership ID OR an email, plus a password.
      * Identity is resolved server-side; the session cookie is httpOnly.
      */
-    login: rateLimitedProcedure(10, 15 * 60 * 1000)
+    login: rateLimitedProcedure(100, 15 * 60 * 1000)
       .input(
         z.object({
           identifier: z.string().min(1).max(255),
@@ -158,18 +139,13 @@ export const appRouter = router({
       )
       .mutation(async ({ ctx, input }) => {
         const identifier = input.identifier.trim();
-        let user = memberAccounts.findUserByIdentity(identifier);
+        const user = memberAccounts.findUserByIdentity(identifier);
 
-        // Reconciliation: an approved member without a portal account gets one
-        // created (with a setup email) the first time they attempt login. Only
-        // the member pathway reconciles - officials are provisioned by the
-        // super admin and never come from the membership registry. The
-        // response is identical to a generic failure either way.
-        if (!user && input.portal === "member" && shouldReconcile(identifier)) {
-          const result = await memberAccounts.syncApprovedMember(identifier);
-          if (result.status === "created" || result.status === "updated") {
-            user = memberAccounts.findUserByIdentity(identifier);
-          }
+        // One account can't be guessed at, however many visitors share an
+        // address. Success clears the count.
+        const accountKey = `login-account:${user?.id ?? identifier.toLowerCase()}`;
+        if (!checkRateLimit(accountKey, 10, 15 * 60 * 1000).allowed) {
+          throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Too many attempts. Please try again later." });
         }
 
         // Portal separation: an official's password is rejected on the member
@@ -197,6 +173,7 @@ export const appRouter = router({
           });
         }
 
+        resetRateLimit(accountKey);
         memberAccounts.recordLastSignIn(user.id);
         const sessionToken = await sdk.createSessionToken(user.openId, {
           name: user.name || user.email || "",
@@ -225,35 +202,23 @@ export const appRouter = router({
       }),
 
     /**
-     * Request a fresh one-time password setup link for an approved member.
-     *
-     * Runs the same idempotent reconciliation as login but forces a fresh
-     * setup token + setup email. The response is generic so the API never
-     * reveals whether an identifier exists (same stance as login). In
-     * development the detail is surfaced so misconfiguration (e.g. the Apps
-     * Script bridge being down) is actually diagnosable.
+     * Send an invited member a fresh link (forgotten password, expired link).
+     * The answer is always the same, so it never reveals who has an account,
+     * and it never creates one: the portal is invite-only.
      */
-    requestPasswordSetup: rateLimitedProcedure(5, 15 * 60 * 1000)
+    requestPasswordSetup: rateLimitedProcedure(50, 15 * 60 * 1000)
       .input(z.object({ identifier: z.string().trim().min(1).max(255) }))
       .mutation(async ({ input }) => {
-        const result = await memberAccounts.syncApprovedMember(
-          input.identifier.trim(),
-          { resendSetupEmail: true }
-        );
-        const generic =
-          "If an approved membership matches that ID or email, a new password setup link has been sent to your registered email.";
-        // DEV-ONLY diagnostic detail: production (and any deployment with
-        // NODE_ENV=production) always returns the generic message so this
-        // endpoint can never be used to probe which identifiers exist.
-        const message =
-          !ENV.isProduction && result.status === "lookup-unavailable"
-            ? "The membership registry is unreachable. Check MSAP_APPS_SCRIPT_URL and the server console for details."
-            : !ENV.isProduction && result.status === "not-found"
-              ? "No approved member record matches that identifier."
-              : !ENV.isProduction && result.status === "not-approved"
-                ? "That member record is not yet approved."
-                : generic;
-        return { success: true, message };
+        const account = memberAccounts.findUserByIdentity(input.identifier);
+        if (account && checkRateLimit(`resend-link:${account.id}`, 3, 60 * 60 * 1000).allowed) {
+          // Not awaited: a slower answer would show that the account exists.
+          void resendOwnLink(input.identifier).catch(err => log.error({ err }, "Could not send a new link"));
+        }
+        return {
+          success: true,
+          message:
+            "If that ID or email belongs to an invited member, a new link has been sent to their registered email.",
+        };
       }),
 
     /**
@@ -294,7 +259,7 @@ export const appRouter = router({
      * One-time password setup. Validates the hashed token, expiry and
      * single-use guarantee, stores the scrypt hash and logs the member in.
      */
-    setupPassword: rateLimitedProcedure(10, 15 * 60 * 1000)
+    setupPassword: rateLimitedProcedure(200, 15 * 60 * 1000)
       .input(
         z.object({
           token: z.string().min(1).max(512),
@@ -437,7 +402,7 @@ export const appRouter = router({
      * Lightweight token check for the /set-password page greeting.
      * Reveals only the member's name/ID, never token material.
      */
-    setupTokenInfo: rateLimitedProcedure(30, 15 * 60 * 1000)
+    setupTokenInfo: rateLimitedProcedure(600, 15 * 60 * 1000)
       .input(z.object({ token: z.string().min(1).max(512) }))
       .query(({ input }) => {
         const tokenHash = hashToken(input.token.trim());
@@ -1119,6 +1084,9 @@ export const appRouter = router({
         })
       )
       .mutation(async ({ input }) => {
+        if (!getInvitationSettings().applicationsOpen) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "Membership applications are closed at the moment." });
+        }
         // Server-side magic-byte validation of every uploaded file (the
         // client-declared mimeType is untrusted).
         const photoError = validateUpload(input.profilePhoto, ["image"]);
@@ -4865,6 +4833,8 @@ export const appRouter = router({
       return cmsSecurity.getSecurityHeaders();
     }),
   }),
+
+  memberInvites: memberInvitesRouter,
 
   // ============ MODULE PERMISSIONS ============
   modulePermissions: router({

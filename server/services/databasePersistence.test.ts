@@ -172,4 +172,54 @@ describe.skipIf(!url)("records in the database", () => {
     // Nothing was loaded, so nothing may be written either.
     await expect(db.saveMemberStoreToDb(() => { throw new Error("must not run"); })).resolves.toBeUndefined();
   });
+
+  it("sends invitations in daily batches, only after the test phase, and carries on after a restart", async () => {
+    await conn.query("DELETE FROM email_queue");
+    vi.stubEnv("SMTP_HOST", "smtp.invalid");
+    // The invitation store must be registered before saved records are loaded.
+    const open = async () => {
+      vi.resetModules();
+      const inv = await import("./memberInvitationService");
+      const accounts = await import("./memberAccountService");
+      const db = await import("./memberStoreDb");
+      const snapshots = await import("./snapshotStore");
+      const saved = await db.loadMemberStoreFromDb();
+      if (saved) accounts.applyStoreState(saved);
+      await snapshots.loadSnapshotStores();
+      return { inv, accounts, db, snapshots };
+    };
+    let p = await open();
+    const blank = { phone: null, institution: null, localCouncil: null, discipline: null, yearOfStudy: null, graduationYear: null };
+    const ids = p.accounts.createImportedMembers(
+      Array.from({ length: 8 }, (_, i) => ({ ...blank, membershipId: `INV-${i}`, name: `M ${i}`, email: `inv${i}@example.com`, joinDate: new Date("2025-03-31") }))
+    );
+    expect(ids).toHaveLength(8);
+    await expect(p.inv.startSending("not-invited")).rejects.toThrow(/test phase/);
+    expect(await p.inv.sendInvitation(ids[0])).toMatchObject({ emailId: expect.any(Number) });
+
+    p.inv.updateInvitationSettings({ testPhase: false, dailyLimit: 7 });
+    expect(await p.inv.startSending("not-invited")).toBe(7);
+    expect(await p.inv.sendNextInvitations()).toBe(5);
+    await p.db.saveMemberStoreToDb(p.accounts.snapshotStoreState);
+    await p.snapshots.flushSnapshotStores();
+
+    p = await open();
+    expect(await p.inv.sendNextInvitations()).toBe(1); // 7 emails in 24 hours reached
+    expect(await p.inv.sendNextInvitations()).toBe(0);
+    const { members, waiting } = await p.inv.listInvitations();
+    expect(waiting).toBe(1);
+    expect(members.filter(m => m.status === "sent")).toHaveLength(7);
+    expect(p.accounts.findUserByIdentity("INV-3")?.membershipStartDate).toEqual(new Date("2025-03-31"));
+    const [rows] = await conn.query("SELECT DISTINCT recipientEmail FROM email_queue WHERE emailType = 'MEMBER_INVITATION'");
+    expect(rows).toHaveLength(7);
+
+    // A mailbox that refuses everything stops the run instead of burning through the list.
+    await conn.query("UPDATE email_queue SET status = 'Permanent Failure'");
+    p.inv.updateInvitationSettings({ dailyLimit: 100 });
+    expect(await p.inv.sendNextInvitations()).toBe(0);
+    const after = await p.inv.listInvitations();
+    expect(after.stopped).toMatch(/could not be delivered/);
+    expect(after.members.filter(m => m.status === "failed")).toHaveLength(7);
+    vi.unstubAllEnvs();
+  });
 });

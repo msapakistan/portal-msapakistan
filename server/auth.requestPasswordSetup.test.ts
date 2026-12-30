@@ -1,110 +1,60 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// The endpoint's message logic must be tested without hitting the real Apps
-// Script, so the account service is mocked with the real module preserved for
-// everything except syncApprovedMember.
-const { syncApprovedMemberMock } = vi.hoisted(() => ({
-  syncApprovedMemberMock: vi.fn(),
+const { queueInvitation } = vi.hoisted(() => ({ queueInvitation: vi.fn(async () => 1) }));
+vi.mock("./services/emailService", async original => ({
+  ...(await original<typeof import("./services/emailService")>()),
+  queueMemberInvitationEmail: queueInvitation,
 }));
 
-vi.mock("./services/memberAccountService", async (importOriginal) => {
-  const mod =
-    await importOriginal<typeof import("./services/memberAccountService")>();
-  return { ...mod, syncApprovedMember: syncApprovedMemberMock };
-});
-
 import { appRouter } from "./routers";
-import { ENV } from "./_core/env";
 import { resetRateLimit } from "./_core/rateLimit";
 import type { TrpcContext } from "./_core/context";
+import { createImportedMembers, findUserById, issueSetupToken, resetMemberStoreForTests } from "./services/memberAccountService";
 
-// requestPasswordSetup is rate-limited per socket address; tests share the
-// "unknown"/test address, so reset the window after each case.
-const TEST_KEYS = ["unknown", "127.0.0.1"];
-
-const ORIGINAL_IS_PRODUCTION = ENV.isProduction;
-
-function createPublicContext(): TrpcContext {
-  return {
-    user: null,
-    req: {
-      protocol: "https",
-      headers: {},
-      socket: { remoteAddress: "127.0.0.1" },
-    } as TrpcContext["req"],
-    res: {} as TrpcContext["res"],
-  };
-}
-
-const GENERIC_MESSAGE =
-  "If an approved membership matches that ID or email, a new password setup link has been sent to your registered email.";
-
-const ALL_STATUSES = [
-  "created",
-  "updated",
-  "not-found",
-  "not-approved",
-  "lookup-unavailable",
-] as const;
+const caller = appRouter.createCaller({
+  user: null,
+  req: { protocol: "https", headers: {}, socket: { remoteAddress: "127.0.0.1" } } as TrpcContext["req"],
+  res: {} as TrpcContext["res"],
+});
+const member = {
+  membershipId: "MSAP-1", name: "A Member", email: "a@example.com", phone: null, institution: null,
+  localCouncil: null, discipline: null, yearOfStudy: null, graduationYear: null, joinDate: null,
+};
+const ask = async (identifier: string) => {
+  const { message } = await caller.auth.requestPasswordSetup({ identifier });
+  await new Promise(r => setTimeout(r, 5));
+  return message;
+};
 
 describe("auth.requestPasswordSetup", () => {
-  afterEach(() => {
-    syncApprovedMemberMock.mockReset();
-    for (const key of TEST_KEYS) resetRateLimit(key);
-    ENV.isProduction = ORIGINAL_IS_PRODUCTION;
+  let id: number;
+  beforeEach(() => {
+    resetMemberStoreForTests();
+    resetRateLimit("127.0.0.1");
+    queueInvitation.mockClear();
+    [id] = createImportedMembers([member]);
+    resetRateLimit(`resend-link:${id}`);
   });
 
-  it("always returns the generic message in production for every outcome", async () => {
-    ENV.isProduction = true;
-    const caller = appRouter.createCaller(createPublicContext());
+  it("answers the same for unknown, uninvited and invited people, and emails only the invited", async () => {
+    const unknown = await ask("nobody@example.com");
+    const uninvited = await ask("a@example.com");
+    expect(queueInvitation).not.toHaveBeenCalled();
+    expect(findUserById(id)?.setupTokenHash).toBeNull();
 
-    for (const status of ALL_STATUSES) {
-      syncApprovedMemberMock.mockResolvedValueOnce({
-        status,
-        message: `internal detail: ${status}`,
-      } as never);
-      const result = await caller.auth.requestPasswordSetup({
-        identifier: "MSAP-PROD-0001",
-      });
-      expect(result).toEqual({ success: true, message: GENERIC_MESSAGE });
-    }
+    issueSetupToken(id);
+    const invited = await ask("MSAP-1");
+    expect(queueInvitation).toHaveBeenCalledTimes(1);
+    expect(new Set([unknown, uninvited, invited]).size).toBe(1);
   });
 
-  it("returns the generic message for successful outcomes in development", async () => {
-    ENV.isProduction = false;
-    const caller = appRouter.createCaller(createPublicContext());
-
-    for (const status of ["created", "updated"] as const) {
-      syncApprovedMemberMock.mockResolvedValueOnce({
-        status,
-        message: "account ready",
-      } as never);
-      const result = await caller.auth.requestPasswordSetup({
-        identifier: "MSAP-DEV-0001",
-      });
-      expect(result.message).toBe(GENERIC_MESSAGE);
-    }
-  });
-
-  it("surfaces diagnostic detail in development when the registry is unreachable", async () => {
-    ENV.isProduction = false;
-    const caller = appRouter.createCaller(createPublicContext());
-
-    syncApprovedMemberMock.mockResolvedValueOnce({
-      status: "lookup-unavailable",
-      message: "Could not reach the membership registry.",
-    } as never);
-    const result = await caller.auth.requestPasswordSetup({
-      identifier: "MSAP-DEV-0002",
-    });
-    expect(result.message).toContain("registry is unreachable");
-    expect(result.message).not.toBe(GENERIC_MESSAGE);
+  it("sends one person at most 3 links an hour", async () => {
+    issueSetupToken(id);
+    for (let i = 0; i < 6; i++) await ask("a@example.com");
+    expect(queueInvitation).toHaveBeenCalledTimes(3);
   });
 
   it("rejects an empty identifier", async () => {
-    const caller = appRouter.createCaller(createPublicContext());
-    await expect(
-      caller.auth.requestPasswordSetup({ identifier: "  " })
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(caller.auth.requestPasswordSetup({ identifier: "  " })).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 });

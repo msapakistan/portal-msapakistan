@@ -82,6 +82,8 @@ export default function Login() {
     },
   });
 
+  const applications = trpc.memberInvites.applicationsOpen.useQuery(undefined, { staleTime: 60_000 });
+
   const requestSetup = trpc.auth.requestPasswordSetup.useMutation({
     onSuccess: (data) => {
       setError(null); // the login failure is resolved by the fresh link
@@ -238,8 +240,8 @@ export default function Login() {
                   className="mt-4 space-y-3 rounded-2xl border border-[#D9E4E1] bg-[#F6F9F8] p-4 text-left"
                 >
                   <p className="text-xs leading-5 text-[#5D7086]">
-                    Enter your Membership ID or registered email. If it matches an
-                    approved member, a fresh single-use setup link is emailed to you.
+                    Enter your Membership ID or registered email. If you have been
+                    invited, a new single-use link is emailed to you.
                   </p>
                   <div className="relative">
                     <Mail className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#66788D]" />
@@ -286,18 +288,20 @@ export default function Login() {
 
             <div className="mt-6 space-y-3 border-t border-[#E7EFEC] pt-5 text-sm">
               <p className="leading-relaxed text-[#5D7086]">
-                Newly approved member? Check your email for your{" "}
+                Been invited? Check your email for your{" "}
                 <span className="font-semibold text-[#1B355E]">password setup link</span>.
               </p>
-              <p className="text-[#5D7086]">
-                Not a member yet?{" "}
-                <Link
-                  href="/membership"
-                  className="font-semibold text-[#106E5B] hover:text-[#0B4E40]"
-                >
-                  Apply for membership
-                </Link>
-              </p>
+              {applications.data?.open && (
+                <p className="text-[#5D7086]">
+                  Not a member yet?{" "}
+                  <Link
+                    href="/membership"
+                    className="font-semibold text-[#106E5B] hover:text-[#0B4E40]"
+                  >
+                    Apply for membership
+                  </Link>
+                </p>
+              )}
               <p className="flex items-center gap-1.5 border-t border-[#E7EFEC] pt-4 text-[#5D7086]">
                 <ShieldCheck className="h-4 w-4 text-[#106E5B]" />
                 Official or National Office?{" "}

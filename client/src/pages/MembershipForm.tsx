@@ -501,6 +501,7 @@ export default function MembershipForm() {
       enabled: recruitmentMode,
       staleTime: 60_000,
     });
+  const applications = trpc.memberInvites.applicationsOpen.useQuery(undefined, { staleTime: 60_000 });
   const draftKey = recruitmentMode
     ? "msap-recruitment-application-draft-v1"
     : "msap-membership-draft-v2";
@@ -663,7 +664,22 @@ export default function MembershipForm() {
     }
   };
 
-  if (recruitmentMode && recruitmentAvailability.isLoading) {
+  if (applications.data?.open === false) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#F3F7F6] px-4 text-[#1B355E]">
+        <div className="max-w-lg rounded-2xl border border-[#D9E4E1] bg-white p-8 text-center shadow-lg">
+          <h1 className="text-2xl font-bold">Applications are closed</h1>
+          <p className="mt-3 text-sm leading-6 text-[#42566E]">
+            The portal is open to invited members and officials. If you were invited, use the link in your email or sign in.
+          </p>
+          <Button className="mt-6 bg-[#106E5B] text-white" onClick={() => navigate("/login")}>
+            Member sign in
+          </Button>
+        </div>
+      </main>
+    );
+  }
+  if (applications.isLoading || (recruitmentMode && recruitmentAvailability.isLoading)) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#F3F7F6] text-[#1B355E]">
         <Loader2 className="h-7 w-7 animate-spin text-[#106E5B]" aria-label="Checking application availability" />

@@ -8,6 +8,9 @@ import type { Request } from "express";
  * spoofing headers. Behind a real reverse proxy the proxy's address becomes
  * the shared key, which still enforces a global cap (the safe direction).
  *
+ * Because that key can cover the whole site (or a whole campus network), each
+ * procedure has its own count, and sign-in is also limited per account.
+ *
  * Buckets are trimmed when the map grows; memory is bounded.
  */
 
@@ -48,7 +51,9 @@ export function checkRateLimit(
 
 /** Test/ops hook: drop a key's window immediately. */
 export function resetRateLimit(key: string) {
-  buckets.delete(key);
+  buckets.forEach((_, k) => {
+    if (k === key || k.endsWith(`|${key}`)) buckets.delete(k);
+  });
 }
 
 function trimBuckets(now: number) {

@@ -1,0 +1,249 @@
+/**
+ * Member invitations: who may sign in, who has been sent a setup link, and the
+ * daily batches that send links to a large imported list.
+ *
+ * The portal is invite-only. Importing a member creates the account but opens
+ * nothing: it can't be used until an official sends its setup link. While the
+ * test phase is on, links can only be sent to one member at a time.
+ */
+import { and, desc, inArray, sql } from "drizzle-orm";
+import { emailQueue } from "../../drizzle/schema";
+import { getDb } from "../db";
+import { childLogger } from "../_core/logger";
+import { ENV } from "../_core/env";
+import * as accounts from "./memberAccountService";
+import { isSmtpConfigured, queueMemberInvitationEmail } from "./emailService";
+import { registerSnapshotStore } from "./snapshotStore";
+
+const log = childLogger("Invitations");
+
+/** Longer than a password reset: people don't open these the same day. */
+export const INVITATION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
+const BATCH_PER_MINUTE = 5;
+
+type State = {
+  testPhase: boolean;
+  /** Whether strangers may fill in the public membership form. */
+  applicationsOpen: boolean;
+  /** Emails the mailbox may send in 24 hours, counting every portal email. */
+  dailyLimit: number;
+  /** Members still waiting for their link, in order. */
+  queue: number[];
+  /** Why sending stopped by itself, if it did. */
+  stopped: string | null;
+  sent: Record<string, { sentAt: string; emailId: number | null }>;
+};
+
+const initial = (): State => ({
+  testPhase: true,
+  applicationsOpen: false,
+  dailyLimit: 80,
+  queue: [],
+  stopped: null,
+  sent: {},
+});
+
+let state = initial();
+const save = registerSnapshotStore(
+  "member-invitations",
+  () => state,
+  (saved: Partial<State>) => { state = { ...initial(), ...saved }; }
+);
+
+export function resetInvitationsForTests(): void {
+  state = initial();
+}
+
+export type InvitationSettings = Pick<State, "testPhase" | "applicationsOpen" | "dailyLimit">;
+
+export function getInvitationSettings(): InvitationSettings {
+  const { testPhase, applicationsOpen, dailyLimit } = state;
+  return { testPhase, applicationsOpen, dailyLimit };
+}
+
+export function updateInvitationSettings(change: Partial<InvitationSettings>): InvitationSettings {
+  state = { ...state, ...change };
+  // Going back to testing must not keep sending to everyone.
+  if (state.testPhase) state.queue = [];
+  save();
+  return getInvitationSettings();
+}
+
+/** What must be set up before a link can reach anyone. */
+export function invitationBlockers(): string[] {
+  const blockers: string[] = [];
+  if (!getDb()) blockers.push("The database is not connected.");
+  if (!isSmtpConfigured()) blockers.push("Email sending is not set up (SMTP settings).");
+  if (ENV.isProduction && !/^https:\/\//i.test(ENV.portalBaseUrl.trim())) {
+    blockers.push("PORTAL_BASE_URL is not set to the portal's https address, so links would not open.");
+  }
+  return blockers;
+}
+
+export type InvitationStatus = "joined" | "sent" | "expired" | "failed" | "waiting" | "not-invited" | "inactive";
+
+type Member = NonNullable<ReturnType<typeof accounts.findUserById>>;
+
+const canBeInvited = (u: Member): boolean =>
+  (u.role ?? "user") === "user" && u.active !== false && u.membershipStatus === "Active" &&
+  Boolean(u.email) && !u.email.endsWith("@msap.local");
+
+function statusOf(u: Member, failedEmails: Set<number>, waiting: Set<number>): InvitationStatus {
+  if (u.passwordHash) return "joined";
+  if (!canBeInvited(u)) return "inactive";
+  if (waiting.has(u.id)) return "waiting";
+  if (!u.setupTokenHash) return "not-invited";
+  const emailId = state.sent[u.id]?.emailId;
+  if (emailId && failedEmails.has(emailId)) return "failed";
+  return accounts.isSetupTokenValid(u) ? "sent" : "expired";
+}
+
+async function failedEmailIds(ids: number[]): Promise<Set<number>> {
+  const db = getDb();
+  if (!db || !ids.length) return new Set();
+  const rows = await db
+    .select({ id: emailQueue.id })
+    .from(emailQueue)
+    .where(and(inArray(emailQueue.id, ids), sql`${emailQueue.status} = 'Permanent Failure'`));
+  return new Set(rows.map(r => r.id));
+}
+
+/** Every portal email in the last 24 hours counts towards the mailbox limit. */
+async function emailsInLastDay(): Promise<number> {
+  const db = getDb();
+  if (!db) return 0;
+  const [row] = await db
+    .select({ n: sql<number>`count(*)` })
+    .from(emailQueue)
+    .where(sql`${emailQueue.createdAt} > NOW() - INTERVAL 24 HOUR`);
+  return Number(row?.n ?? 0);
+}
+
+export async function listInvitations() {
+  const emailIds = Object.values(state.sent).map(s => s.emailId).filter((id): id is number => Boolean(id));
+  const failed = await failedEmailIds(emailIds);
+  const waiting = new Set(state.queue);
+  const members = accounts
+    .listMembersForBulkEdit()
+    .map(row => accounts.findUserById(row.id)!)
+    .map(u => ({
+      id: u.id,
+      membershipId: u.membershipId,
+      name: u.name,
+      email: u.email,
+      localCouncil: u.localCouncil,
+      status: statusOf(u, failed, waiting),
+      sentAt: state.sent[u.id]?.sentAt ?? null,
+    }));
+  return {
+    settings: getInvitationSettings(),
+    blockers: invitationBlockers(),
+    stopped: state.stopped,
+    waiting: state.queue.length,
+    emailsToday: await emailsInLastDay(),
+    members,
+  };
+}
+
+/** Issue a fresh link and queue its email. Returns null when the member can't be invited. */
+export async function sendInvitation(userId: number): Promise<{ emailId: number | null } | null> {
+  const user = accounts.findUserById(userId);
+  if (!user || !canBeInvited(user)) return null;
+  const issued = accounts.issueSetupToken(userId, INVITATION_LIFETIME_MS);
+  if (!issued) return null;
+  const emailId = await queueMemberInvitationEmail({
+    memberName: user.name || "Member",
+    membershipId: user.membershipId || "",
+    recipientEmail: user.email,
+    setupUrl: `${accounts.getPortalBaseUrl()}/set-password?token=${issued.rawToken}`,
+    expiresAt: issued.expiresAt,
+  });
+  state.sent[userId] = { sentAt: new Date().toISOString(), emailId };
+  save();
+  return { emailId };
+}
+
+/** A setup link to hand over in person, for testing before email works. */
+export function createInvitationLink(userId: number): string | null {
+  const user = accounts.findUserById(userId);
+  if (!user || !canBeInvited(user) || user.passwordHash) return null;
+  const issued = accounts.issueSetupToken(userId, INVITATION_LIFETIME_MS);
+  if (!issued) return null;
+  state.sent[userId] = { sentAt: new Date().toISOString(), emailId: null };
+  save();
+  return `${accounts.getPortalBaseUrl()}/set-password?token=${issued.rawToken}`;
+}
+
+/** Queue links for everyone who still needs one. */
+export async function startSending(audience: "not-invited" | "expired-or-failed"): Promise<number> {
+  if (state.testPhase) throw new Error("End the test phase before sending links to everyone.");
+  const blockers = invitationBlockers();
+  if (blockers.length) throw new Error(blockers.join(" "));
+  const wanted: InvitationStatus[] = audience === "not-invited" ? ["not-invited"] : ["expired", "failed"];
+  const { members } = await listInvitations();
+  const added = members.filter(m => wanted.includes(m.status)).map(m => m.id);
+  state.queue = Array.from(new Set([...state.queue, ...added]));
+  state.stopped = null;
+  save();
+  return added.length;
+}
+
+export function stopSending(reason: string | null = null): number {
+  const left = state.queue.length;
+  state.queue = [];
+  state.stopped = reason;
+  save();
+  return left;
+}
+
+/** Newest invitation emails, to notice a mailbox that refuses everything. */
+async function lastInvitationsFailed(): Promise<boolean> {
+  const db = getDb();
+  if (!db) return false;
+  const rows = await db
+    .select({ status: emailQueue.status })
+    .from(emailQueue)
+    .where(sql`${emailQueue.emailType} = 'MEMBER_INVITATION' AND ${emailQueue.status} <> 'Pending' AND ${emailQueue.createdAt} > NOW() - INTERVAL 1 HOUR`)
+    .orderBy(desc(emailQueue.id))
+    .limit(5);
+  return rows.length === 5 && rows.every(r => r.status === "Permanent Failure");
+}
+
+/** Called every minute. Sends the next few links while today's allowance lasts. */
+export async function sendNextInvitations(): Promise<number> {
+  if (!state.queue.length || state.testPhase || invitationBlockers().length) return 0;
+  if (await lastInvitationsFailed()) {
+    log.error("The last 5 invitation emails failed; sending stopped");
+    stopSending("The last 5 emails could not be delivered. Check the email settings, then send again.");
+    return 0;
+  }
+  let allowance = Math.min(BATCH_PER_MINUTE, state.dailyLimit - (await emailsInLastDay()));
+  let sent = 0;
+  while (allowance > 0 && state.queue.length) {
+    const userId = state.queue[0];
+    // Someone may have joined, or been suspended, while waiting.
+    const joined = Boolean(accounts.findUserById(userId)?.passwordHash);
+    const result = joined ? null : await sendInvitation(userId);
+    if (result && result.emailId === null) break; // not queued; try again next minute
+    state.queue = state.queue.filter(id => id !== userId);
+    save();
+    if (result) { sent += 1; allowance -= 1; }
+  }
+  if (sent) log.info({ sent, waiting: state.queue.length }, "Invitations queued");
+  return sent;
+}
+
+/** The person was given access: they have, or once had, a setup link or a password. */
+export function hasBeenInvited(user: Pick<Member, "role" | "passwordHash" | "setupTokenHash" | "loginMethod">): boolean {
+  return accounts.isOfficialRole(user.role) || Boolean(user.passwordHash || user.setupTokenHash) || user.loginMethod === "google";
+}
+
+/**
+ * "Forgot password / send me a new link" on the sign-in page. Only for people
+ * who were already invited. The caller answers the same either way.
+ */
+export async function resendOwnLink(identifier: string): Promise<boolean> {
+  const user = accounts.findUserByIdentity(identifier);
+  if (!user || (user.role ?? "user") !== "user" || !hasBeenInvited(user)) return false;
+  return Boolean(await sendInvitation(user.id));
+}

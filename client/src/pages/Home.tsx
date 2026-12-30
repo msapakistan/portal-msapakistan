@@ -1,4 +1,5 @@
 import { useAuth } from "@/_core/hooks/useAuth";
+import { trpc } from "@/lib/trpc";
 import { MSAPLogo } from "@/components/MSAPLogo";
 import { Button } from "@/components/ui/button";
 import {
@@ -33,6 +34,28 @@ const STEPS = [
   },
 ];
 
+/** While the application form is closed, access starts with an invitation. */
+const INVITED_STEPS = [
+  {
+    icon: FileCheck,
+    step: "01",
+    title: "Get Your Invitation",
+    text: "Members and officials receive a personal link by email.",
+  },
+  {
+    icon: KeyRound,
+    step: "02",
+    title: "Choose a Password",
+    text: "Open the link and set your own password. It works once.",
+  },
+  {
+    icon: ShieldCheck,
+    step: "03",
+    title: "Sign In & Access",
+    text: "Use your email or Membership ID to open documents, voting and more.",
+  },
+];
+
 /**
  * Member portal landing page.
  *
@@ -43,6 +66,8 @@ const STEPS = [
 export default function Home() {
   const { loading, isAuthenticated } = useAuth();
   const [, navigate] = useLocation();
+  const applications = trpc.memberInvites.applicationsOpen.useQuery(undefined, { staleTime: 60_000 });
+  const applicationsOpen = applications.data?.open === true;
 
   if (loading) {
     return (
@@ -135,12 +160,14 @@ export default function Home() {
                     >
                       <LogIn className="mr-2 h-5 w-5" /> Member Sign In
                     </Button>
-                    <Button
-                      onClick={() => navigate("/membership")}
-                      className="msap-landing-cta bg-[#138A73] px-8 py-6 text-base text-white hover:bg-[#106E5B]"
-                    >
-                      Apply for Membership <ArrowRight className="ml-2 h-5 w-5" />
-                    </Button>
+                    {applicationsOpen && (
+                      <Button
+                        onClick={() => navigate("/membership")}
+                        className="msap-landing-cta bg-[#138A73] px-8 py-6 text-base text-white hover:bg-[#106E5B]"
+                      >
+                        Apply for Membership <ArrowRight className="ml-2 h-5 w-5" />
+                      </Button>
+                    )}
                   </>
                 )}
               </div>
@@ -157,7 +184,7 @@ export default function Home() {
 
         {/* Symmetric steps */}
         <section className="mt-10 grid w-full grid-cols-1 gap-4 sm:grid-cols-3" aria-label="How it works">
-          {STEPS.map((item, index) => (
+          {(applicationsOpen ? STEPS : INVITED_STEPS).map((item, index) => (
             <div
               key={item.step}
               className="msap-card msap-card-hover msap-landing-rise group relative p-6 text-center"
@@ -178,7 +205,9 @@ export default function Home() {
         {/* Members-only strip */}
         <div className="msap-landing-rise mt-10 flex items-center justify-center gap-2 rounded-full border border-[#D9E4E1] bg-white/80 px-5 py-2.5 text-center text-xs font-semibold text-[#5D7086] backdrop-blur-sm sm:text-sm" style={{ animationDelay: "0.6s" }}>
           <Vote className="h-4 w-4 text-[#106E5B]" />
-          Member-only dashboard — prospective members can apply without an account
+          {applicationsOpen
+            ? "Member-only dashboard. Prospective members can apply without an account."
+            : "For invited members and officials only"}
         </div>
       </main>
 

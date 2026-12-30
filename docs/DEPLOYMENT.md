@@ -67,6 +67,20 @@ be saved.
 
 Run **one** app instance: each instance holds the records in memory.
 
+### Letting people in
+
+The portal is invite-only. Only officials create accounts; signing in, asking
+for a new link or signing in with Google never does.
+
+- **Officials**: the super admin adds them under Officials Management.
+- **Existing members**: Import & Invite Members (`/admin/member-invites`). Paste
+  the list, check it, create the accounts. Importing sends no email and nobody
+  can sign in yet.
+- **Test phase** (on by default): links can be sent to one member at a time. The
+  super admin ends it, then sends links to everyone. They go out in batches
+  within the daily email limit set on that page, and each lasts 7 days.
+- **Public membership form**: closed until the super admin opens it on that page.
+
 ### Finding out what went wrong
 
 - **Admin → Error Log** (`/admin/errors`, super admin only) lists server

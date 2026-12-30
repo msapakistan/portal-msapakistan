@@ -81,6 +81,7 @@ import AdminSaaS from "./pages/AdminSaaS";
 import AdminPageBuilder from "./pages/AdminPageBuilder";
 import AdminGoogleDrive from "./pages/AdminGoogleDrive";
 import AdminBulkData from "./pages/AdminBulkData";
+import AdminMemberInvites from "./pages/AdminMemberInvites";
 import NgaPortal from "./pages/NgaPortal";
 import MemberPlenary from "./pages/MemberPlenary";
 import MemberNEF from "./pages/MemberNEF";
@@ -491,6 +492,11 @@ function Router() {
       <Route path="/admin/google-drive">
         <OfficialLayout>
           <AdminGoogleDrive />
+        </OfficialLayout>
+      </Route>
+      <Route path="/admin/member-invites">
+        <OfficialLayout>
+          <AdminMemberInvites />
         </OfficialLayout>
       </Route>
       <Route path="/admin/bulk-data">
