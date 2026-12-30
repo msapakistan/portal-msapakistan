@@ -22,6 +22,10 @@ cp .env.example .env      # then fill in the values you need
 pnpm dev                  # http://localhost:3000
 ```
 
+On Windows you can double-click `start-portal.bat` instead: it installs the
+packages if they are missing, starts the portal and opens it in your browser.
+It is for local use on your own PC only, never for a public server.
+
 For "Sign in with Google" in development, run the mock identity server in a
 second terminal: `pnpm mock:oauth`.
 
