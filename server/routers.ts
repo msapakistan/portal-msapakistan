@@ -4555,8 +4555,13 @@ export const appRouter = router({
         }))
         .mutation(async ({ input }) => {
           const { cmsEngine } = await import("./config/cmsEngine");
+          const { sanitizePageContent, sanitizeText } = await import("./_core/sanitize");
+          // Sanitize content to prevent stored XSS (mirror the pages routes).
+          const sanitizedContent = input.content ? sanitizePageContent(input.content) : null;
+          const sanitizedHtml = input.contentHtml ? sanitizeText(input.contentHtml) : null;
           return cmsEngine.createPost({
             ...input, postType: input.postType || "post",
+            content: sanitizedContent, contentHtml: sanitizedHtml,
             status: (input.status || "draft") as "draft" | "published",
             metaTitle: null, metaDescription: null, customFields: {},
             publishedAt: null,
@@ -4566,7 +4571,16 @@ export const appRouter = router({
         .input(z.object({ id: z.string().min(1), data: z.any() }))
         .mutation(async ({ input }) => {
           const { cmsEngine } = await import("./config/cmsEngine");
-          return cmsEngine.updatePost(input.id, input.data);
+          const { sanitizePageContent, sanitizeText } = await import("./_core/sanitize");
+          // Sanitize content to prevent stored XSS (mirror the pages routes).
+          const sanitizedData = { ...input.data };
+          if (sanitizedData.content) {
+            sanitizedData.content = sanitizePageContent(sanitizedData.content);
+          }
+          if (sanitizedData.contentHtml) {
+            sanitizedData.contentHtml = sanitizeText(sanitizedData.contentHtml);
+          }
+          return cmsEngine.updatePost(input.id, sanitizedData);
         }),
       delete: officialModuleProcedure("config")
         .input(z.object({ id: z.string().min(1) }))
