@@ -2079,6 +2079,37 @@ export async function submitHolderSignature(
   return await buildMemberCard(userId);
 }
 
+/** The photo and signature on a member's card (the approved photo once issued). */
+export function getCardMedia(userId: number): { photoUrl: string; signatureUrl: string | null } | null {
+  const user = getById(userId);
+  if (!user) return null;
+  const rec = getCardRecord(userId);
+  return {
+    photoUrl: user.profilePhotoUrl || rec.identitySnapshot?.photoUrl || "",
+    signatureUrl: rec.holderSignature.dataUrl,
+  };
+}
+
+/**
+ * National Office changes to a member's card pictures. They are approved by
+ * being made here, so an issued card shows them at once. Only a signature the
+ * member already gave can be adjusted; its approval status stays the same.
+ */
+export function updateCardMedia(userId: number, change: { photo?: string; signature?: string }): boolean {
+  const user = getById(userId);
+  if (!user || (!change.photo && !change.signature)) return false;
+  const rec = getCardRecord(userId);
+  if (change.photo && !isValidPhotoDataUrl(change.photo)) return false;
+  if (change.signature && (!rec.holderSignature.dataUrl || !isValidSignatureDataUrl(change.signature))) return false;
+  if (change.photo) {
+    if (!setMemberPhoto(userId, change.photo)) return false;
+    if (rec.identitySnapshot) rec.identitySnapshot.photoUrl = change.photo;
+  }
+  if (change.signature) rec.holderSignature.dataUrl = change.signature;
+  persistStore();
+  return true;
+}
+
 /**
  * Shared issuance: bump the version, stamp issue/expiry and mint a fresh HMAC
  * token. Captures the current registry profile as the approved snapshot.

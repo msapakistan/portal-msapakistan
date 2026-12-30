@@ -3,17 +3,16 @@ import { Button } from "@/components/ui/button";
 import { Eraser } from "lucide-react";
 
 type Props = {
-  onSave: (dataUrl: string) => void;
+  /** The drawing as a PNG data URL, still on white paper. */
+  onDone: (dataUrl: string) => void;
   onCancel?: () => void;
-  saving?: boolean;
 };
 
 /**
  * Hand-drawn signature pad. Renders at 2x device resolution so the exported
- * PNG stays crisp on the printed card. Emits a `data:image/png;base64,...`
- * string (the format the server accepts for signature approval).
+ * PNG stays crisp on the printed card. SignatureEditor trims and levels it.
  */
-export default function CardSignaturePad({ onSave, onCancel, saving }: Props) {
+export default function CardSignaturePad({ onDone, onCancel }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const drawingRef = useRef(false);
   const [hasInk, setHasInk] = useState(false);
@@ -116,12 +115,12 @@ export default function CardSignaturePad({ onSave, onCancel, saving }: Props) {
           onClick={() => {
             const canvas = canvasRef.current;
             if (!canvas) return;
-            onSave(canvas.toDataURL("image/png"));
+            onDone(canvas.toDataURL("image/png"));
           }}
-          disabled={!hasInk || saving}
+          disabled={!hasInk}
           className="msap-primary-action h-9 flex-1 text-white disabled:opacity-60"
         >
-          {saving ? "Submitting…" : "Submit for approval"}
+          Continue
         </Button>
         {onCancel && (
           <Button type="button" size="sm" variant="ghost" onClick={onCancel} className="h-9 text-[#66788D]">

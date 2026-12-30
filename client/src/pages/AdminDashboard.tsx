@@ -1,9 +1,11 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import { canAccessModule } from "@/_core/access";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
+import SignatureEditor from "@/components/SignatureEditor";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/PageHeader";
@@ -37,25 +39,14 @@ export default function AdminDashboard() {
   const pendingCards = trpc.admin.card.pending.useQuery(undefined, { retry: false, enabled: hasCardQueue });
   const presidentSig = trpc.admin.card.getPresidentSignature.useQuery(undefined, { retry: false, enabled: hasCardQueue });
   const setPresidentSig = trpc.admin.card.setPresidentSignature.useMutation({
-    onSuccess: () => { toast.success("National President signature updated."); presidentSig.refetch(); setSigDraft(null); },
+    onSuccess: () => { toast.success("National President signature updated."); presidentSig.refetch(); setSigOpen(false); },
     onError: (err) => toast.error(err.message),
   });
   const clearPresidentSig = trpc.admin.card.clearPresidentSignature.useMutation({
-    onSuccess: () => { toast.success("Signature removed. Cards now show an empty line."); presidentSig.refetch(); setSigDraft(null); },
+    onSuccess: () => { toast.success("Signature removed. Cards now show an empty line."); presidentSig.refetch(); setSigOpen(false); },
     onError: (err) => toast.error(err.message),
   });
-  const sigFileRef = useRef<HTMLInputElement>(null);
-  const [sigDraft, setSigDraft] = useState<string | null>(null);
-
-  const pickSignatureFile = async (file: File | undefined | null) => {
-    if (!file) return;
-    if (!/^image\/(png|jpe?g|webp)$/i.test(file.type)) { toast.error("Please upload a PNG, JPEG or WebP signature image."); return; }
-    try {
-      const { removeImageBackground } = await import("@/lib/signatureBackground");
-      const dataUrl = await removeImageBackground(file, { tolerance: 30 });
-      setSigDraft(dataUrl);
-    } catch { toast.error("Could not process that image."); }
-  };
+  const [sigOpen, setSigOpen] = useState(false);
 
   // ── Module Stats ──
   const activitiesStats = trpc.admin.activities.stats.useQuery();
@@ -236,8 +227,8 @@ export default function AdminDashboard() {
                   {presidentSig.data ? "Set ✓" : "Not set: cards show an empty line"}
                 </p>
                 <div className="mt-2 flex gap-2">
-                  <Button size="sm" variant="outline" className="h-7 border-[#1B355E] text-xs text-[#1B355E]" onClick={() => sigFileRef.current?.click()}>
-                    <Upload className="mr-1 h-3 w-3" /> Upload
+                  <Button size="sm" variant="outline" className="h-7 border-[#1B355E] text-xs text-[#1B355E]" onClick={() => setSigOpen(true)}>
+                    <Upload className="mr-1 h-3 w-3" /> {presidentSig.data ? "Adjust or replace" : "Add signature"}
                   </Button>
                   {presidentSig.data && (
                     <Button size="sm" variant="outline" className="h-7 border-red-200 text-xs text-red-600" onClick={() => clearPresidentSig.mutate()}>
@@ -245,16 +236,15 @@ export default function AdminDashboard() {
                     </Button>
                   )}
                 </div>
-                {sigDraft && (
-                  <div className="mt-2 flex items-center gap-2">
-                    <img src={sigDraft} alt="Preview" className="h-8 rounded border" />
-                    <Button size="sm" className="h-7 bg-[#106E5B] text-xs text-white" disabled={setPresidentSig.isPending} onClick={() => setPresidentSig.mutate({ dataUrl: sigDraft })}>
-                      {setPresidentSig.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <CheckCircle className="h-3 w-3" />}
-                      {" "}Save
-                    </Button>
-                  </div>
-                )}
-                <input ref={sigFileRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => pickSignatureFile(e.target.files?.[0])} />
+                <Dialog open={sigOpen} onOpenChange={setSigOpen}>
+                  <DialogContent className="max-h-[95vh] overflow-y-auto sm:max-w-md">
+                    <DialogHeader>
+                      <DialogTitle className="text-[#1B355E]">President&apos;s signature</DialogTitle>
+                      <DialogDescription>It is printed above &ldquo;Issuing Authority&rdquo; on every member card.</DialogDescription>
+                    </DialogHeader>
+                    <SignatureEditor initial={presidentSig.data ?? undefined} submitLabel="Save signature" saving={setPresidentSig.isPending} onCancel={() => setSigOpen(false)} onSave={(dataUrl) => setPresidentSig.mutate({ dataUrl })} />
+                  </DialogContent>
+                </Dialog>
               </div>
             </CardContent>
           </Card>

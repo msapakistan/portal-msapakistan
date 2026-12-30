@@ -1,6 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { appRouter } from "./routers";
+import { setModuleEnabled } from "./config/modulePermissionService";
 import type { TrpcContext } from "./_core/context";
+
+// Modules start closed; these tests are about who may call a route once it is open.
+beforeAll(() => setModuleEnabled("settings", true));
 
 type Role = "user" | "admin" | "superadmin" | "official" | null;
 

@@ -17,6 +17,7 @@ import {
 import {
   AlertCircle,
   CheckCircle,
+  Crop,
   IdCard,
   PenLine,
   RefreshCw,
@@ -24,6 +25,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { AccessDenied } from "@/components/AccessDenied";
+import CardMediaEditor from "@/components/CardMediaEditor";
 
 type KindFilter = "all" | "signature" | "reissue";
 type StatusFilter = "all" | "pending" | "approved" | "rejected";
@@ -57,6 +59,7 @@ export default function AdminCardQueue() {
   const [status, setStatus] = useState<StatusFilter>("pending");
   const [query, setQuery] = useState("");
   const [council, setCouncil] = useState("");
+  const [editing, setEditing] = useState<{ userId: number; name: string } | null>(null);
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [debouncedCouncil, setDebouncedCouncil] = useState("");
 
@@ -153,6 +156,7 @@ export default function AdminCardQueue() {
         </div>
 
         <CardValidityPanel />
+        <CardMediaEditor member={editing} onClose={() => setEditing(null)} onSaved={() => queue.refetch()} />
 
         {/* Filters */}
         <Card className="card-cinematic mb-6">
@@ -350,7 +354,10 @@ export default function AdminCardQueue() {
                           </p>
                         </div>
                       </div>
-                      <div className="flex gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button size="sm" variant="outline" onClick={() => setEditing({ userId: item.userId, name: item.name })}>
+                          <Crop className="mr-1.5 h-4 w-4" aria-hidden /> Photo &amp; signature
+                        </Button>
                         {item.status === "pending" ? (
                           <>
                             <Button

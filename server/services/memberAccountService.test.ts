@@ -12,6 +12,11 @@ import {
   ensureBootstrapSuperAdmin,
   findUserByIdentity,
   findUserBySetupTokenHash,
+  buildMemberCard,
+  getCardMedia,
+  reviewCardSignature,
+  submitHolderSignature,
+  updateCardMedia,
   getLifecycleCase,
   getLifecycleCounts,
   isSetupTokenValid,
@@ -171,6 +176,27 @@ describe("memberAccountService sync", () => {
 
     const unavailable = await syncApprovedMember("MSAP-SYNC-0005", {}, fakeLookup(null));
     expect(unavailable.status).toBe("lookup-unavailable");
+  });
+});
+
+describe("National Office card picture changes", () => {
+  const PHOTO = `data:image/jpeg;base64,${"A".repeat(40)}`;
+  const SIGNATURE = `data:image/png;base64,${"B".repeat(40)}`;
+  const CLEANED = `data:image/png;base64,${"C".repeat(40)}`;
+
+  it("shows a cropped photo and cleaned signature on an issued card without re-issuing it", async () => {
+    await syncApprovedMember("MSAP-MEDIA-1", {}, fakeLookup(approvedMember("MSAP-MEDIA-1", "media1@example.com")));
+    const id = findUserByIdentity("MSAP-MEDIA-1")!.id;
+    expect(updateCardMedia(id, { signature: CLEANED })).toBe(false); // none given yet
+    await submitHolderSignature(id, SIGNATURE);
+    const issued = await reviewCardSignature(id, "approve");
+    expect(updateCardMedia(id, { photo: "javascript:alert(1)" })).toBe(false);
+    expect(updateCardMedia(id, { photo: PHOTO, signature: CLEANED })).toBe(true);
+    const card = await buildMemberCard(id);
+    expect(card).toMatchObject({ photoUrl: PHOTO, version: issued!.version, dataChangedSinceIssuance: false });
+    expect(card!.holderSignature).toMatchObject({ dataUrl: CLEANED, status: "approved" });
+    expect(card!.verificationToken).toBe(issued!.verificationToken);
+    expect(getCardMedia(id)).toEqual({ photoUrl: PHOTO, signatureUrl: CLEANED });
   });
 });
 

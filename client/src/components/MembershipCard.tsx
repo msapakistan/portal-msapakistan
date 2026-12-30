@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import { MSAPLogo } from "@/components/MSAPLogo";
 import { QRCodeSVG } from "qrcode.react";
+import { MICROTEXT_ROWS, SEAL, SEAL_LETTER_SIZE, microtext, sealLetters, sealRosette } from "@shared/cardSecurity";
 
 // ============================================================================
 // MSA Pakistan — National Membership Card
@@ -8,7 +9,7 @@ import { QRCodeSVG } from "qrcode.react";
 // scale 3 = 300 DPI). Inline styles only, so captured images match the screen.
 // White card with a curved navy header, a green sweep and a gold hairline
 // (the approved design). Front: who the member is. Back: the single
-// verification QR, terms, issue date and serial. Mirrors the PDF in
+// verification QR, terms, issue date and membership ID. Mirrors the PDF in
 // server/services/documentService.ts. Long names wrap, never cut.
 // ============================================================================
 
@@ -29,6 +30,8 @@ const LINE_DARK = "#B8C2D0";
 const FONT = "'Montserrat', ui-sans-serif, system-ui, sans-serif";
 
 const PAD = 16;
+/** The photo frame on the front. */
+const PHOTO = { x: PAD, y: 54, w: 62, h: 78 };
 /** The official motto, shown in the back's footer band. */
 export const MOTTO = "Medical Students Nationwide";
 
@@ -49,12 +52,6 @@ export function formatDate(
   const date = typeof d === "string" ? new Date(d) : d;
   if (Number.isNaN(date.getTime())) return "—";
   return date.toLocaleDateString("en-GB", opts ?? { day: "2-digit", month: "short", year: "numeric" });
-}
-
-export function serialOf(membershipId: string, issuedAt: string | Date | null | undefined): string {
-  const digits = (membershipId.match(/\d+/g) ?? []).join("").slice(0, 6);
-  const year = issuedAt ? new Date(issuedAt).getFullYear() : new Date().getFullYear();
-  return `MSAP-${year}-${(digits || "0001").padStart(4, "0")}`;
 }
 
 export type HolderSignature = {
@@ -166,6 +163,60 @@ export function guillochePaths(top = 46, bottom = 200): string[] {
 }
 const GUILLOCHE = guillochePaths();
 
+/** A line made of the repeated organisation name, readable only up close. */
+function MicroText({ x, y, width, size, color, opacity }: { x: number; y: number; width: number; size: number; color: string; opacity: number }) {
+  return (
+    <text x={x} y={y} textLength={width} lengthAdjust="spacingAndGlyphs" fontSize={size} fontWeight={700} fontFamily={FONT} fill={color} fillOpacity={opacity}>
+      {microtext(width, size)}
+    </text>
+  );
+}
+
+/** The line a signature sits on. */
+function SignatureLine({ width }: { width: number }) {
+  return (
+    <svg width={width} height={3} viewBox={`0 0 ${width} 3`} style={{ display: "block" }} aria-hidden>
+      <MicroText x={0} y={2.3} width={width} size={2.3} color={NAVY} opacity={0.85} />
+    </svg>
+  );
+}
+
+const ROSETTE = sealRosette();
+const RIM = sealLetters();
+
+/**
+ * Seal across the photo's edge, half on the photo and half on the card, plus
+ * faint waves over the photo. Drawn once in navy for the card and once in
+ * white for the photo, each cut to its own side.
+ */
+function PhotoSecurity() {
+  const seal = (color: string, opacity: number) => (
+    <g opacity={opacity} fill="none" stroke={color}>
+      <circle cx={SEAL.x} cy={SEAL.y} r={SEAL.r} strokeWidth={0.4} />
+      <circle cx={SEAL.x} cy={SEAL.y} r={SEAL.r * 0.71} strokeWidth={0.25} />
+      {ROSETTE.map((d) => <path key={d.slice(0, 24)} d={d} strokeWidth={0.28} />)}
+      {RIM.map((l, i) => (
+        <text key={i} transform={`translate(${l.x} ${l.y}) rotate(${l.turn})`} textAnchor="middle" y={SEAL_LETTER_SIZE * 0.35}
+          fontSize={SEAL_LETTER_SIZE} fontWeight={700} fontFamily={FONT} fill={color} stroke="none">{l.ch}</text>
+      ))}
+    </g>
+  );
+  return (
+    <svg width={CARD_W} height={CARD_H} viewBox={`0 0 ${CARD_W} ${CARD_H}`} style={{ position: "absolute", inset: 0 }} aria-hidden>
+      <defs>
+        <clipPath id="msap-photo"><rect x={PHOTO.x} y={PHOTO.y} width={PHOTO.w} height={PHOTO.h} rx={8} /></clipPath>
+        <clipPath id="msap-beside"><rect x={PHOTO.x + PHOTO.w + 2} y={0} width={40} height={CARD_H} /></clipPath>
+      </defs>
+      <g clipPath="url(#msap-photo)">
+        {GUILLOCHE.map((d, i) => <path key={i} d={d} fill="none" stroke="#FFFFFF" strokeOpacity={0.16} strokeWidth={0.45} />)}
+        {seal(NAVY_DEEP, 0.3)}
+        <g transform="translate(0.25 0.25)">{seal("#FFFFFF", 0.55)}</g>
+      </g>
+      <g clipPath="url(#msap-beside)">{seal(NAVY, 0.4)}</g>
+    </svg>
+  );
+}
+
 function SecurityPattern() {
   return (
     <svg
@@ -184,6 +235,9 @@ function SecurityPattern() {
       <rect width={CARD_W} height={CARD_H} fill="url(#msap-glow)" />
       {GUILLOCHE.map((d, i) => (
         <path key={i} d={d} fill="none" stroke={i % 2 ? "#0E8A5F" : "#13294B"} strokeOpacity={0.07} strokeWidth={0.45} />
+      ))}
+      {MICROTEXT_ROWS.map((y) => (
+        <MicroText key={y} x={0} y={y} width={CARD_W} size={2.1} color={NAVY} opacity={0.1} />
       ))}
     </svg>
   );
@@ -311,6 +365,8 @@ export function MembershipCardFront({
         )}
       </div>
 
+      <PhotoSecurity />
+
       {/* Membership status under the photo */}
       <div
         style={{
@@ -338,21 +394,22 @@ export function MembershipCardFront({
             <div style={{ ...clamp2, marginTop: 1.5, fontSize: 8, fontWeight: 700 }}>{programme}</div>
           </div>
         </div>
-        <div style={{ marginTop: 5 }}>
+        {/* Stops short of the issuing authority's signature. */}
+        <div style={{ marginTop: 5, width: 130 }}>
           <div style={labelStyle}>Local council</div>
           <div style={{ ...clamp2, marginTop: 1.5, fontSize: 8, fontWeight: 700 }}>{card.localCouncil || "—"}</div>
         </div>
       </div>
 
-      {/* Footer: member's signature · valid until · National President */}
-      <div style={{ position: "absolute", left: PAD, top: 168, width: 112 }}>
-        <div style={{ height: 18, display: "flex", alignItems: "flex-end", justifyContent: "flex-start" }}>
+      {/* Footer: member's signature, valid until, issuing authority */}
+      <div style={{ position: "absolute", left: PAD, top: 150, width: 112 }}>
+        <div style={{ height: 36, display: "flex", alignItems: "flex-end", justifyContent: "flex-start" }}>
           {sig?.status === "approved" && sig.dataUrl ? (
-            <img src={sig.dataUrl} alt="Member's signature" style={{ maxWidth: 108, maxHeight: 17, objectFit: "contain" }} />
+            <img src={sig.dataUrl} alt="Member's signature" style={{ maxWidth: 110, maxHeight: 35, objectFit: "contain" }} />
           ) : null}
         </div>
-        <div style={{ height: 0.7, background: NAVY, opacity: 0.6 }} />
-        <div style={{ ...labelStyle, marginTop: 3, color: NAVY }}>Member's signature</div>
+        <SignatureLine width={112} />
+        <div style={{ ...labelStyle, marginTop: 1, color: NAVY }}>Member's signature</div>
       </div>
       <Divider left={140} top={172} height={22} />
       <div style={{ position: "absolute", left: 141, width: 72, top: 172, textAlign: "center" }}>
@@ -360,29 +417,27 @@ export function MembershipCardFront({
         <div style={{ marginTop: 2, fontSize: 9.5, fontWeight: 800, color: NAVY }}>{formatDate(card.expiresAt)}</div>
       </div>
       <Divider left={214} top={172} height={22} />
-      <div style={{ position: "absolute", left: 226, right: PAD + 4, top: 168 }}>
-        <div style={{ height: 18, display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
+      <div style={{ position: "absolute", left: 224, width: 100, top: 138 }}>
+        <div style={{ height: 48, display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
           {showPresidentSig ? (
             <img
               src={card.president.signatureUrl ?? ""}
-              alt="National President signature"
+              alt="Issuing authority's signature"
               onError={onSignatureFailed}
-              // Tall signatures need more than the row's height to be readable;
-              // the space above this line is free.
-              style={{ maxWidth: "100%", maxHeight: 36, objectFit: "contain" }}
+              style={{ maxWidth: "100%", maxHeight: 47, objectFit: "contain" }}
             />
           ) : null}
         </div>
-        {/* No signature uploaded: the line stays empty. A typed name is not a signature. */}
-        <div style={{ height: 0.7, background: NAVY, opacity: 0.6 }} />
-        <div style={{ ...labelStyle, marginTop: 3, color: NAVY, textAlign: "right" }}>National President</div>
+        {/* No signature uploaded: only the line shows. A typed name is not a signature. */}
+        <SignatureLine width={100} />
+        <div style={{ ...labelStyle, marginTop: 1, color: NAVY, textAlign: "center" }}>Issuing Authority</div>
       </div>
     </div>
   );
 }
 
 // ============================================================================
-// BACK — the one verification QR code, terms, issue date and serial
+// BACK — the one verification QR code, terms, issue date and membership ID
 // ============================================================================
 
 const BACK_TERMS = [
@@ -398,8 +453,6 @@ export function MembershipCardBack({
   card: CardData;
   verifyUrl: string;
 }) {
-  const serial = serialOf(card.membershipId, card.issuedAt);
-
   return (
     <div style={cardShell()}>
       <SecurityPattern />
@@ -442,15 +495,15 @@ export function MembershipCardBack({
         </div>
       </div>
 
-      {/* Issued · Serial */}
+      {/* Issued, membership ID */}
       <div style={{ position: "absolute", left: PAD, top: 138 }}>
         <div style={{ ...labelStyle, color: NAVY }}>Issued</div>
         <div style={{ marginTop: 2, fontSize: 9, fontWeight: 800 }}>{card.issued ? formatDate(card.issuedAt) : "Not yet issued"}</div>
       </div>
       <Divider left={100} top={139} height={20} />
       <div style={{ position: "absolute", left: 112, top: 138 }}>
-        <div style={{ ...labelStyle, color: NAVY }}>Serial</div>
-        <div style={{ marginTop: 2, fontSize: 9, fontWeight: 800 }}>{card.issued ? serial : "—"}</div>
+        <div style={{ ...labelStyle, color: NAVY }}>Membership ID</div>
+        <div style={{ marginTop: 2, fontSize: 9, fontWeight: 800 }}>{card.membershipId || "—"}</div>
       </div>
 
       {/* The one QR code */}

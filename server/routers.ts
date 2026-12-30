@@ -1826,6 +1826,42 @@ export const appRouter = router({
           return { success: true, card };
         }),
 
+      /** One member's card photo and signature, for the crop and clean-up tools. */
+      media: officialModuleProcedure("card-queue")
+        .input(z.object({ userId: z.number().int().positive() }))
+        .query(({ input }) => {
+          const media = memberAccounts.getCardMedia(input.userId);
+          if (!media) throw new TRPCError({ code: "NOT_FOUND", message: "Member not found." });
+          return media;
+        }),
+
+      /** National Office crops a member's photo or cleans up their signature. */
+      updateMedia: officialModuleProcedure("card-queue")
+        .input(
+          z.object({
+            userId: z.number().int().positive(),
+            photo: z.string().min(20).max(300_000).optional(),
+            signature: z.string().min(20).max(400_000).optional(),
+          })
+        )
+        .mutation(({ ctx, input }) => {
+          if (!memberAccounts.updateCardMedia(input.userId, input)) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: "Could not save. The photo must be a JPEG or PNG, and only a signature the member already gave can be adjusted.",
+            });
+          }
+          if (ctx.user) {
+            void logAuditForUser(ctx.user, "card.media_adjusted", {
+              category: "card",
+              entityType: "member_card",
+              entityId: input.userId,
+              after: { photo: Boolean(input.photo), signature: Boolean(input.signature) },
+            });
+          }
+          return { success: true };
+        }),
+
       /**
        * National Office sets (or replaces) the National President's real
        * signature image, rendered on every member card in place of the

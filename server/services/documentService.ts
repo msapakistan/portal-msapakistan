@@ -6,7 +6,8 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import type { MemberCardData } from "./memberAccountService";
-import { getBranding, getOrgName, getOrgFullName, getOrgShortName, getPresidentName, getSerialPrefix } from "../config/branding";
+import { MICROTEXT_ROWS, SEAL, SEAL_LETTER_SIZE, microtext, sealLetters, sealRosette } from "@shared/cardSecurity";
+import { getBranding, getOrgName, getOrgFullName, getOrgShortName, getPresidentName } from "../config/branding";
 import { getTermDisplayString } from "../config/termService";
 import { childLogger } from "../_core/logger";
 
@@ -239,17 +240,6 @@ const C_IVORY = "#F7F4EA";
 const C_INK = "#23344E";
 const C_INK_SOFT = "#4A5B74";
 
-/** Deterministic serial number: {prefix}-{year}-{digits from the membership ID}. */
-async function serialOfPdf(
-  membershipId: string,
-  issuedAt: string | Date | null | undefined
-): Promise<string> {
-  const prefix = await getSerialPrefix();
-  const digits = (membershipId.match(/\d+/g) ?? []).join("").slice(0, 6);
-  const year = issuedAt ? new Date(issuedAt).getFullYear() : new Date().getFullYear();
-  return `${prefix}-${year}-${(digits || "0001").padStart(4, "0")}`;
-}
-
 const MONO_FONT = "Courier";
 const MONO_FONT_BOLD = "Courier-Bold";
 
@@ -391,7 +381,7 @@ function initialsOf(name: string | null | undefined): string {
  * Render the membership card as a two-page, print-ready CR80 PDF in the
  * approved design: white card, curved navy header with a green sweep and a
  * gold hairline. Page 1 is the front (who the member is), page 2 the back
- * (the single verification QR, terms, issue date and serial). Same layout
+ * (the single verification QR, terms, issue date and membership ID). Same layout
  * and shapes as client/src/components/MembershipCard.tsx.
  */
 export async function generatePremiumMembershipCardPdf(
@@ -424,7 +414,6 @@ export async function generatePremiumMembershipCardPdf(
     bandGreen: "M150 186 C230 184 300 176 340 164 V174 C290 184 220 188 150 188 Z",
   };
   const name = card.memberName || "Member";
-  const serial = await serialOfPdf(card.membershipId, card.issuedAt);
   const logo = loadLogo("logo-horizontal-compact-white.png");
   let watermark: Buffer | null = null;
   try {
@@ -469,15 +458,30 @@ export async function generatePremiumMembershipCardPdf(
         : doc.linearGradient(F(140), 0, CR80_W, 0).stop(0, GREEN, 0).stop(0.5, GREEN).stop(1, GREEN_LIGHT);
     doc.save().scale(S).path(d).fill(g).restore();
   };
-  const page = (footer: "corner" | "band") => {
-    doc.addPage();
-    doc.save().roundedRect(0, 0, CR80_W, CR80_H, F(14)).clip();
-    doc.rect(0, 0, CR80_W, CR80_H).fill(
-      doc.radialGradient(F(61), F(75), 0, F(61), F(75), F(260)).stop(0, "#FFFFFF").stop(1, "#E9EEF5")
-    );
-    // Security print: fine interlaced wave lines (same generator as the client).
+  /** A line of the repeated organisation name, stretched to exactly `width`. */
+  const microLine = (x: number, y: number, width: number, size: number, opacity: number) => {
+    const t = microtext(width, size);
+    doc.font("Helvetica-Bold").fontSize(F(size)).fillColor(NAVY).fillOpacity(opacity);
+    const spacing = (F(width) - doc.widthOfString(t)) / t.length;
+    doc.text(t, F(x), F(y), { lineBreak: false, characterSpacing: spacing });
+    doc.fillOpacity(1);
+  };
+  const seal = (color: string, opacity: number, shift = 0) => {
+    doc.save().scale(S).translate(shift, shift).strokeColor(color).strokeOpacity(opacity);
+    doc.circle(SEAL.x, SEAL.y, SEAL.r).lineWidth(0.4).stroke();
+    doc.circle(SEAL.x, SEAL.y, SEAL.r * 0.71).lineWidth(0.25).stroke();
+    for (const d of sealRosette()) doc.path(d).lineWidth(0.28).stroke();
+    doc.font("Helvetica-Bold").fontSize(SEAL_LETTER_SIZE).fillColor(color).fillOpacity(opacity);
+    for (const l of sealLetters()) {
+      doc.save().translate(l.x, l.y).rotate(l.turn);
+      doc.text(l.ch, -doc.widthOfString(l.ch) / 2, -SEAL_LETTER_SIZE * 0.36, { lineBreak: false });
+      doc.restore();
+    }
+    doc.restore().strokeOpacity(1).fillOpacity(1);
+  };
+  const waves = (color: (family: number) => string, opacity: number) => {
     for (let family = 0; family < 2; family++) {
-      for (let gy = 46, row = 0; gy <= 200; gy += 7, row++) {
+      for (let gy = 46; gy <= 200; gy += 7) {
         const amp = 2.6, step = 17, shift = family === 0 ? 0 : step / 2;
         let sign = family === 0 ? 1 : -1;
         doc.save().scale(S).moveTo(-shift, gy);
@@ -485,9 +489,19 @@ export async function generatePremiumMembershipCardPdf(
           doc.quadraticCurveTo(gx + step / 2, gy + amp * sign, gx + step, gy);
           sign = -sign;
         }
-        doc.lineWidth(0.45).strokeColor(family ? GREEN : NAVY).strokeOpacity(0.055).stroke().strokeOpacity(1).restore();
+        doc.lineWidth(0.45).strokeColor(color(family)).strokeOpacity(opacity).stroke().strokeOpacity(1).restore();
       }
     }
+  };
+  const page = (footer: "corner" | "band") => {
+    doc.addPage();
+    doc.save().roundedRect(0, 0, CR80_W, CR80_H, F(14)).clip();
+    doc.rect(0, 0, CR80_W, CR80_H).fill(
+      doc.radialGradient(F(61), F(75), 0, F(61), F(75), F(260)).stop(0, "#FFFFFF").stop(1, "#E9EEF5")
+    );
+    // Security print: fine interlaced wave lines (same generator as the client).
+    waves((family) => (family ? GREEN : NAVY), 0.055);
+    for (const row of MICROTEXT_ROWS) microLine(0, row - 1.6, W, 2.1, 0.1);
     if (watermark) doc.save().opacity(0.05).image(watermark, F(190), F(52), { width: F(120) }).restore();
     shape(HEADER.navy, "navy");
     shape(HEADER.green, "green");
@@ -528,6 +542,15 @@ export async function generatePremiumMembershipCardPdf(
   doc.restore();
   doc.roundedRect(F(pX - 1.5), F(pY - 1.5), F(pW + 3), F(pH + 3), F(9)).lineWidth(F(2)).strokeColor("#FFFFFF").stroke();
   doc.roundedRect(F(pX), F(pY), F(pW), F(pH), F(8)).lineWidth(F(1.2)).strokeColor(GOLD).stroke();
+  // Security print over the photo's edge: half on the photo, half on the card.
+  doc.save().roundedRect(F(pX), F(pY), F(pW), F(pH), F(8)).clip();
+  waves(() => "#FFFFFF", 0.16);
+  seal(NAVY_DEEP, 0.3);
+  seal("#FFFFFF", 0.55, 0.25);
+  doc.restore();
+  doc.save().rect(F(pX + pW + 2), 0, F(40), CR80_H).clip();
+  seal(NAVY, 0.4);
+  doc.restore();
   // Membership status under the photo.
   const active = card.status === "Active";
   doc.roundedRect(F(pX), F(138), F(pW), F(10), F(5)).fill(active ? GREEN : MUTED);
@@ -538,7 +561,9 @@ export async function generatePremiumMembershipCardPdf(
   // Identity.
   const iX = 92, iW = W - PAD - iX;
   let y = 52;
-  const nameSize = fitSize(name, "Helvetica-Bold", iW, [16, 14, 12.5, 11, 10], 2);
+  // One line where a readable size allows it, like the on-screen card.
+  const oneLine = [16, 14, 12.5, 11].find((size) => doc.font("Helvetica-Bold").fontSize(F(size)).widthOfString(name) <= F(iW) - 1);
+  const nameSize = oneLine ?? 10;
   text(name, iX, y, { font: "Helvetica-Bold", size: nameSize, color: NAVY, width: iW, lines: 2 });
   doc.font("Helvetica-Bold").fontSize(F(nameSize));
   y += doc.heightOfString(name, { width: F(iW) }) / S + 2;
@@ -557,26 +582,27 @@ export async function generatePremiumMembershipCardPdf(
   vline(iX + iW * 0.6 - 4, y, 7.5 + Math.max(instH, 10));
   y += 7.5 + instH + 5;
   label("Local council", iX, y);
-  text(card.localCouncil || "—", iX, y + 7.5, { font: "Helvetica-Bold", size: 8, color: NAVY, width: iW, lines: 2 });
+  // Stops short of the issuing authority's signature.
+  text(card.localCouncil || "—", iX, y + 7.5, { font: "Helvetica-Bold", size: 8, color: NAVY, width: 130, lines: 2 });
 
-  // Footer: member's signature · valid until · National President.
+  // Footer: member's signature, valid until, issuing authority.
   const holderSig =
     card.holderSignature.status === "approved" && card.holderSignature.dataUrl
       ? await imageToBuffer(card.holderSignature.dataUrl)
       : null;
-  if (holderSig) doc.image(holderSig, F(PAD), F(168), { fit: [F(108), F(17)], valign: "bottom" });
-  doc.rect(F(PAD), F(186), F(112), 0.5).fillOpacity(0.6).fill(NAVY).fillOpacity(1);
-  label("Member's signature", PAD, 189, NAVY);
+  if (holderSig) doc.image(holderSig, F(PAD), F(151), { fit: [F(110), F(35)], valign: "bottom" });
+  microLine(PAD, 186.4, 112, 2.3, 0.85);
+  label("Member's signature", PAD, 190, NAVY);
   vline(140, 172, 22);
   label("Valid until", 141, 172, NAVY, 72, "center");
   text(formatDatePdf(card.expiresAt), 141, 180, { font: "Helvetica-Bold", size: 9.5, color: NAVY, width: 72, align: "center" });
   vline(214, 172, 22);
-  const sX = 226, sW = W - PAD - 4 - sX;
+  const sX = 224, sW = 100;
   const presSig = card.president.signatureUrl ? await imageToBuffer(card.president.signatureUrl) : null;
-  if (presSig) doc.image(presSig, F(sX), F(149), { fit: [F(sW), F(36)], align: "center", valign: "bottom" });
-  // No signature uploaded: the line stays empty, never a typed name.
-  doc.rect(F(sX), F(186), F(sW), 0.5).fillOpacity(0.6).fill(NAVY).fillOpacity(1);
-  label(card.president.title || "National President", sX - 20, 189, NAVY, sW + 20, "right");
+  if (presSig) doc.image(presSig, F(sX), F(139), { fit: [F(sW), F(47)], align: "center", valign: "bottom" });
+  // No signature uploaded: the line stays empty, only the line shows, never a typed name.
+  microLine(sX, 186.4, sW, 2.3, 0.85);
+  label("Issuing Authority", sX, 190, NAVY, sW, "center");
   doc.restore();
 
   // ======================= BACK =======================
@@ -606,8 +632,8 @@ export async function generatePremiumMembershipCardPdf(
   label("Issued", PAD, 138, NAVY);
   text(card.issued ? formatDatePdf(card.issuedAt) : "Not yet issued", PAD, 146, { font: "Helvetica-Bold", size: 9, color: NAVY });
   vline(100, 139, 20);
-  label("Serial", 112, 138, NAVY);
-  text(card.issued ? serial : "—", 112, 146, { font: "Helvetica-Bold", size: 9, color: NAVY });
+  label("Membership ID", 112, 138, NAVY);
+  text(card.membershipId || "—", 112, 146, { font: "Helvetica-Bold", size: 9, color: NAVY });
 
   // The one QR code.
   const qS = 76, qX = W - PAD - qS, qY = 52;

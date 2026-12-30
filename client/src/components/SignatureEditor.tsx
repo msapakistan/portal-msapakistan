@@ -1,237 +1,156 @@
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { ImagePlus, Loader2, PenLine, RotateCcw, Sparkles } from "lucide-react";
+import { ImagePlus, Loader2, PenLine } from "lucide-react";
 import { toast } from "sonner";
 import CardSignaturePad from "./CardSignaturePad";
-import { removeImageBackground } from "@/lib/signatureBackground";
+import { prepareSignature } from "@/lib/signatureBackground";
 
 type Props = {
   onSave: (dataUrl: string) => void;
   onCancel?: () => void;
   saving?: boolean;
+  submitLabel?: string;
+  /** Start from an existing signature picture instead of a new one. */
+  initial?: string;
 };
 
-type Mode = "draw" | "upload";
+const DEFAULT_STRENGTH = 35;
 
 /**
- * Signature editor with two input modes:
- *  - Draw  — the existing hand-drawn pad.
- *  - Upload — choose a signature image file; the white/light background is
- *    removed automatically (client-side) so the signature sits cleanly on the
- *    card. A tolerance slider controls how aggressively the background is
- *    cleared, with a checkerboard preview showing the resulting transparency.
+ * Draw or upload a signature. Either way the paper is removed, the writing is
+ * levelled and the empty space trimmed; the preview shows it on the card's
+ * line, where it can be adjusted before it is sent.
  */
-export default function SignatureEditor({ onSave, onCancel, saving }: Props) {
-  const [mode, setMode] = useState<Mode>("draw");
+export default function SignatureEditor({ onSave, onCancel, saving, submitLabel = "Submit for approval", initial }: Props) {
+  const [mode, setMode] = useState<"draw" | "upload">(initial ? "upload" : "draw");
   const fileRef = useRef<HTMLInputElement>(null);
-  const [file, setFile] = useState<File | null>(null);
-  const [processed, setProcessed] = useState<string | null>(null);
-  const [tolerance, setTolerance] = useState(34);
-  const [processing, setProcessing] = useState(false);
+  const [source, setSource] = useState<File | string | null>(initial ?? null);
+  const [strength, setStrength] = useState(DEFAULT_STRENGTH);
+  const [tilt, setTilt] = useState<number | "auto">("auto");
+  const [result, setResult] = useState<{ dataUrl: string; tilt: number } | null>(null);
+  const [working, setWorking] = useState(false);
 
-  // Server-side cap on accepted signature data URLs.
-  const MAX_SIGNATURE_DATA_URL_LENGTH = 400_000;
-  // Monotonic token so overlapping re-processes can't land out of order.
-  const processToken = useRef(0);
+  const start = useCallback((next: File | string | null) => {
+    setSource(next);
+    setResult(null);
+    setStrength(DEFAULT_STRENGTH);
+    setTilt("auto");
+  }, []);
 
-  const handleFile = async (next: File | undefined | null) => {
-    if (!next) return;
-    if (!/^image\/(png|jpe?g|webp)$/i.test(next.type)) {
+  useEffect(() => {
+    if (!source) return;
+    let live = true;
+    setWorking(true);
+    // Sliders fire quickly; only the last position is worth computing.
+    const timer = setTimeout(async () => {
+      try {
+        const next = await prepareSignature(source, { strength, tilt });
+        if (live) setResult(next);
+      } catch (error) {
+        if (live) {
+          setResult(null);
+          toast.error(error instanceof Error ? error.message : "Could not read that image.");
+        }
+      } finally {
+        if (live) setWorking(false);
+      }
+    }, 120);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [source, strength, tilt]);
+
+  const pick = (file: File | undefined) => {
+    if (!file) return;
+    if (!/^image\/(png|jpe?g|webp)$/i.test(file.type)) {
       toast.error("Please choose a PNG, JPEG or WebP image.");
       return;
     }
-    const token = ++processToken.current;
-    setFile(next);
-    setProcessing(true);
-    try {
-      const dataUrl = await removeImageBackground(next, { tolerance });
-      if (token !== processToken.current) return; // a newer run superseded us
-      setProcessed(dataUrl);
-    } catch (error) {
-      if (token !== processToken.current) return;
-      toast.error((error as Error).message || "Could not process that image.");
-      setProcessed(null);
-    } finally {
-      if (token === processToken.current) setProcessing(false);
-    }
+    start(file);
   };
 
-  const reRun = async (nextTolerance: number) => {
-    setTolerance(nextTolerance);
-    if (!file) return;
-    const token = ++processToken.current;
-    setProcessing(true);
-    try {
-      const dataUrl = await removeImageBackground(file, {
-        tolerance: nextTolerance,
-      });
-      if (token !== processToken.current) return;
-      setProcessed(dataUrl);
-    } catch (error) {
-      if (token !== processToken.current) return;
-      toast.error((error as Error).message || "Could not re-process the image.");
-    } finally {
-      if (token === processToken.current) setProcessing(false);
-    }
-  };
-
-  const submit = () => {
-    if (!processed) return;
-    if (processed.length > MAX_SIGNATURE_DATA_URL_LENGTH) {
-      toast.error(
-        "That signature image is too large for the card. Lower the background removal or use a smaller image."
-      );
-      return;
-    }
-    onSave(processed);
-  };
+  const tab = (value: "draw" | "upload", label: string, Icon: typeof PenLine) => (
+    <button
+      type="button"
+      aria-pressed={mode === value}
+      onClick={() => {
+        setMode(value);
+        start(null);
+      }}
+      className={`flex flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-semibold transition-colors ${
+        mode === value ? "bg-white text-[#1B355E] shadow-sm" : "text-[#66788D] hover:text-[#1B355E]"
+      }`}
+    >
+      <Icon className="h-3.5 w-3.5" aria-hidden /> {label}
+    </button>
+  );
 
   return (
     <div className="space-y-3">
-      {/* Mode switch */}
       <div className="flex rounded-lg border border-[#D9E4E1] bg-[#F6F9F8] p-1">
-        <button
-          type="button"
-          onClick={() => setMode("draw")}
-          className={`flex flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-semibold transition-colors ${
-            mode === "draw"
-              ? "bg-white text-[#1B355E] shadow-sm"
-              : "text-[#66788D] hover:text-[#1B355E]"
-          }`}
-        >
-          <PenLine className="h-3.5 w-3.5" /> Draw
-        </button>
-        <button
-          type="button"
-          onClick={() => setMode("upload")}
-          className={`flex flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-semibold transition-colors ${
-            mode === "upload"
-              ? "bg-white text-[#1B355E] shadow-sm"
-              : "text-[#66788D] hover:text-[#1B355E]"
-          }`}
-        >
-          <ImagePlus className="h-3.5 w-3.5" /> Upload image
-        </button>
+        {tab("draw", "Draw", PenLine)}
+        {tab("upload", "Upload image", ImagePlus)}
       </div>
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp"
+        className="hidden"
+        onChange={(e) => {
+          pick(e.target.files?.[0]);
+          e.target.value = ""; // allow choosing the same file again
+        }}
+      />
 
-      {mode === "draw" ? (
-        <CardSignaturePad onSave={onSave} onCancel={onCancel} saving={saving} />
-      ) : (
-        <div className="space-y-3">
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            className="hidden"
-            onChange={(e) => {
-              handleFile(e.target.files?.[0]);
-              e.target.value = ""; // allow re-selecting the same file
-            }}
-          />
+      {source === null && mode === "draw" && <CardSignaturePad onDone={start} onCancel={onCancel} />}
 
-          {!processed && (
-            <button
-              type="button"
-              onClick={() => fileRef.current?.click()}
-              disabled={processing}
-              className="flex h-32 w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[#B9CBC6] bg-white text-center transition-colors hover:border-[#138A73] hover:bg-[#F6FBF9] disabled:opacity-60"
-            >
-              {processing ? (
-                <Loader2 className="h-6 w-6 animate-spin text-[#138A73]" />
-              ) : (
-                <ImagePlus className="h-6 w-6 text-[#138A73]" />
-              )}
-              <span className="text-xs font-semibold text-[#1B355E]">
-                {processing ? "Removing background…" : "Choose a signature image"}
-              </span>
-              <span className="max-w-[240px] text-[10px] leading-4 text-[#8A9BAE]">
-                PNG, JPG or WebP. The light background is removed automatically
-                so only your signature remains.
-              </span>
-            </button>
-          )}
+      {source === null && mode === "upload" && (
+        <>
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            className="flex h-32 w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[#B9CBC6] bg-white text-center transition-colors hover:border-[#138A73] hover:bg-[#F6FBF9]"
+          >
+            <ImagePlus className="h-6 w-6 text-[#138A73]" aria-hidden />
+            <span className="text-xs font-semibold text-[#1B355E]">Choose a signature image</span>
+            <span className="max-w-[260px] text-xs leading-4 text-[#66788D]">
+              A photo of your signature on plain paper works. The paper is removed and the signature is straightened for you.
+            </span>
+          </button>
+          {onCancel && <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>}
+        </>
+      )}
 
-          {processed && (
-            <>
-              {/* Checkerboard preview shows the transparency */}
-              <div className="flex h-28 items-center justify-center overflow-hidden rounded-xl border border-[#D9E4E1]"
-                style={{
-                  backgroundImage:
-                    "conic-gradient(#E9EFED 0 25%, #ffffff 0 50%, #E9EFED 0 75%, #ffffff 0)",
-                  backgroundSize: "14px 14px",
-                }}
-              >
-                {processing ? (
-                  <Loader2 className="h-6 w-6 animate-spin text-[#138A73]" />
-                ) : (
-                  <img
-                    src={processed}
-                    alt="Processed signature"
-                    className="max-h-24 max-w-[85%] object-contain"
-                  />
-                )}
-              </div>
-
-              {/* Tolerance slider */}
-              <div>
-                <div className="flex items-center justify-between text-xs">
-                  <span className="flex items-center gap-1 font-semibold text-[#1B355E]">
-                    <Sparkles className="h-3.5 w-3.5 text-[#138A73]" />
-                    Background removal
-                  </span>
-                  <span className="text-[10px] text-[#8A9BAE]">
-                    {tolerance}% tolerance
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min={5}
-                  max={95}
-                  value={tolerance}
-                  onChange={(e) => reRun(Number(e.target.value))}
-                  className="mt-2 w-full accent-[#138A73]"
-                />
-                <p className="mt-1 text-[10px] leading-4 text-[#8A9BAE]">
-                  Raise it to clear shadows and stains; lower it to keep more
-                  detail.
-                </p>
-              </div>
-
-              <div className="flex gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => fileRef.current?.click()}
-                  disabled={processing}
-                  className="h-9 flex-1 border-[#B9CBC6] text-[#1B355E]"
-                >
-                  <RotateCcw className="mr-1.5 h-3.5 w-3.5" /> Choose another
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={!processed || processing || saving}
-                  onClick={submit}
-                  className="msap-primary-action h-9 flex-1 text-white disabled:opacity-60"
-                >
-                  {saving ? "Submitting…" : "Submit for approval"}
-                </Button>
-                {onCancel && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={onCancel}
-                    className="h-9 text-[#66788D]"
-                  >
-                    Cancel
-                  </Button>
-                )}
-              </div>
-            </>
-          )}
-        </div>
+      {source !== null && (
+        <>
+          <div className="relative rounded-xl border border-[#D9E4E1] bg-white px-6 pb-3 pt-4">
+            <div className="flex h-24 items-end justify-center">
+              {result && <img src={result.dataUrl} alt="Your signature as it will appear" className={`max-h-24 max-w-full object-contain ${working ? "opacity-40" : ""}`} />}
+            </div>
+            <div className="border-t border-[#1B355E]" />
+            <p className="mt-1 text-xs text-[#66788D]">Preview on the card&apos;s line</p>
+            {working && <Loader2 className="absolute right-3 top-3 h-4 w-4 animate-spin text-[#138A73]" aria-label="Working" />}
+          </div>
+          <label className="block text-xs font-semibold text-[#1B355E]">
+            Straighten ({Math.round(result?.tilt ?? 0)}°)
+            <input type="range" min={-45} max={45} value={tilt === "auto" ? (result?.tilt ?? 0) : tilt} onChange={(e) => setTilt(Number(e.target.value))} className="mt-1 w-full accent-[#138A73]" />
+          </label>
+          <label className="block text-xs font-semibold text-[#1B355E]">
+            Background removal
+            <input type="range" min={0} max={100} value={strength} onChange={(e) => setStrength(Number(e.target.value))} className="mt-1 w-full accent-[#138A73]" />
+            <span className="font-normal text-[#66788D]">Raise it to clear shadows, lower it if the ink looks faint.</span>
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => (mode === "draw" ? start(null) : fileRef.current?.click())} className="h-9 grow border-[#B9CBC6] text-[#1B355E]">
+              {mode === "draw" ? "Draw again" : "Choose another"}
+            </Button>
+            <Button type="button" size="sm" disabled={!result || working || saving} onClick={() => result && onSave(result.dataUrl)} className="msap-primary-action h-9 shrink-0 grow text-white disabled:opacity-60">
+              {saving ? "Saving…" : submitLabel}
+            </Button>
+            {onCancel && <Button type="button" size="sm" variant="ghost" onClick={onCancel} className="h-9 text-[#66788D]">Cancel</Button>}
+          </div>
+        </>
       )}
     </div>
   );

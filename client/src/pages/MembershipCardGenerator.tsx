@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import PhotoCropper from "@/components/PhotoCropper";
 import SignatureEditor from "@/components/SignatureEditor";
 import { QRCodeCanvas } from "qrcode.react";
 import { RotateCw,
@@ -380,8 +381,8 @@ export default function MembershipCardGenerator() {
                 <p className="flex gap-2">
                   <Layers className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#106E5B]" />
                   The QR code on the back is signed by the National Office, so anyone can scan it to
-                  confirm the card is genuine. The serial number and the National President&apos;s
-                  signature, set by the National Office, appear on every issued card.
+                  confirm the card is genuine. The issuing authority&apos;s
+                  signature, set by the National Office, appears on every issued card.
                 </p>
               </CardContent>
             </Card>
@@ -499,42 +500,6 @@ export default function MembershipCardGenerator() {
   );
 }
 
-/**
- * Crop the chosen image to the card's 4:5 photo frame and shrink it to a
- * small JPEG, so it uploads quickly and prints sharply at card size.
- */
-async function toCardPhoto(file: File): Promise<string> {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const el = new Image();
-      el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error("That file isn't an image we can read."));
-      el.src = url;
-    });
-    const W = 360, H = 450;
-    const scale = Math.max(W / img.naturalWidth, H / img.naturalHeight);
-    const sw = W / scale, sh = H / scale;
-    const sx = (img.naturalWidth - sw) / 2, sy = (img.naturalHeight - sh) / 2;
-    const canvas = document.createElement("canvas");
-    canvas.width = W;
-    canvas.height = H;
-    const ctx = canvas.getContext("2d")!;
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, W, H);
-    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, W, H);
-    let quality = 0.88;
-    let out = canvas.toDataURL("image/jpeg", quality);
-    while (out.length > 280_000 && quality > 0.5) {
-      quality -= 0.1;
-      out = canvas.toDataURL("image/jpeg", quality);
-    }
-    return out;
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
-
 function CardPhotoPanel({
   photoUrl,
   issued,
@@ -545,7 +510,7 @@ function CardPhotoPanel({
   onChanged: () => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [preparing, setPreparing] = useState(false);
+  const [cropping, setCropping] = useState<File | string | null>(null);
   const setPhoto = trpc.member.card.setPhoto.useMutation({
     onSuccess: (_r, vars) => {
       toast.success(
@@ -555,13 +520,14 @@ function CardPhotoPanel({
             : "Photo saved and added to your card."
           : "Photo removed."
       );
+      setCropping(null);
       onChanged();
     },
     onError: (err) => toast.error(err.message),
   });
-  const busy = preparing || setPhoto.isPending;
+  const busy = setPhoto.isPending;
 
-  const pick = async (file: File | undefined) => {
+  const pick = (file: File | undefined) => {
     if (!file) return;
     if (!file.type.startsWith("image/")) {
       toast.error("Please choose a photo (JPEG or PNG).");
@@ -571,15 +537,8 @@ function CardPhotoPanel({
       toast.error("That photo is over 15 MB. Please choose a smaller one.");
       return;
     }
-    setPreparing(true);
-    try {
-      setPhoto.mutate({ dataUrl: await toCardPhoto(file) });
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Couldn't read that photo.");
-    } finally {
-      setPreparing(false);
-      if (inputRef.current) inputRef.current.value = "";
-    }
+    setCropping(file);
+    if (inputRef.current) inputRef.current.value = "";
   };
 
   return (
@@ -600,7 +559,7 @@ function CardPhotoPanel({
           </div>
           <p className="text-sm leading-6 text-[#5D7086]">
             Use a recent passport-style photo: your face centred, a plain light background, no filters.
-            It is cropped to the card&apos;s photo frame automatically.
+            You can crop, zoom and straighten it before saving.
           </p>
         </div>
         <input
@@ -621,11 +580,17 @@ function CardPhotoPanel({
             {busy ? "Saving…" : photoUrl ? "Change photo" : "Upload photo"}
           </Button>
           {photoUrl && (
-            <Button variant="outline" disabled={busy} onClick={() => setPhoto.mutate({ dataUrl: null })}>
-              Remove
-            </Button>
+            <>
+              <Button variant="outline" disabled={busy} onClick={() => setCropping(photoUrl)}>
+                Crop
+              </Button>
+              <Button variant="outline" disabled={busy} onClick={() => setPhoto.mutate({ dataUrl: null })}>
+                Remove
+              </Button>
+            </>
           )}
         </div>
+        <PhotoCropper source={cropping} saving={busy} onClose={() => setCropping(null)} onSave={(dataUrl) => setPhoto.mutate({ dataUrl })} />
       </CardContent>
     </Card>
   );
