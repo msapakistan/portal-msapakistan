@@ -12,6 +12,7 @@ import {
 } from "./_core/trpc";
 import { z } from "zod";
 import { cccRouter } from "./cccRouter";
+import { adminErrorLogRouter } from "./errorLogRouter";
 import { adminHelpdeskRouter, memberHelpdeskRouter } from "./helpdeskRouter";
 import { adminFeedbackRouter, memberFeedbackRouter } from "./feedbackRouter";
 import { inventoryRouter, travelRouter } from "./assetsRouter";
@@ -2646,6 +2647,7 @@ export const appRouter = router({
 
     // ── Helpdesk (§91) ───────────────────────────────────────────────
     helpdesk: adminHelpdeskRouter,
+    errorLog: adminErrorLogRouter,
 
     // ── Inventory (§92) ──────────────────────────────────────────────
     inventory: inventoryRouter,

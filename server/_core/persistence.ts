@@ -8,6 +8,7 @@ import { childLogger } from "./logger";
 
 // Every module that keeps its records through snapshotStore must be registered
 // before loadSnapshotStores() runs.
+import "../services/errorLogService";
 import "../services/helpdeskService";
 import "../services/feedbackService";
 import "../services/assetsService";
@@ -57,6 +58,17 @@ export function saveOnShutdown(): void {
     await Promise.race([Promise.all([flushMemberStore(), flushSnapshotStores()]), timeout]).catch(() => {});
     process.exit(0);
   };
+  const crash = async (err: unknown, kind: string) => {
+    log.fatal({ err }, kind);
+    if (stopping) return;
+    stopping = true;
+    // Node would stop here anyway; save first so the cause can be read later.
+    const timeout = new Promise(resolve => setTimeout(resolve, 5000));
+    await Promise.race([Promise.all([flushMemberStore(), flushSnapshotStores()]), timeout]).catch(() => {});
+    process.exit(1);
+  };
+  process.on("uncaughtException", err => void crash(err, "Portal crashed"));
+  process.on("unhandledRejection", err => void crash(err, "Portal crashed (unhandled promise)"));
   process.on("SIGTERM", () => void stop("SIGTERM"));
   process.on("SIGINT", () => void stop("SIGINT"));
 }

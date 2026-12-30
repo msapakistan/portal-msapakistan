@@ -18,6 +18,7 @@ import {
 import { useIsMobile } from "@/hooks/useMobile";
 import {
   BarChart3,
+  Bug,
   Bell,
   Building,
   Calendar,
@@ -93,6 +94,7 @@ export const SUPER_ADMIN_ONLY_PATHS = new Set([
   "/admin/page-builder",
   "/admin/google-drive",
   "/admin/ops",
+  "/admin/errors",
   "/admin/institutions",
   "/admin/privacy",
   "/admin/consent",
@@ -173,6 +175,7 @@ const NAV_GROUPS: NavGroup[] = [
       { module: "members", label: "Helpdesk", path: "/admin/helpdesk", icon: LifeBuoy },
       { module: "finance", label: "Inventory", path: "/admin/inventory", icon: Package },
       { module: null, label: "Travel", path: "/admin/travel", icon: Plane },
+      { module: "config", label: "Error Log", path: "/admin/errors", icon: Bug },
       { module: "config", label: "Ops & DevOps", path: "/admin/ops", icon: Server },
     ],
   },

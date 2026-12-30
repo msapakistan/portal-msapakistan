@@ -41,6 +41,18 @@ const REDACT_KEYS = [
   "secretAccessKey",
 ];
 
+// ── Error sink ───────────────────────────────────────────────────────────────
+// services/errorLogService.ts receives every error and fatal line from here.
+// It registers itself, because this file can't import a service.
+type ErrorSink = (module: string, fields: Record<string, unknown>, message: string) => void;
+let errorSink: ErrorSink | null = null;
+
+export function setErrorSink(sink: ErrorSink): void {
+  errorSink = sink;
+}
+
+const ERROR_LEVEL = 50;
+
 // ── Base logger ──────────────────────────────────────────────────────────────
 
 const isDev = process.env.NODE_ENV !== "production";
@@ -63,6 +75,22 @@ export const logger = pino({
           return { level: label };
         },
       },
+
+  hooks: {
+    logMethod(args, method, level) {
+      if (level >= ERROR_LEVEL && errorSink) {
+        try {
+          const [first, second] = args as unknown[];
+          const fields = first instanceof Error ? { err: first } : typeof first === "object" && first ? first : {};
+          const message = typeof first === "string" ? first : typeof second === "string" ? second : "";
+          errorSink(String(this.bindings().module ?? "Server"), fields as Record<string, unknown>, message);
+        } catch {
+          // Collecting an error must never stop it from being logged.
+        }
+      }
+      method.apply(this, args);
+    },
+  },
 
   // Redact sensitive fields across every log entry.
   redact: {

@@ -824,6 +824,23 @@ describe("officials & module access (super-admin provisioned)", () => {
     expect(findUserByIdentity("boss@example.com")?.role).toBe("superadmin");
   });
 
+  it("creates the super admin on an empty portal, and only then", () => {
+    process.env.SUPER_ADMIN_EMAIL = "First@example.com";
+    try {
+      ensureBootstrapSuperAdmin();
+      const first = findUserByIdentity("first@example.com");
+      expect(first?.role).toBe("superadmin");
+      expect(first?.passwordHash).toBeFalsy();
+
+      // Accounts exist now: changing the setting must not add another one.
+      process.env.SUPER_ADMIN_EMAIL = "second@example.com";
+      ensureBootstrapSuperAdmin();
+      expect(findUserByIdentity("second@example.com")).toBeFalsy();
+    } finally {
+      delete process.env.SUPER_ADMIN_EMAIL;
+    }
+  });
+
   it("resetOfficialPassword refuses disabled accounts", () => {
     const result = createOfficial({
       name: "Gone",

@@ -21,6 +21,8 @@ import { seedMockData, getMockDataStats } from "../config/mockDataSeeder";
 import { googleDriveEngine } from "../config/googleDriveEngine";
 import { documentUploadEngine } from "../config/documentUploadEngine";
 import { registerHealthRoutes, markReady } from "./health";
+import { registerClientErrorRoute } from "../errorLogRouter";
+import { recordError } from "../services/errorLogService";
 import { loadPersistedState, saveOnShutdown } from "./persistence";
 
 const log = childLogger("Server");
@@ -85,6 +87,7 @@ async function startServer() {
   // ceiling for a membership submission (photo 4mb + receipt 8mb + CNIC 8mb
   // base64 + form fields) and bounds memory use on every other endpoint.
   registerSecurityMiddleware(app);
+  registerClientErrorRoute(app);
   app.use(express.json({ limit: "30mb" }));
   app.use(express.urlencoded({ limit: "30mb", extended: true }));
   registerStorageProxy(app);
@@ -196,6 +199,11 @@ async function startServer() {
             log.error({ err: error, path: path ?? "", type }, "tRPC internal error");
           } else {
             log.debug({ err: error, path: path ?? "", type }, "tRPC application error");
+            // Name and code only: validation messages can quote what was typed.
+            // Unknown paths are left out, since anyone can invent them.
+            if (path && error.code !== "UNAUTHORIZED" && error.code !== "NOT_FOUND") {
+              recordError({ source: "request", where: path, message: error.code });
+            }
           }
         } else {
           log.error({ err: error, path: path ?? "", type }, "tRPC unexpected error");

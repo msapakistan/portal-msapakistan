@@ -33,7 +33,8 @@ Environment variables (hPanel only, never in Git or chat):
   characters in the username and password.
 - `JWT_SECRET` and `ELECTION_SECRET`: new random values of 32+ characters. Keep a
   safe copy of `ELECTION_SECRET`; ballots can't be read without it.
-- `SUPER_ADMIN_EMAIL`
+- `SUPER_ADMIN_EMAIL`: on an empty database this account is created at the first
+  start. Ask for its setup link at `/official/login`, which needs working SMTP.
 - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `FROM_EMAIL`
 - `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`,
   `S3_SECRET_ACCESS_KEY` for a **private** bucket (Cloudflare R2: endpoint
@@ -65,6 +66,18 @@ keeps records in memory must register there and be imported in
 be saved.
 
 Run **one** app instance: each instance holds the records in memory.
+
+### Finding out what went wrong
+
+- **Admin → Error Log** (`/admin/errors`, super admin only) lists server
+  errors, refused requests and browser errors, and shows which settings are
+  missing. **Download** saves them as one file to share for troubleshooting.
+  Entries are kept in the database, so they survive restarts and releases.
+  Known kinds of personal data (emails, CNIC and phone numbers, query values)
+  are removed before saving; skim the file before sharing it.
+- If the portal does not start at all, that page can't open. Use the build log
+  and runtime log in hPanel; the last `fatal` line says why it stopped.
+- `/health/ready` shows database, email and unsaved records.
 
 ### Before real members use it
 

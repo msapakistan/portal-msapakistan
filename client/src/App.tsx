@@ -74,6 +74,7 @@ import AdminConsent from "./pages/AdminConsent";
 import AdminMfa from "./pages/AdminMfa";
 import AdminImpersonation from "./pages/AdminImpersonation";
 import AdminI18n from "./pages/AdminI18n";
+import AdminErrorLog from "./pages/AdminErrorLog";
 import AdminOps from "./pages/AdminOps";
 import AdminAccessibility from "./pages/AdminAccessibility";
 import AdminSaaS from "./pages/AdminSaaS";
@@ -458,6 +459,11 @@ function Router() {
       <Route path="/admin/i18n">
         <OfficialLayout>
           <AdminI18n />
+        </OfficialLayout>
+      </Route>
+      <Route path="/admin/errors">
+        <OfficialLayout>
+          <AdminErrorLog />
         </OfficialLayout>
       </Route>
       <Route path="/admin/ops">

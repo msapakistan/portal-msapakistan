@@ -765,10 +765,26 @@ export function resetOfficialPassword(userId: number): string | null {
  * safe production path for designating the first super admin (accounts are
  * created from the approved-member registry; the env var only flips the
  * role).
+ *
+ * A brand-new portal has no accounts at all, so nobody could sign in to add
+ * the first one. Only in that case the account is created. It has no password:
+ * the owner of the mailbox asks for a setup link on /official/login.
  */
 export function ensureBootstrapSuperAdmin(): void {
   const email = process.env.SUPER_ADMIN_EMAIL?.trim().toLowerCase();
   if (!email) return;
+  if (usersById.size === 0 && email.includes("@")) {
+    upsertUser({
+      openId: `superadmin:${email}`,
+      email,
+      name: "Super Admin",
+      role: "superadmin",
+      membershipStatus: "Active",
+      loginMethod: "member-password",
+    });
+    log.info("Created the first super admin account (SUPER_ADMIN_EMAIL, empty portal)");
+    return;
+  }
   const user = findUserByIdentity(email);
   if (!user || user.role === "superadmin") return;
   upsertUser({ openId: user.openId, role: "superadmin" });

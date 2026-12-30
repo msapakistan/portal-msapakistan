@@ -1,3 +1,4 @@
+import { installErrorReporting, reportError } from "@/lib/reportError";
 import { trpc } from "@/lib/trpc";
 import { UNAUTHED_ERR_MSG } from '@shared/const';
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -7,7 +8,14 @@ import superjson from "superjson";
 import App from "./App";
 import "./index.css";
 
+installErrorReporting();
+
 const queryClient = new QueryClient();
+
+/** The server logs errors it answered itself; report the requests that never got a proper answer. */
+const reportIfNoAnswer = (error: unknown, what: string) => {
+  if (error instanceof TRPCClientError && !error.data) reportError(error, `No answer from the server (${what})`);
+};
 
 const redirectToLoginIfUnauthorized = (error: unknown) => {
   if (!(error instanceof TRPCClientError)) return;
@@ -25,6 +33,7 @@ queryClient.getQueryCache().subscribe(event => {
   if (event.type === "updated" && event.action.type === "error") {
     const error = event.query.state.error;
     redirectToLoginIfUnauthorized(error);
+    reportIfNoAnswer(error, "loading");
     console.error("[API Query Error]", error);
   }
 });
@@ -33,6 +42,7 @@ queryClient.getMutationCache().subscribe(event => {
   if (event.type === "updated" && event.action.type === "error") {
     const error = event.mutation.state.error;
     redirectToLoginIfUnauthorized(error);
+    reportIfNoAnswer(error, "saving");
     console.error("[API Mutation Error]", error);
   }
 });
