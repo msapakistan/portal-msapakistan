@@ -194,15 +194,17 @@ const requireUser = t.middleware(async opts => {
 export const protectedProcedure = publicProcedure.use(requireUser);
 
 /**
- * Rate-limited public procedure. Counts every request against a per-IP
- * sliding window keyed on the socket address (never X-Forwarded-For).
+ * Rate-limited public procedure. Signed-in people each have their own count,
+ * because behind the host's proxy everyone shares one address. Other requests
+ * count against the socket address (never X-Forwarded-For).
  * Over-limit requests receive tRPC code TOO_MANY_REQUESTS (HTTP 429).
  */
 export function rateLimitedProcedure(limit: number, windowMs: number) {
   return publicProcedure.use(
     t.middleware(async opts => {
       const { ctx, next, path } = opts;
-      const result = checkRateLimit(`${path}|${rateLimitKey(ctx.req)}`, limit, windowMs);
+      const who = ctx.user ? `user:${ctx.user.id}` : rateLimitKey(ctx.req);
+      const result = checkRateLimit(`${path}|${who}`, limit, windowMs);
       if (!result.allowed) {
         throw new TRPCError({
           code: "TOO_MANY_REQUESTS",

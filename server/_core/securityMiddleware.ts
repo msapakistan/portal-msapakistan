@@ -18,15 +18,17 @@ const log = childLogger("Security");
 
 const isProduction = ENV.isProduction;
 
-function buildCsp(): string {
+export function buildCsp(): string {
   const directives = [
     "default-src 'self'",
     "script-src 'self'",
     // React inline style props require 'unsafe-inline' for styles.
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' data: https://fonts.gstatic.com",
-    "img-src 'self' data: https:",
-    "connect-src 'self'",
+    // blob: is a picture the person just chose, shown before it is uploaded.
+    "img-src 'self' data: blob: https:",
+    // The card download embeds its Google font.
+    "connect-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
