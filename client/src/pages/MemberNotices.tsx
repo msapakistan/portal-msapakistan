@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import type { inferRouterOutputs } from "@trpc/server";
 import type { AppRouter } from "../../../server/routers";
@@ -9,7 +9,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Loader2, Lock, Send } from "lucide-react";
 import { toast } from "sonner";
 
-// A member's own show-cause notices and their reply (member.notices).
+// Notices from the National Office (member.officeNotices), and below them a
+// member's own show-cause notices and their reply (member.notices).
 // Bylaw 7.7.6.2: written notice and at least seven days to explain.
 
 const OUTCOME: Record<string, string> = {
@@ -23,16 +24,47 @@ const OUTCOME: Record<string, string> = {
 const day = (d: string) => new Date(d).toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" });
 
 export default function MemberNotices() {
+  const utils = trpc.useUtils();
   const notices = trpc.member.notices.mine.useQuery();
+  const office = trpc.member.officeNotices.mine.useQuery();
+  const markRead = trpc.member.officeNotices.markRead.useMutation({ onSuccess: () => utils.member.officeNotices.mine.invalidate() });
+  // Keep the "New" labels for this visit although opening the page marks them read.
+  const [fresh, setFresh] = useState<number[]>([]);
+  useEffect(() => {
+    const unread = (office.data ?? []).filter((n) => !n.read && !fresh.includes(n.id)).map((n) => n.id);
+    if (!unread.length) return;
+    setFresh((f) => [...f, ...unread]);
+    markRead.mutate({ ids: unread });
+  }, [office.data]);
+  const formal = notices.data ?? [];
+  const general = office.data ?? [];
   return (
     <div className="mx-auto max-w-3xl space-y-6 px-4 py-8">
-      <PageHeader label="Confidential" title="Notices" description="Formal notices from the President of MSA-Pakistan, and your replies." />
-      {notices.isLoading ? (
+      <PageHeader title="Notices" description="Messages to you from the National Office of MSA-Pakistan." />
+      {notices.isLoading || office.isLoading ? (
         <Loader2 className="h-5 w-5 animate-spin text-[#138A73]" />
-      ) : (notices.data ?? []).length === 0 ? (
+      ) : notices.error || office.error ? (
+        <Card><CardContent className="py-10 text-center text-sm text-red-700">{(notices.error ?? office.error)?.message}</CardContent></Card>
+      ) : formal.length + general.length === 0 ? (
         <Card><CardContent className="py-10 text-center text-sm text-[#5D7086]">You have no notices.</CardContent></Card>
       ) : (
-        (notices.data ?? []).map((n) => <Notice key={n.id} n={n} />)
+        <>
+          {formal.length > 0 && <h2 className="text-lg font-semibold text-[#1B355E]">Formal notices from the President</h2>}
+          {formal.map((n) => <Notice key={`formal-${n.id}`} n={n} />)}
+          {formal.length > 0 && general.length > 0 && <h2 className="text-lg font-semibold text-[#1B355E]">Other notices</h2>}
+          {general.map((n) => (
+            <Card key={n.id}>
+              <CardContent className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="font-semibold text-[#1B355E]">{n.title}</h3>
+                  {fresh.includes(n.id) && <span className="rounded-full bg-[#138A73] px-2 py-0.5 text-xs font-semibold text-white">New</span>}
+                </div>
+                <p className="text-xs text-[#5D7086]">{day(n.sentAt)}</p>
+                <p className="whitespace-pre-wrap break-words text-sm text-[#23344E]">{n.body}</p>
+              </CardContent>
+            </Card>
+          ))}
+        </>
       )}
     </div>
   );

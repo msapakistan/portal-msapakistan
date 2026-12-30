@@ -3,6 +3,7 @@ import { canAccessModule, isOfficialRole, positionLabelOf, type OfficialModule }
 import { trpc } from "@/lib/trpc";
 import { useEffect } from "react";
 import {
+  Contact,
   AlertTriangle,
   BarChart3,
   Building,
@@ -56,6 +57,7 @@ const CARD_GROUPS: CardGroup[] = [
   {
     label: "Members",
     cards: [
+      { module: "members", title: "Members Directory", description: "Find, open and edit members, and send them notices", path: "/admin/members", icon: Contact, accent: "from-[#106E5B] to-[#138A73]" },
       { module: "members", title: "Membership Applications", description: "Review and approve people applying to join", path: "/admin/membership-applications", icon: Users, accent: "from-[#106E5B] to-[#138A73]" },
       { module: "cards", title: "Card Queue", description: "Approve member signatures and card re-issues", path: "/admin/cards", icon: IdCard, accent: "from-[#106E5B] to-[#138A73]" },
       { module: "members", title: "Helpdesk", description: "Answer members' help requests", path: "/admin/helpdesk", icon: LifeBuoy, accent: "from-sky-500 to-sky-600" },

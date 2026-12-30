@@ -607,6 +607,32 @@ export async function queueMemberInvitationEmail(params: PasswordSetupEmailParam
   });
 }
 
+/** Queue one member's copy of a National Office notice. Returns null when it could not be queued. */
+export async function queueMemberNoticeEmail(params: {
+  recipientEmail: string;
+  memberName: string;
+  title: string;
+  body: string;
+  portalUrl: string;
+}): Promise<number | null> {
+  const branding = await getBranding();
+  const content = `
+    <h2 style="margin:0 0 16px;color:#122840;font-size:20px;line-height:1.4;">${escapeHtml(params.title)}</h2>
+    <p style="margin:0 0 16px;color:#475569;font-size:14px;line-height:1.7;">Dear ${escapeHtml(params.memberName)},</p>
+    <p style="margin:0 0 24px;color:#475569;font-size:14px;line-height:1.7;">${escapeHtml(params.body).replace(/\r?\n/g, "<br>")}</p>
+    <a href="${safeLink(params.portalUrl)}" style="display:inline-block;background:#16a34a;color:#ffffff;text-decoration:none;font-size:15px;font-weight:600;padding:14px 28px;border-radius:10px;">Open in the portal</a>
+    <p style="margin:24px 0 0;padding-top:16px;border-top:1px solid #e2e8f0;color:#94a3b8;font-size:12px;line-height:1.6;">
+      You received this because you are a member of ${escapeHtml(branding.orgName)}.
+    </p>
+  `;
+  return queueEmail({
+    recipientEmail: params.recipientEmail,
+    subject: `[${await getOrgName()}] ${params.title.replace(/[\r\n]+/g, " ")}`,
+    emailType: "MEMBER_NOTICE",
+    htmlBody: await wrapEmail("Member Notice", content),
+  });
+}
+
 // ============================================================================
 // Official setup email (super-admin provisioned officials)
 // ============================================================================

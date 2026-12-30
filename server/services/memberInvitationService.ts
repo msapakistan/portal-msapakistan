@@ -119,7 +119,7 @@ async function failedEmailIds(ids: number[]): Promise<Set<number>> {
 }
 
 /** Every portal email in the last 24 hours counts towards the mailbox limit. */
-async function emailsInLastDay(): Promise<number> {
+export async function emailsInLastDay(): Promise<number> {
   const db = getDb();
   if (!db) return 0;
   const [row] = await db

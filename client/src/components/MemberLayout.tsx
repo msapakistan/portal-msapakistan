@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/sidebar";
 import { useIsMobile } from "@/hooks/useMobile";
 import {
+  Bell,
   BookOpen,
   Briefcase,
   Building,
@@ -172,8 +173,10 @@ function MemberLayoutContent({ children, setSidebarWidth }: MemberLayoutContentP
   const activeItem = navItems.find((item) => location.split("?")[0] === item.path);
   // Notices only appear for a member who has one.
   const notices = trpc.member.notices.mine.useQuery(undefined, { retry: false, staleTime: 60_000 });
-  const noticeItem: NavItem | null = (notices.data ?? []).length
-    ? { icon: Scale, label: "Notices", path: "/notices", module: null, audience: "everyone" }
+  const officeNotices = trpc.member.officeNotices.mine.useQuery(undefined, { retry: false, staleTime: 60_000 });
+  const unread = (officeNotices.data ?? []).filter((n) => !n.read).length;
+  const noticeItem: NavItem | null = (notices.data ?? []).length || (officeNotices.data ?? []).length
+    ? { icon: Bell, label: unread ? `Notices (${unread})` : "Notices", path: "/notices", module: null, audience: "everyone" }
     : null;
   const visibleNavItems = [
     ...navItems.filter((item) => canSeeMemberPage(item, moduleAccess)),

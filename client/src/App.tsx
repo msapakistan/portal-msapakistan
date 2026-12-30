@@ -63,6 +63,7 @@ import MemberHelp from "./pages/MemberHelp";
 import MemberReportConcern from "./pages/MemberReportConcern";
 import MemberFeedback from "./pages/MemberFeedback";
 import MemberNotices from "./pages/MemberNotices";
+import AdminMembers from "./pages/AdminMembers";
 import AdminInventory from "./pages/AdminInventory";
 import AdminTravel from "./pages/AdminTravel";
 import AdminImportExport from "./pages/AdminImportExport";
@@ -266,6 +267,11 @@ function Router() {
       <Route path={"/admin/cards"}>
         <OfficialLayout>
           <AdminCardQueue />
+        </OfficialLayout>
+      </Route>
+      <Route path={"/admin/members"}>
+        <OfficialLayout>
+          <AdminMembers />
         </OfficialLayout>
       </Route>
       <Route path={"/admin/membership-applications"}>

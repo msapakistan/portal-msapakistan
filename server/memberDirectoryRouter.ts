@@ -1,0 +1,141 @@
+/** National Office members directory: find, open and edit members, and send them notices. */
+import { TRPCError } from "@trpc/server";
+import { z } from "zod";
+import { officialModuleProcedure, protectedProcedure, router, superAdminProcedure } from "./_core/trpc";
+import { logAuditForUser } from "./config/auditService";
+import * as accounts from "./services/memberAccountService";
+import * as notices from "./services/memberNoticeService";
+
+const staff = officialModuleProcedure("members");
+const userId = z.number().int().positive();
+
+function memberOrThrow(id: number) {
+  const user = accounts.findUserById(id);
+  if (!user || (user.role ?? "user") !== "user") {
+    throw new TRPCError({ code: "NOT_FOUND", message: "Member not found." });
+  }
+  return user;
+}
+
+export const adminMemberDirectoryRouter = router({
+  list: staff.query(() =>
+    accounts.listMembersForBulkEdit().map((row) => {
+      const user = accounts.findUserById(row.id)!;
+      return {
+        ...row,
+        access: user.passwordHash || user.loginMethod === "google" ? "joined" as const : user.setupTokenHash ? "invited" as const : "not-invited" as const,
+        lastSignedIn: user.lastSignedIn ?? null,
+        canEmail: notices.canEmailMember(user),
+      };
+    })
+  ),
+
+  get: staff.input(z.object({ userId })).query(async ({ input }) => {
+    const user = memberOrThrow(input.userId);
+    const card = await accounts.buildMemberCard(user.id);
+    return {
+      bio: user.bio ?? null,
+      photoUrl: user.profilePhotoUrl ?? null,
+      card: card && {
+        issued: card.issued,
+        issuedAt: card.issuedAt,
+        expiresAt: card.expiresAt,
+        signature: card.holderSignature.status,
+        reissueRequested: card.reissueRequested,
+      },
+      // Reasons and evidence stay in Lifecycle, which has its own access.
+      statusHistory: accounts
+        .listLifecycleCases({ limit: Number.MAX_SAFE_INTEGER })
+        .filter((c) => c.userId === user.id)
+        .map((c) => ({ id: c.id, action: c.action, status: c.status, requestedAt: c.requestedAt })),
+      notices: notices.noticesFor(user.id),
+    };
+  }),
+
+  update: staff
+    .input(
+      z.object({
+        userId,
+        fields: z
+          .object({
+            name: z.string().trim().min(1).max(255),
+            phone: z.string().max(25).nullable(),
+            institution: z.string().max(255).nullable(),
+            localCouncil: z.string().max(255).nullable(),
+            discipline: z.string().max(100).nullable(),
+            yearOfStudy: z.string().max(50).nullable(),
+            graduationYear: z.number().int().min(1990).max(2100).nullable(),
+          })
+          .partial(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      memberOrThrow(input.userId);
+      const { diffs } = accounts.applyBulkMemberChanges([{ id: input.userId, fields: input.fields }]);
+      for (const d of diffs) {
+        void logAuditForUser(ctx.user!, "member.edited", {
+          category: "member", entityType: "member", entityId: d.id, before: d.before, after: d.after,
+        });
+      }
+      // An issued card keeps its approved details until a re-issue is approved.
+      const card = await accounts.buildMemberCard(input.userId);
+      const reissue = Boolean(diffs.length && card?.issued && card.dataChangedSinceIssuance);
+      if (reissue) await accounts.requestCardReissue(input.userId);
+      return { changed: diffs.length > 0, reissue };
+    }),
+
+  /** The email address is the sign-in name and receives password links, so only the super admin changes it. */
+  changeEmail: superAdminProcedure
+    .input(z.object({ userId, email: z.string().trim().toLowerCase().email().max(320) }))
+    .mutation(({ ctx, input }) => {
+      const before = memberOrThrow(input.userId).email;
+      const result = accounts.changeMemberEmail(input.userId, input.email);
+      if (result === "taken") throw new TRPCError({ code: "CONFLICT", message: "Another account already uses this email address." });
+      if (result === "unchanged") return { linkCancelled: false };
+      void logAuditForUser(ctx.user!, "member.email_changed", {
+        category: "member", entityType: "member", entityId: input.userId, before: { email: before }, after: { email: input.email },
+      });
+      return { linkCancelled: result === "changed-link-cancelled" };
+    }),
+
+  sendNotice: staff
+    .input(
+      z.object({
+        userIds: z.array(userId).min(1).max(50_000),
+        title: z.string().trim().min(3).max(150),
+        body: z.string().trim().min(5).max(5000),
+        email: z.boolean(),
+      })
+    )
+    .mutation(({ ctx, input }) => {
+      const notice = notices.sendNotice(ctx.user!, input);
+      if (!notice) throw new TRPCError({ code: "BAD_REQUEST", message: "None of the chosen members could be found." });
+      void logAuditForUser(ctx.user!, "member.notice_sent", {
+        category: "member", entityType: "member_notice", entityId: notice.id,
+        after: { title: notice.title, recipients: notice.recipients.length, emails: notice.emailTotal },
+      });
+      return { recipients: notice.recipients.length, emails: notice.emailTotal };
+    }),
+
+  sentNotices: staff.query(() => notices.listSentNotices()),
+
+  withdrawNotice: staff.input(z.object({ id: z.number().int().positive() })).mutation(({ ctx, input }) => {
+    const notice = notices.withdrawNotice(input.id);
+    if (!notice) throw new TRPCError({ code: "NOT_FOUND", message: "Notice not found." });
+    void logAuditForUser(ctx.user!, "member.notice_withdrawn", {
+      category: "member", entityType: "member_notice", entityId: notice.id, before: { title: notice.title, body: notice.body },
+    });
+    return { ok: true };
+  }),
+});
+
+/** A member's own notices from the National Office. */
+export const memberOfficeNoticesRouter = router({
+  mine: protectedProcedure.query(({ ctx }) => notices.noticesFor(ctx.user!.id)),
+  markRead: protectedProcedure
+    .input(z.object({ ids: z.array(z.number().int().positive()).max(1000) }))
+    .mutation(({ ctx, input }) => {
+      notices.markNoticesRead(ctx.user!.id, input.ids);
+      return { ok: true };
+    }),
+});

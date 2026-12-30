@@ -1471,6 +1471,25 @@ export function applyBulkMemberChanges(changes: BulkChange[]): {
 }
 
 /**
+ * Give a member a new sign-in email. A setup link already sent to the old
+ * address stops working, so the member needs a new one.
+ */
+export function changeMemberEmail(
+  userId: number,
+  email: string
+): "changed" | "changed-link-cancelled" | "unchanged" | "taken" {
+  const user = getById(userId);
+  if (!user || keyOf(user.email) === keyOf(email)) return "unchanged";
+  const holder = findUserByIdentity(email);
+  if (holder && holder.id !== userId) return "taken";
+  const linkCancelled = Boolean(user.setupTokenHash);
+  unindexUser(user);
+  indexUser({ ...user, email, setupTokenHash: null, setupTokenExpiresAt: null, updatedAt: new Date() });
+  persistStore();
+  return linkCancelled && !user.passwordHash ? "changed-link-cancelled" : "changed";
+}
+
+/**
  * Create accounts for existing members from a checked list (memberImport.ts).
  * No setup link is issued, so nobody can sign in until they are invited.
  * Returns the new account ids.

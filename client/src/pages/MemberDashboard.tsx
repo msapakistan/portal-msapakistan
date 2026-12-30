@@ -51,6 +51,8 @@ export default function MemberDashboard() {
   });
   const moduleAccess = useModuleAccess();
   const notices = trpc.member.notices.mine.useQuery(undefined, { enabled: isAuthenticated, retry: false });
+  const officeNotices = trpc.member.officeNotices.mine.useQuery(undefined, { enabled: isAuthenticated, retry: false });
+  const unreadNotices = (officeNotices.data ?? []).filter((n) => !n.read);
   const openNotice = (notices.data ?? []).find((n) => n.canRespond);
   const cardQuery = trpc.member.card.get.useQuery(undefined, { enabled: isAuthenticated, retry: false });
 
@@ -128,6 +130,15 @@ export default function MemberDashboard() {
           className="mb-8"
         />
 
+        {unreadNotices.length > 0 && (
+          <Link href="/notices" className="mb-6 flex items-center justify-between gap-3 rounded-xl border border-[#BFE3D7] bg-[#F1FAF7] px-4 py-3 text-sm text-[#1B355E] hover:bg-[#E7F4F0]">
+            <span className="min-w-0 break-words">
+              <strong>{unreadNotices.length === 1 ? "New notice from the National Office:" : `${unreadNotices.length} new notices from the National Office.`}</strong>{" "}
+              {unreadNotices.length === 1 && unreadNotices[0].title}
+            </span>
+            <span className="shrink-0 font-semibold">Read →</span>
+          </Link>
+        )}
         {openNotice && (
           <Link href="/notices" className="mb-6 flex items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 hover:bg-amber-100">
             <span>

@@ -15,6 +15,7 @@ import "../services/assetsService";
 import "../services/disciplinaryService";
 import "../services/safeguardingService";
 import "../services/memberInvitationService";
+import "../services/memberNoticeService";
 import "../config/cccEngine";
 import "../config/cmsEngine";
 import "../config/modulePermissionService";

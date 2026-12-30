@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useIsMobile } from "@/hooks/useMobile";
 import {
+  Contact,
   BarChart3,
   Bug,
   Bell,
@@ -121,6 +122,7 @@ const NAV_GROUPS: NavGroup[] = [
       { module: null, label: "Home", path: "/official", icon: LayoutDashboard },
       { module: "dashboard", label: "Dashboard", path: "/admin/dashboard", icon: BarChart3 },
       { module: "cards", label: "Card Queue", path: "/admin/cards", icon: IdCard },
+      { module: "members", label: "Members Directory", path: "/admin/members", icon: Contact },
       { module: "members", label: "Membership Applications", path: "/admin/membership-applications", icon: Users },
     ],
   },

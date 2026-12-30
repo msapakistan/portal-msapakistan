@@ -1,6 +1,7 @@
 import { checkRateLimit, resetRateLimit } from "./_core/rateLimit";
 import { childLogger } from "./_core/logger";
 import { memberInvitesRouter } from "./memberInvitesRouter";
+import { adminMemberDirectoryRouter, memberOfficeNoticesRouter } from "./memberDirectoryRouter";
 import { getInvitationSettings, resendOwnLink } from "./services/memberInvitationService";
 import { COOKIE_NAME, UNAUTHED_ERR_MSG } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
@@ -586,6 +587,7 @@ export const appRouter = router({
     helpdesk: memberHelpdeskRouter,
     feedback: memberFeedbackRouter,
     notices: memberNoticesRouter,
+    officeNotices: memberOfficeNoticesRouter,
     reportConcern: reportConcernRouter,
     getProfile: protectedProcedure.query(async ({ ctx }) => {
       if (!ctx.user) return null;
@@ -1587,6 +1589,8 @@ export const appRouter = router({
 
     // ===== Member account reconciliation (Phase 2) =====
     members: router({
+      directory: adminMemberDirectoryRouter,
+
       /** Every member record, for the bulk editor. */
       bulkList: officialModuleProcedure("members").query(async () =>
         memberAccounts.listMembersForBulkEdit()
