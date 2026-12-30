@@ -591,7 +591,7 @@ function toOfficialListEntry(user: StoredUser): OfficialListEntry {
     name: user.name,
     email: user.email,
     role: user.role || "official",
-    officialPosition: user.officialPosition ?? null,
+    officialPosition: user.role === "superadmin" ? null : user.officialPosition ?? null,
     domain: user.domain ?? null,
     localCouncil: user.localCouncil ?? null,
     moduleAccess: user.moduleAccess ?? [],
@@ -656,6 +656,16 @@ export function createOfficial(
     };
   }
 
+  // Adding an official re-provisions an existing account, which would take the
+  // super admin's own role away.
+  if (existing?.role === "superadmin") {
+    return {
+      ok: false,
+      error:
+        "That email is the super admin account, which is above all positions. Use a different email for a person in a position.",
+    };
+  }
+
   const base = {
     email,
     name: input.name.trim(),
@@ -697,6 +707,12 @@ export function updateOfficial(
 ): OfficialListEntry | null {
   const user = getById(userId);
   if (!user || !isOfficialRole(user.role)) return null;
+  // The super admin is above all positions and can't be locked out: only the
+  // name can change.
+  if (user.role === "superadmin") {
+    if (fields.active === false) return null;
+    fields = { name: fields.name };
+  }
   const nowDisabling = fields.active === false && user.active !== false;
   const updated: StoredUser = {
     ...user,
@@ -788,9 +804,30 @@ export function ensureBootstrapSuperAdmin(): void {
     return;
   }
   const user = findUserByIdentity(email);
-  if (!user || user.role === "superadmin") return;
-  upsertUser({ openId: user.openId, role: "superadmin" });
-  log.info({ email }, "Promoted to super admin (SUPER_ADMIN_EMAIL bootstrap)");
+  if (!user) return;
+  if (user.role !== "superadmin") {
+    upsertUser({ openId: user.openId, role: "superadmin" });
+    log.info({ email }, "Promoted to super admin (SUPER_ADMIN_EMAIL bootstrap)");
+  }
+  clearSuperAdminPosition(user.id);
+}
+
+/** The super admin holds no position, council or term: the role is above all of them. */
+function clearSuperAdminPosition(userId: number): void {
+  const user = getById(userId);
+  if (!user || !(user.officialPosition || user.domain || user.termEnd || user.moduleAccess?.length)) return;
+  const updated: StoredUser = {
+    ...user,
+    officialPosition: null,
+    domain: null,
+    moduleAccess: null,
+    termStart: null,
+    termEnd: null,
+    updatedAt: new Date(),
+  };
+  unindexUser(user);
+  indexUser(updated);
+  persistStore();
 }
 
 // ============================================================================

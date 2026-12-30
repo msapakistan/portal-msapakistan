@@ -237,6 +237,7 @@ export const appRouter = router({
             void queueOfficialSetupEmail({
               name: user.name || "MSAP Official",
               positionLabel:
+                (user.role === "superadmin" && "Super Admin") ||
                 (user.officialPosition &&
                   memberAccounts.OFFICIAL_POSITION_LABELS[user.officialPosition]) ||
                 "Official",
@@ -1490,7 +1491,7 @@ export const appRouter = router({
           if (!updated) {
             throw new TRPCError({
               code: "BAD_REQUEST",
-              message: "No official account matches that user.",
+              message: "This account can't be changed. The super admin account can't be disabled.",
             });
           }
           return { ok: true, official: updated };
@@ -1540,6 +1541,7 @@ export const appRouter = router({
             void queueOfficialSetupEmail({
               name: official.name || "MSAP Official",
               positionLabel:
+                (official.role === "superadmin" && "Super Admin") ||
                 (official.officialPosition &&
                   memberAccounts.OFFICIAL_POSITION_LABELS[
                     official.officialPosition

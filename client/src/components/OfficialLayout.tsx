@@ -388,8 +388,7 @@ export default function OfficialLayout({
                       {user?.name || "Official"}
                     </span>
                     <span className="block text-[11px] text-[#106E5B]">
-                      {positionLabelOf(user?.officialPosition)}
-                      {user?.role === "superadmin" ? " · Super Admin" : ""}
+                      {user?.role === "superadmin" ? "Super Admin" : positionLabelOf(user?.officialPosition)}
                     </span>
                   </span>
                 )}

@@ -461,6 +461,8 @@ function OfficialRow({
   resetLink: string | null;
   busy: boolean;
 }) {
+  // The super admin is above all positions: only the name and password apply.
+  const isSuper = official.role === "superadmin";
   const [nameDraft, setNameDraft] = useState(official.name ?? "");
   const [positionDraft, setPositionDraft] = useState(official.officialPosition ?? OFFICIAL_POSITIONS[0]);
   const [domainDraft, setDomainDraft] = useState(official.domain ?? "");
@@ -486,12 +488,14 @@ function OfficialRow({
               <p className="truncate font-bold text-[#1B355E]">
                 {official.name || "Unnamed official"}
               </p>
-              <Badge className={`${positionBadge} border-0 text-[10px]`}>
-                {official.officialPosition
-                  ? OFFICIAL_POSITION_LABELS[official.officialPosition]
-                  : "Official"}
-              </Badge>
-              {official.role === "superadmin" && (
+              {!isSuper && (
+                <Badge className={`${positionBadge} border-0 text-[10px]`}>
+                  {official.officialPosition
+                    ? OFFICIAL_POSITION_LABELS[official.officialPosition]
+                    : "Official"}
+                </Badge>
+              )}
+              {isSuper && (
                 <Badge className="border-0 bg-[#0E2547] text-[10px] text-white">Super Admin</Badge>
               )}
               {official.role === "admin" && (
@@ -516,7 +520,11 @@ function OfficialRow({
               {official.localCouncil ? ` · ${official.localCouncil}` : ""}
             </p>
             <div className="mt-1 flex flex-wrap gap-1">
-              {official.moduleAccess.length === 0 ? (
+              {isSuper ? (
+                <span className="text-[10px] font-semibold text-[#106E5B]">
+                  Above all positions. Can open everything.
+                </span>
+              ) : official.moduleAccess.length === 0 ? (
                 <span className="text-[10px] font-semibold text-[#B9C6D0]">
                   No modules opened
                 </span>
@@ -558,6 +566,7 @@ function OfficialRow({
                 className="h-10"
               />
             </div>
+            {!isSuper && (<>
             <div className="space-y-1.5">
               <Label className="text-xs font-bold text-[#1B355E]">Position</Label>
               <Select
@@ -592,9 +601,10 @@ function OfficialRow({
                 className="h-10"
               />
             </div>
+            </>)}
           </div>
 
-          <div>
+          {!isSuper && (<div>
             <p className="mb-2 text-xs font-bold uppercase tracking-wider text-[#5D7086]">
               Opened modules (super-admin delegation)
             </p>
@@ -627,7 +637,7 @@ function OfficialRow({
                 );
               })}
             </div>
-          </div>
+          </div>)}
 
           {resetLink && (
             <div className="rounded-xl border border-[#BBD8CF] bg-[#E7F4F0] p-3">
@@ -660,7 +670,7 @@ function OfficialRow({
               size="sm"
               disabled={busy}
               onClick={() =>
-                onUpdate({
+                onUpdate(isSuper ? { name: nameDraft.trim() || undefined } : {
                   name: nameDraft.trim() || undefined,
                   position: positionDraft as (typeof OFFICIAL_POSITIONS)[number],
                   domain: domainDraft.trim() || null,
@@ -671,7 +681,7 @@ function OfficialRow({
             >
               <CheckCircle2 className="mr-1.5 h-4 w-4" /> Save profile
             </Button>
-            <Button
+            {!isSuper && <Button
               size="sm"
               variant="outline"
               disabled={busy}
@@ -679,7 +689,7 @@ function OfficialRow({
               className="border-[#106E5B] text-[#106E5B] hover:bg-[#E7F4F0] disabled:opacity-60"
             >
               <CheckCircle2 className="mr-1.5 h-4 w-4" /> Save modules
-            </Button>
+            </Button>}
             <Button
               size="sm"
               variant="outline"
@@ -689,7 +699,7 @@ function OfficialRow({
             >
               <KeyRound className="mr-1.5 h-4 w-4" /> Reset password
             </Button>
-            <Button
+            {!isSuper && <Button
               size="sm"
               variant="outline"
               disabled={busy}
@@ -701,7 +711,7 @@ function OfficialRow({
               } disabled:opacity-60`}
             >
               {official.active ? "Disable account" : "Re-enable account"}
-            </Button>
+            </Button>}
           </div>
         </div>
       )}

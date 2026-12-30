@@ -824,6 +824,28 @@ describe("officials & module access (super-admin provisioned)", () => {
     expect(findUserByIdentity("boss@example.com")?.role).toBe("superadmin");
   });
 
+  it("keeps the super admin above all positions", () => {
+    const made = createOfficial({ name: "Boss", email: "boss@example.com", position: "president", domain: "X", moduleAccess: ["finance"] });
+    if (!made.ok) throw new Error(made.error);
+    process.env.SUPER_ADMIN_EMAIL = "boss@example.com";
+    try {
+      ensureBootstrapSuperAdmin();
+    } finally {
+      delete process.env.SUPER_ADMIN_EMAIL;
+    }
+    const boss = () => findUserByIdentity("boss@example.com")!;
+    expect(boss()).toMatchObject({ role: "superadmin", officialPosition: null, domain: null });
+
+    // Adding an official with the super admin's email must not take the role away.
+    expect(createOfficial({ name: "Boss", email: "boss@example.com", position: "president" }).ok).toBe(false);
+    expect(boss().role).toBe("superadmin");
+
+    // Only the name can change, and the account can't be disabled.
+    expect(updateOfficial(boss().id, { name: "Head", position: "vpi" })).toMatchObject({ name: "Head", officialPosition: null });
+    expect(updateOfficial(boss().id, { active: false })).toBeNull();
+    expect(boss()).toMatchObject({ role: "superadmin", officialPosition: null, active: true });
+  });
+
   it("creates the super admin on an empty portal, and only then", () => {
     process.env.SUPER_ADMIN_EMAIL = "First@example.com";
     try {
