@@ -65,7 +65,7 @@ async function loadEmailDefaults() {
     // DB unavailable – use configService hardcoded defaults
     _emailDefaults = {
       senderName: "MSA Pakistan",
-      senderEmail: "no-reply@msapakistan.org",
+      senderEmail: "hello@msapakistan.org",
       supportEmail: "vpm@msapakistan.org",
       orgName: "MSA Pakistan",
     };
@@ -104,13 +104,15 @@ function sanitizeEmailError(error: unknown): string {
 
 function getSmtpConfig() {
   const defaults = _emailDefaults;
+  const port = parseInt(process.env.SMTP_PORT || "587", 10);
   return {
     host: process.env.SMTP_HOST?.trim() ?? "",
-    port: parseInt(process.env.SMTP_PORT || "587", 10),
-    secure: process.env.SMTP_SECURE === "true", // true for port 465 (implicit TLS)
+    port,
+    // Port 465 (Hostinger) only works with TLS from the start.
+    secure: process.env.SMTP_SECURE === "true" || port === 465,
     user: process.env.SMTP_USER?.trim() ?? "",
     pass: process.env.SMTP_PASSWORD ?? "",
-    from: process.env.FROM_EMAIL?.trim() ?? defaults?.senderEmail ?? "no-reply@msapakistan.org",
+    from: process.env.FROM_EMAIL?.trim() || defaults?.senderEmail || "hello@msapakistan.org",
     fromName: process.env.SMTP_FROM_NAME?.trim() || defaults?.senderName || "MSA Pakistan",
   };
 }

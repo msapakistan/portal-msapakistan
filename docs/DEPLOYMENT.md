@@ -35,7 +35,10 @@ Environment variables (hPanel only, never in Git or chat):
   safe copy of `ELECTION_SECRET`; ballots can't be read without it.
 - `SUPER_ADMIN_EMAIL`: on an empty database this account is created at the first
   start. Ask for its setup link at `/official/login`, which needs working SMTP.
-- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `FROM_EMAIL`
+- `SMTP_HOST=smtp.hostinger.com`, `SMTP_PORT=465`, `SMTP_SECURE=true`,
+  `SMTP_USER=hello@msapakistan.org`, `FROM_EMAIL=hello@msapakistan.org`, and
+  `SMTP_PASSWORD` (that mailbox's password). The mailbox must exist first, and
+  the sender must be the mailbox that signs in.
 - `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`,
   `S3_SECRET_ACCESS_KEY` for a **private** bucket (Cloudflare R2: endpoint
   `https://<account-id>.r2.cloudflarestorage.com`, region `auto`)
@@ -69,17 +72,18 @@ Run **one** app instance: each instance holds the records in memory.
 
 ### Letting people in
 
-The portal is invite-only. Only officials create accounts; signing in, asking
-for a new link or signing in with Google never does.
+Signing in, asking for a new link or signing in with Google never creates an
+account. Everything below is on Import & Invite Members (`/admin/member-invites`).
 
+- **Test phase** (on by default): the portal is invite-only. The public form is
+  closed and links are sent to one member at a time.
+- **After the test phase**, ended by the super admin: the public form opens (it
+  has its own switch), links can go to everyone, and imported members can ask for
+  their link on the sign-in page. An application still needs an official's approval.
+- **Bulk import**: super admin only, and only while its switch is on. Paste the
+  list, check it, create the accounts. Importing sends no email.
+- **Sending**: batches within the daily email limit set there; links last 7 days.
 - **Officials**: the super admin adds them under Officials Management.
-- **Existing members**: Import & Invite Members (`/admin/member-invites`). Paste
-  the list, check it, create the accounts. Importing sends no email and nobody
-  can sign in yet.
-- **Test phase** (on by default): links can be sent to one member at a time. The
-  super admin ends it, then sends links to everyone. They go out in batches
-  within the daily email limit set on that page, and each lasts 7 days.
-- **Public membership form**: closed until the super admin opens it on that page.
 
 ### Finding out what went wrong
 

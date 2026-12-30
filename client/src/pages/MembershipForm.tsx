@@ -670,7 +670,7 @@ export default function MembershipForm() {
         <div className="max-w-lg rounded-2xl border border-[#D9E4E1] bg-white p-8 text-center shadow-lg">
           <h1 className="text-2xl font-bold">Applications are closed</h1>
           <p className="mt-3 text-sm leading-6 text-[#42566E]">
-            The portal is open to invited members and officials. If you were invited, use the link in your email or sign in.
+            Membership applications are not open right now. If you were invited, use the link in your email or sign in.
           </p>
           <Button className="mt-6 bg-[#106E5B] text-white" onClick={() => navigate("/login")}>
             Member sign in

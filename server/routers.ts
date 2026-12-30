@@ -202,9 +202,9 @@ export const appRouter = router({
       }),
 
     /**
-     * Send an invited member a fresh link (forgotten password, expired link).
+     * Send a member a fresh link (forgotten password, expired link).
      * The answer is always the same, so it never reveals who has an account,
-     * and it never creates one: the portal is invite-only.
+     * and it never creates one.
      */
     requestPasswordSetup: rateLimitedProcedure(50, 15 * 60 * 1000)
       .input(z.object({ identifier: z.string().trim().min(1).max(255) }))
@@ -217,7 +217,7 @@ export const appRouter = router({
         return {
           success: true,
           message:
-            "If that ID or email belongs to an invited member, a new link has been sent to their registered email.",
+            "If that ID or email belongs to a member with portal access, a new link has been sent to their registered email.",
         };
       }),
 

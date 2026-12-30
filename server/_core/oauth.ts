@@ -1,4 +1,4 @@
-import { hasBeenInvited } from "../services/memberInvitationService";
+import { mayEnter } from "../services/memberInvitationService";
 import { COOKIE_NAME } from "@shared/const";
 import type { Express, Request, Response } from "express";
 import { getSessionCookieOptions } from "./cookies";
@@ -80,7 +80,7 @@ export function registerOAuthRoutes(app: Express) {
       if (
         !member ||
         member.active === false ||
-        !hasBeenInvited(member) ||
+        !mayEnter(member) ||
         member.membershipStatus !== "Active"
       ) {
         log.warn({ email }, "Sign-in refused — no active member account");

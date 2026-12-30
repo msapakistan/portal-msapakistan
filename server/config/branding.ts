@@ -150,7 +150,7 @@ export async function getEmailBranding(): Promise<EmailBranding> {
   const [senderName, senderEmail, supportEmail, headerBgColor, footerText] =
     await Promise.all([
       getConfig("email.senderName", "MSA Pakistan"),
-      getConfig("email.senderEmail", "no-reply@msapakistan.org"),
+      getConfig("email.senderEmail", "hello@msapakistan.org"),
       getConfig("email.supportEmail", "vpm@msapakistan.org"),
       getConfig("email.headerBgColor", "#1B355E"),
       getConfig(

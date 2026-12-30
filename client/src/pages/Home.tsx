@@ -207,7 +207,7 @@ export default function Home() {
           <Vote className="h-4 w-4 text-[#106E5B]" />
           {applicationsOpen
             ? "Member-only dashboard. Prospective members can apply without an account."
-            : "For invited members and officials only"}
+            : "For members and officials only"}
         </div>
       </main>
 

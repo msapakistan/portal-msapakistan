@@ -198,6 +198,7 @@ describe.skipIf(!url)("records in the database", () => {
     expect(await p.inv.sendInvitation(ids[0])).toMatchObject({ emailId: expect.any(Number) });
 
     p.inv.updateInvitationSettings({ testPhase: false, dailyLimit: 7 });
+    expect(p.inv.getInvitationSettings().applicationsOpen).toBe(true);
     expect(await p.inv.startSending("not-invited")).toBe(7);
     expect(await p.inv.sendNextInvitations()).toBe(5);
     await p.db.saveMemberStoreToDb(p.accounts.snapshotStoreState);

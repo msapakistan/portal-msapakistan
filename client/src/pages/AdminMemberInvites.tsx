@@ -131,7 +131,7 @@ export default function AdminMemberInvites() {
     );
   }
 
-  const { testPhase, applicationsOpen, dailyLimit } = data.settings;
+  const { testPhase, applicationsOpen, importEnabled, dailyLimit } = data.settings;
   const plan = preview.data;
   const toCreate = plan?.rows.filter(r => r.outcome === "create").length ?? 0;
   const existing = plan?.rows.filter(r => r.outcome === "exists").length ?? 0;
@@ -165,14 +165,20 @@ export default function AdminMemberInvites() {
         </p>
       </div>
 
-      <Card>
+      {isSuperAdmin && <Card>
         <CardHeader>
-          <CardTitle className="text-[#1B355E]">1. Import your member list</CardTitle>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <CardTitle className="text-[#1B355E]">1. Import your member list</CardTitle>
+            <div className="flex items-center gap-2">
+              <Switch id="import-enabled" checked={importEnabled} disabled={settings.isPending} onCheckedChange={on => { settings.mutate({ importEnabled: on }); if (!on) { setText(""); preview.reset(); } }} />
+              <Label htmlFor="import-enabled">Bulk import is {importEnabled ? "on" : "off"}</Label>
+            </div>
+          </div>
           <CardDescription>
-            Copy the cells from Excel or Google Sheets, including the heading row, and paste them here. Membership ID, name and email are required. Importing sends no emails.
+            {importEnabled ? <>Copy the cells from Excel or Google Sheets, including the heading row, and paste them here. Membership ID, name and email are required. Importing sends no emails.</> : "Turn this on when you want to add a member list, and off again when you are done."}
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4">
+        {importEnabled && <CardContent className="space-y-4">
           <Textarea
             aria-label="Member list"
             value={text}
@@ -219,15 +225,15 @@ export default function AdminMemberInvites() {
               {problems.length > 0 && <p className="text-[#5D7086]">Rows with a problem are left out. Fix them in your sheet and import again; existing accounts are not changed.</p>}
             </div>
           )}
-        </CardContent>
-      </Card>
+        </CardContent>}
+      </Card>}
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-[#1B355E]">2. Send the links</CardTitle>
+          <CardTitle className="text-[#1B355E]">{isSuperAdmin ? "2. " : ""}Send the links</CardTitle>
           <CardDescription>
             {testPhase
-              ? "Test phase is on. You can invite testers one by one in the list below, but not everyone at once."
+              ? "Test phase is on, so the portal is invite-only. You can invite testers one by one in the list below, but not everyone at once."
               : `Links go out a few at a time, up to ${dailyLimit} emails in 24 hours. Each link lasts 7 days.`}
           </CardDescription>
         </CardHeader>
@@ -268,8 +274,8 @@ export default function AdminMemberInvites() {
                   <p className="text-xs text-[#5D7086]">Keep this below your mailbox's own limit.</p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Switch id="applications" checked={applicationsOpen} disabled={settings.isPending} onCheckedChange={open => settings.mutate({ applicationsOpen: open })} />
-                  <Label htmlFor="applications">Public membership form is {applicationsOpen ? "open" : "closed"}</Label>
+                  <Switch id="applications" checked={applicationsOpen} disabled={testPhase || settings.isPending} onCheckedChange={open => settings.mutate({ applicationsOpen: open })} />
+                  <Label htmlFor="applications">Public membership form is {applicationsOpen ? "open" : testPhase ? "closed during the test phase" : "closed"}</Label>
                 </div>
                 {!testPhase && <Button size="sm" variant="ghost" disabled={settings.isPending} onClick={() => settings.mutate({ testPhase: true })}>Back to test phase</Button>}
               </div>
@@ -332,7 +338,7 @@ export default function AdminMemberInvites() {
                     </TableCell>
                   </TableRow>
                 ))}
-                {!filtered.length && <TableRow><TableCell colSpan={5} className="py-8 text-center text-[#5D7086]">{members.length ? "No members match." : "Import your member list to begin."}</TableCell></TableRow>}
+                {!filtered.length && <TableRow><TableCell colSpan={5} className="py-8 text-center text-[#5D7086]">{members.length ? "No members match." : (isSuperAdmin ? "Import your member list to begin." : "No members yet.")}</TableCell></TableRow>}
               </TableBody>
             </Table>
           </div>
@@ -354,7 +360,7 @@ export default function AdminMemberInvites() {
             </AlertDialogTitle>
             <AlertDialogDescription>
               {confirm === "end-test"
-                ? "No emails are sent yet. This lets you invite every member at once. Remove any made-up test members first."
+                ? "The portal stops being invite-only: the public membership form opens, and imported members can ask for their own link. You can then invite every member at once. No emails are sent yet. Remove any made-up test members first."
                 : `This emails real people and sent emails can't be taken back. At ${dailyLimit} a day it takes about ${daysFor(confirm === "not-invited" ? counts["not-invited"] : retry)} day(s). You can stop it at any time.`}
             </AlertDialogDescription>
           </AlertDialogHeader>

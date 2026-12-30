@@ -240,8 +240,8 @@ export default function Login() {
                   className="mt-4 space-y-3 rounded-2xl border border-[#D9E4E1] bg-[#F6F9F8] p-4 text-left"
                 >
                   <p className="text-xs leading-5 text-[#5D7086]">
-                    Enter your Membership ID or registered email. If you have been
-                    invited, a new single-use link is emailed to you.
+                    Enter your Membership ID or registered email. If you have
+                    portal access, a new single-use link is emailed to you.
                   </p>
                   <div className="relative">
                     <Mail className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#66788D]" />

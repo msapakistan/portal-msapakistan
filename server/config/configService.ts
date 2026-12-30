@@ -369,7 +369,7 @@ export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
   },
   {
     key: "email.senderEmail",
-    defaultValue: "no-reply@msapakistan.org",
+    defaultValue: "hello@msapakistan.org",
     category: "email",
     description: "Email sender address",
   },

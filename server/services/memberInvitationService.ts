@@ -2,9 +2,11 @@
  * Member invitations: who may sign in, who has been sent a setup link, and the
  * daily batches that send links to a large imported list.
  *
- * The portal is invite-only. Importing a member creates the account but opens
- * nothing: it can't be used until an official sends its setup link. While the
- * test phase is on, links can only be sent to one member at a time.
+ * During the test phase the portal is invite-only: the public form is closed,
+ * links go to one member at a time, and an imported member has no access until
+ * their link is sent. When the super admin ends it, the form opens, links can
+ * go to everyone, and an imported member can also ask for their own link.
+ * Applying never gives access by itself; an official approves each application.
  */
 import { and, desc, inArray, sql } from "drizzle-orm";
 import { emailQueue } from "../../drizzle/schema";
@@ -23,8 +25,10 @@ const BATCH_PER_MINUTE = 5;
 
 type State = {
   testPhase: boolean;
-  /** Whether strangers may fill in the public membership form. */
+  /** Whether strangers may fill in the public membership form. Never during the test phase. */
   applicationsOpen: boolean;
+  /** The super admin's switch for importing member lists. */
+  importEnabled: boolean;
   /** Emails the mailbox may send in 24 hours, counting every portal email. */
   dailyLimit: number;
   /** Members still waiting for their link, in order. */
@@ -37,6 +41,7 @@ type State = {
 const initial = (): State => ({
   testPhase: true,
   applicationsOpen: false,
+  importEnabled: false,
   dailyLimit: 80,
   queue: [],
   stopped: null,
@@ -54,17 +59,22 @@ export function resetInvitationsForTests(): void {
   state = initial();
 }
 
-export type InvitationSettings = Pick<State, "testPhase" | "applicationsOpen" | "dailyLimit">;
+export type InvitationSettings = Pick<State, "testPhase" | "applicationsOpen" | "importEnabled" | "dailyLimit">;
 
 export function getInvitationSettings(): InvitationSettings {
-  const { testPhase, applicationsOpen, dailyLimit } = state;
-  return { testPhase, applicationsOpen, dailyLimit };
+  const { testPhase, applicationsOpen, importEnabled, dailyLimit } = state;
+  return { testPhase, applicationsOpen, importEnabled, dailyLimit };
 }
 
 export function updateInvitationSettings(change: Partial<InvitationSettings>): InvitationSettings {
-  state = { ...state, ...change };
-  // Going back to testing must not keep sending to everyone.
-  if (state.testPhase) state.queue = [];
+  const ended = state.testPhase && change.testPhase === false;
+  // Ending the test phase opens the form; its own switch can close it again.
+  state = { ...state, ...(ended ? { applicationsOpen: true } : {}), ...change };
+  if (state.testPhase) {
+    state.applicationsOpen = false;
+    // Going back to testing must not keep sending to everyone.
+    state.queue = [];
+  }
   save();
   return getInvitationSettings();
 }
@@ -233,17 +243,23 @@ export async function sendNextInvitations(): Promise<number> {
   return sent;
 }
 
+/** May this account be opened? In the test phase only with a setup link or password already given. */
+export function mayEnter(user: Parameters<typeof hasBeenInvited>[0]): boolean {
+  return !state.testPhase || hasBeenInvited(user);
+}
+
 /** The person was given access: they have, or once had, a setup link or a password. */
-export function hasBeenInvited(user: Pick<Member, "role" | "passwordHash" | "setupTokenHash" | "loginMethod">): boolean {
+function hasBeenInvited(user: Pick<Member, "role" | "passwordHash" | "setupTokenHash" | "loginMethod">): boolean {
   return accounts.isOfficialRole(user.role) || Boolean(user.passwordHash || user.setupTokenHash) || user.loginMethod === "google";
 }
 
 /**
- * "Forgot password / send me a new link" on the sign-in page. Only for people
- * who were already invited. The caller answers the same either way.
+ * "Forgot password / send me a new link" on the sign-in page. During the test
+ * phase only for people who were already invited. The caller answers the same
+ * either way.
  */
 export async function resendOwnLink(identifier: string): Promise<boolean> {
   const user = accounts.findUserByIdentity(identifier);
-  if (!user || (user.role ?? "user") !== "user" || !hasBeenInvited(user)) return false;
+  if (!user || (user.role ?? "user") !== "user" || !mayEnter(user)) return false;
   return Boolean(await sendInvitation(user.id));
 }

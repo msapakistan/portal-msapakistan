@@ -303,7 +303,7 @@ class SDKServer {
 
     const sessionUserId = session.openId;
     const signedInAt = new Date();
-    // Invite-only: a session never creates an account, it must already exist.
+    // A session never creates an account, it must already exist.
     const user = await db.getUserByOpenId(sessionUserId);
 
     if (!user) {

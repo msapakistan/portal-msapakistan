@@ -8,6 +8,14 @@ import * as invitations from "./services/memberInvitationService";
 import { planMemberImport } from "./services/memberImport";
 
 const listInput = z.object({ text: z.string().min(1).max(5_000_000) });
+/** Importing is the super admin's job, and only while they have it switched on. */
+const importProcedure = superAdminProcedure.use(({ next }) => {
+  if (!invitations.getInvitationSettings().importEnabled) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Member import is switched off." });
+  }
+  return next();
+});
+
 const plan = (text: string) => planMemberImport(text, accounts.findUserByIdentity);
 
 export const memberInvitesRouter = router({
@@ -16,10 +24,10 @@ export const memberInvitesRouter = router({
 
   overview: officialModuleProcedure("members").query(() => invitations.listInvitations()),
 
-  previewImport: moduleEditProcedure("members").input(listInput).mutation(({ input }) => plan(input.text)),
+  previewImport: importProcedure.input(listInput).mutation(({ input }) => plan(input.text)),
 
   /** Creates the accounts. Sends nothing. */
-  runImport: moduleEditProcedure("members").input(listInput).mutation(({ ctx, input }) => {
+  runImport: importProcedure.input(listInput).mutation(({ ctx, input }) => {
     const checked = plan(input.text);
     if (checked.error) throw new TRPCError({ code: "BAD_REQUEST", message: checked.error });
     const members = checked.rows.filter(r => r.outcome === "create").map(r => r.member);
@@ -78,6 +86,7 @@ export const memberInvitesRouter = router({
     .input(z.object({
       testPhase: z.boolean().optional(),
       applicationsOpen: z.boolean().optional(),
+      importEnabled: z.boolean().optional(),
       dailyLimit: z.number().int().min(1).max(5000).optional(),
     }))
     .mutation(({ ctx, input }) => {
