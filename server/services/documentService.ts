@@ -14,10 +14,14 @@ const log = childLogger("CardPdf");
 
 /**
  * Directory of this module, independent of the process working directory.
- * The logo PNGs live in client/src/assets/msap/ relative to server/services/.
+ * The logo PNGs live in client/src/assets/msap/; a build copies them next to
+ * the bundle (dist/msap-assets), where the source tree may not exist.
  */
 const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
-const MSAP_ASSETS_DIR = path.resolve(MODULE_DIR, "..", "..", "client", "src", "assets", "msap");
+const BUILT_ASSETS_DIR = path.join(MODULE_DIR, "msap-assets");
+const MSAP_ASSETS_DIR = fs.existsSync(BUILT_ASSETS_DIR)
+  ? BUILT_ASSETS_DIR
+  : path.resolve(MODULE_DIR, "..", "..", "client", "src", "assets", "msap");
 
 /**
  * Document Service for MSAP Member Portal
@@ -569,7 +573,7 @@ export async function generatePremiumMembershipCardPdf(
   vline(214, 172, 22);
   const sX = 226, sW = W - PAD - 4 - sX;
   const presSig = card.president.signatureUrl ? await imageToBuffer(card.president.signatureUrl) : null;
-  if (presSig) doc.image(presSig, F(sX), F(168), { fit: [F(sW), F(17)], align: "center", valign: "bottom" });
+  if (presSig) doc.image(presSig, F(sX), F(149), { fit: [F(sW), F(36)], align: "center", valign: "bottom" });
   // No signature uploaded: the line stays empty, never a typed name.
   doc.rect(F(sX), F(186), F(sW), 0.5).fillOpacity(0.6).fill(NAVY).fillOpacity(1);
   label(card.president.title || "National President", sX - 20, 189, NAVY, sW + 20, "right");

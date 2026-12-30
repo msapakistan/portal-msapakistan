@@ -367,7 +367,9 @@ export function MembershipCardFront({
               src={card.president.signatureUrl ?? ""}
               alt="National President signature"
               onError={onSignatureFailed}
-              style={{ maxWidth: "100%", maxHeight: 17, objectFit: "contain" }}
+              // Tall signatures need more than the row's height to be readable;
+              // the space above this line is free.
+              style={{ maxWidth: "100%", maxHeight: 36, objectFit: "contain" }}
             />
           ) : null}
         </div>
