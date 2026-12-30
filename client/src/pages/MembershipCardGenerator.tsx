@@ -24,26 +24,20 @@ import { RotateCw,
   Upload,
 } from "lucide-react";
 import { toast } from "sonner";
+import { reportError } from "@/lib/reportError";
 import {
   MembershipCardFront,
   MembershipCardBack,
-  captureCardFace,
+  exportCardFacePng,
   formatDate,
   type CardData,
 } from "@/components/MembershipCard";
-
-function triggerPngDownload(canvas: HTMLCanvasElement, filename: string) {
-  const link = document.createElement("a");
-  link.href = canvas.toDataURL("image/png");
-  link.download = filename;
-  link.click();
-}
 
 export default function MembershipCardGenerator() {
   const frontRef = useRef<HTMLDivElement>(null);
   const backRef = useRef<HTMLDivElement>(null);
   const [editingSignature, setEditingSignature] = useState(false);
-  const [downloading, setDownloading] = useState(false);
+  const [downloading, setDownloading] = useState<"front" | "back" | null>(null);
   const [activeFace, setActiveFace] = useState<"front" | "back">("front");
   const [presSigFailed, setPresSigFailed] = useState(false);
 
@@ -71,31 +65,19 @@ export default function MembershipCardGenerator() {
     ? `${window.location.origin}/verify?m=${encodeURIComponent(card.membershipId)}&t=${encodeURIComponent(card.verificationToken)}`
     : "";
 
-  const downloadBoth = async () => {
-    if (!frontRef.current || !backRef.current || !card) return;
-    setDownloading(true);
+  // One file per click: browsers can drop one of two downloads started together.
+  const downloadFace = async (face: "front" | "back") => {
+    const element = (face === "front" ? frontRef : backRef).current;
+    if (!element || !card) return;
+    setDownloading(face);
     try {
-      // Render both canvases first, then trigger both downloads back-to-back
-      // so the browser treats them as one gesture (never loses the second).
-      const [front, back] = await Promise.allSettled([
-        captureCardFace(frontRef.current as HTMLElement),
-        captureCardFace(backRef.current as HTMLElement),
-      ]);
-      if (front.status === "fulfilled") {
-        triggerPngDownload(front.value, `MSAP-Card-FRONT-${card.membershipId || "member"}.png`);
-      }
-      if (back.status === "fulfilled") {
-        triggerPngDownload(back.value, `MSAP-Card-BACK-${card.membershipId || "member"}.png`);
-      }
-      if (front.status === "fulfilled" || back.status === "fulfilled") {
-        toast.success("Front & back downloaded — print at 100% (85.6 × 54 mm, 300 DPI).");
-      } else {
-        toast.error("Failed to download the card. Please try again.");
-      }
-    } catch {
-      toast.error("Failed to download the card. Please try again.");
+      await exportCardFacePng(element, card.membershipId, face);
+      toast.success(`Card ${face} downloaded. Print at 100% (85.6 × 54 mm).`);
+    } catch (error) {
+      reportError(error, `Card ${face} download failed`);
+      toast.error(`The card ${face} could not be downloaded. Use "Download PDF for printing" instead.`);
     } finally {
-      setDownloading(false);
+      setDownloading(null);
     }
   };
 
@@ -230,18 +212,23 @@ export default function MembershipCardGenerator() {
                 </div>
 
                 <div className="grid grid-cols-1 gap-2">
-                  <Button
-                    onClick={downloadBoth}
-                    disabled={downloading}
-                    className="msap-primary-action h-12 w-full text-white disabled:opacity-60"
-                  >
-                    {downloading ? (
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    ) : (
-                      <Download className="mr-2 h-4 w-4" />
-                    )}
-                    Download images (front and back)
-                  </Button>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(["front", "back"] as const).map((face) => (
+                      <Button
+                        key={face}
+                        onClick={() => downloadFace(face)}
+                        disabled={downloading !== null}
+                        className="msap-primary-action h-12 w-full text-white disabled:opacity-60"
+                      >
+                        {downloading === face ? (
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        ) : (
+                          <Download className="mr-2 h-4 w-4" />
+                        )}
+                        Download {face}
+                      </Button>
+                    ))}
+                  </div>
                   <a
                     href="/api/card-pdf"
                     className="inline-flex h-12 w-full items-center justify-center rounded-xl border border-[#1B355E] bg-white text-sm font-semibold text-[#1B355E] shadow-sm transition-all hover:bg-[#F0F5F3] hover:shadow-md"

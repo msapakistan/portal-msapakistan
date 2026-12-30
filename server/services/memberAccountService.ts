@@ -1822,7 +1822,7 @@ export function isValidSignatureDataUrl(dataUrl: string): boolean {
 /**
  * The National President's real signature, set by the National Office.
  * Stored as a PNG data URL (same validation as holder signatures). When unset
- * the cards fall back to a cursive-name placeholder. Env override lets ops
+ * the signature line stays empty. Env override lets ops
  * pre-seed it with a hosted image URL (or data URL) without an upload; it is
  * read lazily so dotenv has loaded by the time the card is built.
  */
@@ -1844,7 +1844,7 @@ export function setPresidentSignatureUrl(dataUrl: string): boolean {
   return true;
 }
 
-/** Clear the National President's signature (revert to cursive placeholder). */
+/** Clear the National President's signature (the line on cards goes empty). */
 export function clearPresidentSignatureUrl(): void {
   presidentSignatureUrl = null;
   persistStore();

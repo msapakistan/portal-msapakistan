@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import { MSAPLogo } from "@/components/MSAPLogo";
-import { QRCodeCanvas } from "qrcode.react";
+import { QRCodeSVG } from "qrcode.react";
 
 // ============================================================================
 // MSA Pakistan — National Membership Card
@@ -369,10 +369,9 @@ export function MembershipCardFront({
               onError={onSignatureFailed}
               style={{ maxWidth: "100%", maxHeight: 17, objectFit: "contain" }}
             />
-          ) : (
-            <span style={{ fontSize: 7.5, fontStyle: "italic", color: NAVY, opacity: 0.85 }}>{card.president.name}</span>
-          )}
+          ) : null}
         </div>
+        {/* No signature uploaded: the line stays empty. A typed name is not a signature. */}
         <div style={{ height: 0.7, background: NAVY, opacity: 0.6 }} />
         <div style={{ ...labelStyle, marginTop: 3, color: NAVY, textAlign: "right" }}>National President</div>
       </div>
@@ -470,7 +469,7 @@ export function MembershipCardBack({
             <span key={k} style={{ position: "absolute", width: 10, height: 10, ...c }} />
           ))}
           {verifyUrl ? (
-            <QRCodeCanvas value={verifyUrl} size={66} level="M" bgColor="#ffffff" fgColor={NAVY_DEEP} />
+            <QRCodeSVG value={verifyUrl} size={66} level="M" bgColor="#ffffff" fgColor={NAVY_DEEP} />
           ) : (
             <span style={{ fontSize: 6, color: MUTED, padding: 6, lineHeight: 1.4 }}>QR code appears once the card is issued</span>
           )}
@@ -573,6 +572,15 @@ export async function captureCardFace(element: HTMLElement, scale = 3): Promise<
   const clone = element.cloneNode(true) as HTMLElement;
   // <picture> sources would point outside the snapshot; the <img> fallback is embedded instead.
   clone.querySelectorAll("source").forEach((n) => n.remove());
+  // Soft shadows are for the screen: some browsers draw them as hard grey boxes
+  // in the snapshot. Solid rings (no blur), like the photo's frame, stay.
+  [clone, ...Array.from(clone.querySelectorAll<HTMLElement>("*"))].forEach((n) => {
+    if (!n.style?.boxShadow) return;
+    n.style.boxShadow = n.style.boxShadow
+      .split(/,(?![^(]*\))/)
+      .filter((shadow) => (shadow.match(/-?[\d.]+px/g) ?? [])[2] === "0px")
+      .join(",") || "none";
+  });
   // Pictures must be embedded, or the snapshot draws them blank.
   const imgs = Array.from(clone.querySelectorAll("img"));
   await Promise.all(imgs.map(async (img) => {
@@ -604,14 +612,22 @@ export async function captureCardFace(element: HTMLElement, scale = 3): Promise<
   return canvas;
 }
 
+/** Save one card face as a PNG file. */
 export async function exportCardFacePng(
   element: HTMLElement,
-  card: CardData,
+  membershipId: string,
   face: "front" | "back"
 ): Promise<void> {
   const canvas = await captureCardFace(element);
+  const blob = await new Promise<Blob>((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("The browser returned an empty image"))), "image/png")
+  );
+  const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
-  link.href = canvas.toDataURL("image/png");
-  link.download = `MSAP-Membership-Card-${face === "front" ? "FRONT" : "BACK"}-${card.membershipId || "member"}.png`;
+  link.href = url;
+  link.download = `MSAP-Card-${face.toUpperCase()}-${membershipId || "member"}.png`;
+  document.body.appendChild(link);
   link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }

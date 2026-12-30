@@ -570,7 +570,7 @@ export async function generatePremiumMembershipCardPdf(
   const sX = 226, sW = W - PAD - 4 - sX;
   const presSig = card.president.signatureUrl ? await imageToBuffer(card.president.signatureUrl) : null;
   if (presSig) doc.image(presSig, F(sX), F(168), { fit: [F(sW), F(17)], align: "center", valign: "bottom" });
-  else text(card.president.name, sX, 177, { font: "Helvetica-Oblique", size: 7.5, color: NAVY, opacity: 0.85, width: sW, align: "center" });
+  // No signature uploaded: the line stays empty, never a typed name.
   doc.rect(F(sX), F(186), F(sW), 0.5).fillOpacity(0.6).fill(NAVY).fillOpacity(1);
   label(card.president.title || "National President", sX - 20, 189, NAVY, sW + 20, "right");
   doc.restore();

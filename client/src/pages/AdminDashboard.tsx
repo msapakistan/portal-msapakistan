@@ -41,7 +41,7 @@ export default function AdminDashboard() {
     onError: (err) => toast.error(err.message),
   });
   const clearPresidentSig = trpc.admin.card.clearPresidentSignature.useMutation({
-    onSuccess: () => { toast.success("Signature removed — cards revert to placeholder."); presidentSig.refetch(); setSigDraft(null); },
+    onSuccess: () => { toast.success("Signature removed. Cards now show an empty line."); presidentSig.refetch(); setSigDraft(null); },
     onError: (err) => toast.error(err.message),
   });
   const sigFileRef = useRef<HTMLInputElement>(null);
@@ -233,7 +233,7 @@ export default function AdminDashboard() {
               <div className="rounded-xl border border-[#D9E4E1] p-3">
                 <p className="text-xs font-semibold text-[#1B355E]">President Signature</p>
                 <p className="mt-0.5 text-[10px] text-[#5D7086]">
-                  {presidentSig.data ? "Set ✓" : "Not set — placeholder used"}
+                  {presidentSig.data ? "Set ✓" : "Not set: cards show an empty line"}
                 </p>
                 <div className="mt-2 flex gap-2">
                   <Button size="sm" variant="outline" className="h-7 border-[#1B355E] text-xs text-[#1B355E]" onClick={() => sigFileRef.current?.click()}>
