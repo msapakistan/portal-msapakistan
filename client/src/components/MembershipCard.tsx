@@ -120,6 +120,9 @@ function cardShell(): CSSProperties {
     background: "#F3F6FA",
     boxShadow: "0 14px 34px -12px rgba(11,23,48,.45), 0 2px 6px rgba(11,23,48,.15)",
     fontFamily: FONT,
+    // Set here, not inherited, so the page, the download and any browser agree.
+    lineHeight: 1.22,
+    textAlign: "left",
     color: NAVY,
   };
 }
@@ -202,7 +205,7 @@ function PhotoSecurity() {
     </g>
   );
   return (
-    <svg width={CARD_W} height={CARD_H} viewBox={`0 0 ${CARD_W} ${CARD_H}`} style={{ position: "absolute", inset: 0 }} aria-hidden>
+    <svg width={CARD_W} height={CARD_H} viewBox={`0 0 ${CARD_W} ${CARD_H}`} style={{ position: "absolute", inset: 0 }} data-capture="over" aria-hidden>
       <defs>
         <clipPath id="msap-photo"><rect x={PHOTO.x} y={PHOTO.y} width={PHOTO.w} height={PHOTO.h} rx={8} /></clipPath>
         <clipPath id="msap-beside"><rect x={PHOTO.x + PHOTO.w + 2} y={0} width={40} height={CARD_H} /></clipPath>
@@ -524,7 +527,7 @@ export function MembershipCardBack({
             <span key={k} style={{ position: "absolute", width: 10, height: 10, ...c }} />
           ))}
           {verifyUrl ? (
-            <QRCodeSVG value={verifyUrl} size={66} level="M" bgColor="#ffffff" fgColor={NAVY_DEEP} />
+            <QRCodeSVG data-capture="over" value={verifyUrl} size={66} level="M" bgColor="#ffffff" fgColor={NAVY_DEEP} />
           ) : (
             <span style={{ fontSize: 6, color: MUTED, padding: 6, lineHeight: 1.4 }}>QR code appears once the card is issued</span>
           )}
@@ -553,8 +556,10 @@ export function MembershipCardBack({
 // ── Capturing a face as an image ───────────────────────────────────────
 // html2canvas misplaces this card's text (names and institutions came out
 // clipped), so the card is captured the way the browser draws it: the face is
-// copied into an SVG snapshot with its font and pictures embedded, then
-// painted onto a canvas.
+// copied into an SVG snapshot with its font embedded, then painted onto a
+// canvas. Pictures and the QR code are left out of the snapshot and drawn
+// straight onto the canvas: Safari and iPhones paint a snapshot before the
+// pictures inside it are ready, which left the photo and signature blank.
 
 let fontCssCache: Promise<string> | null = null;
 
@@ -622,11 +627,91 @@ function pageCssFor(root: HTMLElement): string {
   return parts.join("\n");
 }
 
+async function loadPicture(src: string): Promise<HTMLImageElement> {
+  const image = new Image();
+  await new Promise<void>((resolve, reject) => {
+    image.onload = () => resolve();
+    image.onerror = () => reject(new Error("A picture on the card could not be drawn"));
+    image.src = src;
+  });
+  return image;
+}
+
+const svgUrl = (svg: string) => "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+
+/** Same picture in greys, for the watermark (Safari has no canvas filter). */
+function toGrey(image: HTMLImageElement): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  canvas.width = image.naturalWidth;
+  canvas.height = image.naturalHeight;
+  const ctx = canvas.getContext("2d")!;
+  ctx.drawImage(image, 0, 0);
+  const px = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  for (let i = 0; i < px.data.length; i += 4) {
+    const v = 0.2126 * px.data[i] + 0.7152 * px.data[i + 1] + 0.0722 * px.data[i + 2];
+    px.data[i] = px.data[i + 1] = px.data[i + 2] = v;
+  }
+  ctx.putImageData(px, 0, 0);
+  return canvas;
+}
+
+/** Draw one of the card's <img> elements where the page shows it. */
+async function drawPicture(ctx: CanvasRenderingContext2D, img: HTMLImageElement, face: DOMRect, root: HTMLElement) {
+  const picture = await loadPicture(await toDataUrl(img.currentSrc || img.src));
+  const box = img.getBoundingClientRect();
+  const style = getComputedStyle(img);
+  let opacity = Number(style.opacity);
+  let grey = style.filter.includes("grayscale");
+  ctx.save();
+  for (let el = img.parentElement; el && el !== root.parentElement; el = el.parentElement) {
+    const s = getComputedStyle(el);
+    opacity *= Number(s.opacity);
+    grey ||= s.filter.includes("grayscale");
+    if (s.overflow !== "hidden") continue;
+    // Stay inside the frame's border, with its rounded corners.
+    const b = el.getBoundingClientRect();
+    const edge = parseFloat(s.borderLeftWidth) || 0;
+    const x = b.left - face.left + edge, y = b.top - face.top + edge;
+    const w = b.width - edge * 2, h = b.height - edge * 2;
+    const rad = Math.max(0, (parseFloat(s.borderTopLeftRadius) || 0) - edge);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rad);
+    ctx.arcTo(x + w, y + h, x, y + h, rad);
+    ctx.arcTo(x, y + h, x, y, rad);
+    ctx.arcTo(x, y, x + w, y, rad);
+    ctx.closePath();
+    ctx.clip();
+  }
+  let w = box.width, h = box.height;
+  if (style.objectFit === "cover" || style.objectFit === "contain") {
+    const fit = style.objectFit === "cover" ? Math.max : Math.min;
+    const k = fit(box.width / picture.naturalWidth, box.height / picture.naturalHeight);
+    w = picture.naturalWidth * k;
+    h = picture.naturalHeight * k;
+  }
+  ctx.globalAlpha = opacity;
+  ctx.drawImage(grey ? toGrey(picture) : picture, box.left - face.left + (box.width - w) / 2, box.top - face.top + (box.height - h) / 2, w, h);
+  ctx.restore();
+}
+
 /** Draw one card face onto a canvas at the given scale (3 = 300 DPI for CR80). */
-export async function captureCardFace(element: HTMLElement, scale = 3): Promise<HTMLCanvasElement> {
-  const clone = element.cloneNode(true) as HTMLElement;
-  // <picture> sources would point outside the snapshot; the <img> fallback is embedded instead.
+export async function captureCardFace(root: HTMLElement, scale = 3): Promise<HTMLCanvasElement> {
+  const face = root.getBoundingClientRect();
+  const imgs = Array.from(root.querySelectorAll("img"));
+  const overlays = Array.from(root.querySelectorAll<SVGSVGElement>('svg[data-capture="over"]'));
+  await Promise.all(imgs.map((img) => (img.complete ? null : img.decode().catch(() => null))));
+
+  const clone = root.cloneNode(true) as HTMLElement;
   clone.querySelectorAll("source").forEach((n) => n.remove());
+  clone.querySelectorAll("img").forEach((img, i) => {
+    // Keep the space so nothing around it moves.
+    const box = imgs[i].getBoundingClientRect();
+    img.src = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+    img.removeAttribute("srcset");
+    Object.assign(img.style, { width: `${box.width}px`, height: `${box.height}px`, maxWidth: "none", maxHeight: "none", visibility: "hidden" });
+  });
+  clone.querySelectorAll<SVGSVGElement>('svg[data-capture="over"]').forEach((n) => (n.style.visibility = "hidden"));
   // Soft shadows are for the screen: some browsers draw them as hard grey boxes
   // in the snapshot. Solid rings (no blur), like the photo's frame, stay.
   [clone, ...Array.from(clone.querySelectorAll<HTMLElement>("*"))].forEach((n) => {
@@ -636,34 +721,39 @@ export async function captureCardFace(element: HTMLElement, scale = 3): Promise<
       .filter((shadow) => (shadow.match(/-?[\d.]+px/g) ?? [])[2] === "0px")
       .join(",") || "none";
   });
-  // Pictures must be embedded, or the snapshot draws them blank.
-  const imgs = Array.from(clone.querySelectorAll("img"));
-  await Promise.all(imgs.map(async (img) => {
-    try {
-      img.setAttribute("src", await toDataUrl(img.getAttribute("src") || ""));
-    } catch {
-      img.remove();
-    }
-  }));
-  const css = (await embeddedFontCss()) + "\n" + pageCssFor(clone);
-  const xhtml = new XMLSerializer().serializeToString(clone);
-  const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${CARD_W}" height="${CARD_H}">` +
-    `<style><![CDATA[${css.replace(/]]>/g, "")}]]></style>` +
+  const font = `<style><![CDATA[${(await embeddedFontCss()).replace(/]]>/g, "")}]]></style>`;
+  const snapshot = await loadPicture(svgUrl(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${CARD_W}" height="${CARD_H}">${font}` +
+    `<style><![CDATA[*{box-sizing:border-box}\n${pageCssFor(clone).replace(/]]>/g, "")}]]></style>` +
     `<foreignObject x="0" y="0" width="100%" height="100%">` +
-    `<div xmlns="http://www.w3.org/1999/xhtml" style="width:${CARD_W}px;height:${CARD_H}px">${xhtml}</div>` +
-    `</foreignObject></svg>`;
-  const image = new Image();
-  image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
-  await image.decode();
-  // Give the embedded font a moment to apply inside the snapshot.
-  await new Promise((r) => setTimeout(r, 60));
+    `<div xmlns="http://www.w3.org/1999/xhtml" style="width:${CARD_W}px;height:${CARD_H}px">${new XMLSerializer().serializeToString(clone)}</div>` +
+    `</foreignObject></svg>`
+  ));
+  const marks = await Promise.all(overlays.map(async (svg) => {
+    const box = svg.getBoundingClientRect();
+    const copy = svg.cloneNode(true) as SVGSVGElement;
+    copy.setAttribute("width", String(box.width));
+    copy.setAttribute("height", String(box.height));
+    copy.removeAttribute("style");
+    const markup = new XMLSerializer().serializeToString(copy).replace(/^(<svg[^>]*>)/, (open) => open + font);
+    return { box, image: await loadPicture(svgUrl(markup)) };
+  }));
+
   const canvas = document.createElement("canvas");
   canvas.width = CARD_W * scale;
   canvas.height = CARD_H * scale;
   const ctx = canvas.getContext("2d")!;
   ctx.scale(scale, scale);
-  ctx.drawImage(image, 0, 0, CARD_W, CARD_H);
+  ctx.imageSmoothingQuality = "high";
+  // The first paint makes the browser load the embedded font; the second has it.
+  const drawMarks = () => marks.forEach((m) => ctx.drawImage(m.image, m.box.left - face.left, m.box.top - face.top, m.box.width, m.box.height));
+  ctx.drawImage(snapshot, 0, 0, CARD_W, CARD_H);
+  drawMarks();
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  ctx.clearRect(0, 0, CARD_W, CARD_H);
+  ctx.drawImage(snapshot, 0, 0, CARD_W, CARD_H);
+  for (const img of imgs) await drawPicture(ctx, img, face, root);
+  drawMarks();
   return canvas;
 }
 
