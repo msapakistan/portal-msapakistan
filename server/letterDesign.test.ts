@@ -3,6 +3,7 @@ import { DEFAULT_LETTER_DESIGN, type LetterDesign } from "../shared/letterDesign
 import { appRouter } from "./routers";
 import type { TrpcContext } from "./_core/context";
 import * as accounts from "./services/memberAccountService";
+import { letterReferenceOf } from "./services/documentService";
 import * as letters from "./services/letterDesignService";
 import { generateMembershipLetterPdf, renderLetterPdf, sampleLetterMember } from "./services/letterPdf";
 
@@ -161,5 +162,10 @@ describe("membership letter design", () => {
     const more = (n: number) => design({ terms: Array.from({ length: 8 }, () => ({ title: "Clause:", body: "More words here. ".repeat(n) })) });
     await expect(renderLetterPdf(more(9), sampleLetterMember())).resolves.toMatchObject({ fits: true });
     await expect(renderLetterPdf(more(50), sampleLetterMember())).resolves.toMatchObject({ fits: false });
+  });
+
+  it("numbers the reference with the member's number, not the year", () => {
+    expect(letterReferenceOf("MSAP-F2-0047/2026", "2025-26")).toBe("MSAP/MEM/2025-26/0047");
+    expect(letterReferenceOf("MSAP-LHR-2026-0142", "2026-27")).toBe("MSAP/MEM/2026-27/0142");
   });
 });

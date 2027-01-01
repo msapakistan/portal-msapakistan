@@ -699,7 +699,8 @@ function loadLetterTemplate(): Buffer | null {
 
 /** Reference number printed on the letter, e.g. MSAP/MEM/2026-27/0142. */
 export function letterReferenceOf(membershipId: string, term: string, prefix = "MSAP/MEM"): string {
-  const groups = membershipId.match(/\d+/g) ?? [];
+  // MSAP-F2-0047/2026: the member's number comes before the year.
+  const groups = membershipId.replace(/\/\d{4}$/, "").match(/\d+/g) ?? [];
   const last = groups[groups.length - 1] ?? "1";
   return `${prefix ? `${prefix}/` : ""}${term.replace(/[–—]/g, "-")}/${last.padStart(4, "0")}`;
 }
