@@ -52,6 +52,10 @@ describe("national officials of every term", () => {
     await runBulkImport("nationalOfficials", list, { id: 1 });
     expect(listNationalOfficials().map((o) => [o.term, o.council])).toEqual([["2025-26", A.name], ["2023-24", ""]]);
     expect((await planBulkImport("nationalOfficials", list)).rows.map((r) => r.outcome)).toEqual(["exists", "exists", "problem", "problem"]);
+    const fuller = list.replace("Member\t\n", `Member\t${B.institute}\n`);
+    expect((await planBulkImport("nationalOfficials", fuller)).rows[0].outcome).toBe("update");
+    await runBulkImport("nationalOfficials", fuller, { id: 1 });
+    expect(listNationalOfficials().map((o) => o.council)).toEqual([A.name, B.name]);
   });
 });
 

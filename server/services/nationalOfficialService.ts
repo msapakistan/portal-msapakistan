@@ -21,9 +21,19 @@ export const listNationalOfficials = (): NationalOfficial[] =>
 
 export const findNationalOfficial = (id: number) => state.officials.find((o) => o.id === id);
 
+/** True when the same entry is saved without a council and this one has it. */
+export const fillsCouncil = (o: NationalOfficialInput): boolean => Boolean(o.council) && state.officials.some((x) => !x.council && key(x) === key(o));
+
+/** Adds the new entries; one that is already there without a council gets its council. */
 export function addNationalOfficials(rows: NationalOfficialInput[]): void {
-  const added = rows.map((o, i) => ({ ...o, id: state.nextId + i }));
-  state = { nextId: state.nextId + rows.length, officials: [...state.officials, ...added] };
+  const officials = [...state.officials];
+  let { nextId } = state;
+  for (const row of rows) {
+    const at = officials.findIndex((x) => !x.council && key(x) === key(row));
+    if (at >= 0 && row.council) officials[at] = { ...officials[at], council: row.council };
+    else officials.push({ ...row, id: nextId++ });
+  }
+  state = { nextId, officials };
   save();
 }
 

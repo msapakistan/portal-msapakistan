@@ -15,7 +15,7 @@ import { ACTIVITY_LEVELS, ACTIVITY_MODES, ACTIVITY_STATUSES as ACTIVITY_STATUS, 
 import { NATIONAL_GROUPS, type NationalGroup, type NationalOfficialInput } from "@shared/nationalOfficials";
 import { COUNCIL_EVENTS, COUNCIL_STATUS, type CouncilEvent, type CouncilStatus } from "@shared/councilProfile";
 import { councilFor, councilProfile, listCouncils, saveCouncilRecords, saveCouncils, withRecord, type CouncilRecord } from "./localCouncilService";
-import { addNationalOfficials, hasNationalOfficial, officialKey } from "./nationalOfficialService";
+import { addNationalOfficials, fillsCouncil, hasNationalOfficial, officialKey } from "./nationalOfficialService";
 
 /** "day or month" also takes May 2023, and then sets monthOnly on the row. */
 type FieldType = "text" | "long" | "date" | "day or month" | "number" | "list" | readonly string[];
@@ -240,8 +240,8 @@ export const KINDS = {
     ],
     key: (v) => officialKey(nationalOfficial(v)),
     rowTitle: (v) => [v.name, v.position, v.term].filter(Boolean).join(", "),
-    existing: async () => ({ find: (v) => (hasNationalOfficial(nationalOfficial(v)) ? "Already in the portal; not changed" : undefined) }),
-    check: () => (v) => (String(v.term).length > 20 || String(v.position).length > 150 ? { problem: "The term or position is too long" } : {}),
+    existing: async () => ({ find: (v) => (hasNationalOfficial(nationalOfficial(v)) && !fillsCouncil(nationalOfficial(v)) ? "Already in the portal; not changed" : undefined) }),
+    check: () => (v) => (String(v.term).length > 20 || String(v.position).length > 150 ? { problem: "The term or position is too long" } : { update: fillsCouncil(nationalOfficial(v)) }),
     save: (rows) => addNationalOfficials(rows.map(nationalOfficial)),
   },
   activities: {
