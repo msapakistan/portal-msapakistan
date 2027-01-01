@@ -31,7 +31,7 @@ import { sdk } from "./_core/sdk";
 import { MEMBERSHIP_ID_EXAMPLE, MEMBERSHIP_ID_FORMAT } from "@shared/localCouncils";
 import { certificateRouter } from "./activityCertificatesRouter";
 import { adminMemberRecordRouter, myRecordRouter } from "./memberRecordRouter";
-import { adminEditRequestsRouter, councilMembersRouter, memberEditRequestsRouter } from "./councilMembersRouter";
+import { adminEditRequestsRouter, councilMembersRouter, memberEditRequestsRouter, mySeatRouter } from "./councilMembersRouter";
 import { adminActivitiesRouter } from "./adminActivitiesRouter";
 import { bulkImportRouter, councilsRouter } from "./bulkImportRouter";
 import { officialLevels } from "./config/modulePermissionService";
@@ -599,6 +599,7 @@ export const appRouter = router({
     notices: memberNoticesRouter,
     editRequests: memberEditRequestsRouter,
     record: myRecordRouter,
+    seat: mySeatRouter,
     officeNotices: memberOfficeNoticesRouter,
     reportConcern: reportConcernRouter,
     getProfile: protectedProcedure.query(async ({ ctx }) => {

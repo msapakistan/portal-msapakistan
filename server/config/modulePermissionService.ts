@@ -8,14 +8,18 @@
  *   4. a module ticked for that official on the Officials page
  *   5. the level set for the position
  *   6. the standard: what the bylaws give the position, and View for members
+ *
+ * On the member side, a seat in the coming or running assembly (NGA delegate,
+ * plenary vote) comes after an exception and before the level of members.
  */
 import * as fs from "fs";
 import * as path from "path";
 import {
-  ACCESS_AREAS, accessArea, atLeast, higher, MEMBER_POSITION,
+  ACCESS_AREAS, accessArea, atLeast, higher, MEMBER_POSITION, SEAT_LEVELS,
   type AccessLevel, type AreaAccess,
 } from "@shared/moduleAccess";
 import { canAccessModule, isOfficialRole } from "../services/memberAccountService";
+import { seatAccess } from "../services/ngaDelegationService";
 import { registerSnapshotStore } from "../services/snapshotStore";
 
 export const MODULE_LIST = [
@@ -155,9 +159,14 @@ export function memberAccess(user: Subject, name: string, exceptions = true): Ar
   if (user.role === "superadmin") return { level: "edit", source: "superadmin" };
   const person = exceptions && area && !isOfficialRole(user.role) ? state.permissions[`${user.id}:${area.id}`] : undefined;
   if (person) return { level: person, source: "person" };
+  const seats = area ? seatAccess(user.id) : [];
+  if (area && seats.length) return { level: seats.map((s) => seatLevel(s, area.id)).reduce(higher), source: "seat" };
   const position = area && state.positions[MEMBER_POSITION]?.[area.id];
   return position ? { level: position, source: "position" } : { level: "view", source: "standard" };
 }
+/** A seat has what members have and a little more, unless the page sets something else for it. */
+const seatStandard = (seat: string, area: string): AccessLevel => higher(state.positions[MEMBER_POSITION]?.[area] ?? "view", SEAT_LEVELS[seat][area] ?? "none");
+const seatLevel = (seat: string, area: string): AccessLevel => state.positions[seat]?.[area] ?? seatStandard(seat, area);
 
 /** The most someone may do in an area, on either side of the portal. */
 export const accessLevel = (user: Subject, name: string): AccessLevel => higher(officialAccess(user, name).level, memberAccess(user, name).level);
@@ -173,6 +182,7 @@ export const accessLevels = (user: Subject): Levels => levelsOf((id) => accessLe
 /** The standard level of a position, before anything is changed on the page. */
 export function standardLevels(position: string): Levels {
   if (position === MEMBER_POSITION) return levelsOf(() => "view");
+  if (Object.hasOwn(SEAT_LEVELS, position)) return levelsOf((id) => seatStandard(position, id));
   const names = (id: string) => [id, ...(accessArea(id)!.aliases ?? [])];
   return levelsOf((id) => (position === "admin" || names(id).some((n) => canAccessModule({ role: "official", officialPosition: position as never, moduleAccess: [], termEnd: null }, n)) ? "edit" : "none"));
 }

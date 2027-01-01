@@ -13,6 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { Copy, Download, Loader2, Mail, Play, Plus, Sparkles, Square, Trash2 } from "lucide-react";
+import { CouncilDelegations } from "@/components/CouncilDelegations";
 import { LC_TYPES, MAJORITIES, OUTCOME_LABEL, electionCheck, type RuleCheck } from "@shared/ccc/voteRules";
 
 const STATUS_STYLE: Record<string, string> = {
@@ -340,7 +341,7 @@ export function CouncilsTab({ session, roster, access, onChange }: { session: Se
   const utils = trpc.useUtils();
   const file = trpc.ccc.roster.file.useMutation({
     onSuccess: (r) => {
-      toast.success(`${r.added} delegate(s) added${r.skipped ? `; ${r.skipped} skipped (10 per council)` : ""}`);
+      toast.success(`${r.added} delegate(s) added${r.skipped ? `; ${r.skipped} skipped (over the council's limit)` : ""}`);
       setRf({ ...rf, lines: "" });
       onChange();
     },
@@ -374,10 +375,12 @@ export function CouncilsTab({ session, roster, access, onChange }: { session: Se
     return Array.from(m.entries());
   }, [roster]);
 
-  if (!session || session.status === "concluded") return <NeedsActive session={null} />;
+  if (!session || session.status === "concluded") return <div className="space-y-4"><NeedsActive session={null} /><CouncilDelegations sessionId={null} onChange={onChange} /></div>;
   const active = session.status === "active";
 
   return (
+    <div className="space-y-4">
+    <CouncilDelegations sessionId={session.id} onChange={onChange} />
     <div className="grid gap-4 lg:grid-cols-2">
       <Card>
         <CardHeader>
@@ -430,7 +433,7 @@ export function CouncilsTab({ session, roster, access, onChange }: { session: Se
       <Card>
         <CardHeader>
           <CardTitle className="text-[#1B355E]">Voter lists</CardTitle>
-          <CardDescription>Up to 10 delegates per council. One per line: name, email, phone, designation.</CardDescription>
+          <CardDescription>Delegations sent by councils are listed here by themselves. To add others, one per line: name, email, phone, designation.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {!active ? (
@@ -479,6 +482,7 @@ export function CouncilsTab({ session, roster, access, onChange }: { session: Se
         </CardContent>
       </Card>
     </div>
+    </div>
   );
 }
 
@@ -500,7 +504,7 @@ export function ElectionsTab({ session }: { session: Session | null }) {
     if (panel.length === 0 && fromRoster.data?.length) setPanel(fromRoster.data);
   }, [fromRoster.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const result = electionCheck({ panel, candidates: candidates.filter((c) => c.name.trim()) });
+  const result = electionCheck({ panel, candidates: candidates.filter((c) => c.name.trim()), limits: trpc.ccc.overview.useQuery().data?.electionLimits });
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
@@ -508,7 +512,7 @@ export function ElectionsTab({ session }: { session: Session | null }) {
         <CardHeader>
           <CardTitle className="text-[#1B355E]">Election count</CardTitle>
           <CardDescription>
-            Permanent and Temporary LCs cast up to 10 votes (one per delegate); Candidate LCs and Coordinator Institutes cast 1. Election needs an absolute majority of all eligible votes.
+            Each delegate is one vote, up to the limit of the council's category set under Councils and links. Election needs an absolute majority of all eligible votes.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">

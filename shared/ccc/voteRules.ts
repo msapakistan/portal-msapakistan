@@ -1,11 +1,10 @@
 /**
  * CCC voting rules (ported from the CCC Base44 app's vote-rules.js).
  *
- * These are the only hard-coded numbers in the CCC module, taken from the
- * MSA Pakistan bylaws: 10 election votes per Permanent/Temporary LC (capped by
- * delegation size), 1 per Candidate LC / Coordinator Institute, a one-third
- * plenary quorum and the four majority formulas of Bylaws 8.4.5. If those
- * clauses change, this file must change with them.
+ * A one-third plenary quorum and the four majority formulas of Bylaws 8.4.5
+ * are fixed here; if those clauses change, this file must change with them.
+ * Election votes per kind of council (Bylaws 8.7.1, 8.7.2) are only the
+ * starting values: the National Office changes them under Councils and links.
  */
 
 export const LC_TYPES = [
@@ -52,10 +51,13 @@ export const OUTCOME_LABEL: Record<VoteOutcome, string> = {
 const num = (v: unknown): number =>
   Number.isFinite(Number(v)) ? Number(v) : 0;
 
+export const ELECTION_VOTES: Record<LcType, number> = { "Permanent LC": 10, "Temporary LC": 10, "Candidate LC": 1, "Coordinator Institute": 1 };
+const mostVotes = (type: string, limits: Record<LcType, number>) => limits[type as LcType] ?? limits["Permanent LC"];
+const perDelegate = (type: string) => type !== "Candidate LC" && type !== "Coordinator Institute";
+
 /** Election votes a council casts (Bylaws 8.7.1, 8.7.2, 8.7.4). */
-export function lcWeight(type: string, delegates: unknown): number {
-  if (type === "Candidate LC" || type === "Coordinator Institute") return 1;
-  return Math.min(Math.max(num(delegates), 0), 10);
+export function lcWeight(type: string, delegates: unknown, limits = ELECTION_VOTES): number {
+  return Math.min(Math.max(num(delegates), perDelegate(type) ? 0 : 1), mostVotes(type, limits));
 }
 
 export type PanelRow = { name: string; type: string; delegates: number };
@@ -64,11 +66,13 @@ export type CandidateRow = { name: string; votes: number };
 export function electionCheck({
   panel = [],
   candidates = [],
+  limits = ELECTION_VOTES,
 }: {
   panel?: PanelRow[];
   candidates?: CandidateRow[];
+  limits?: Record<LcType, number>;
 }) {
-  const rows = panel.map((p) => ({ ...p, weight: lcWeight(p.type, p.delegates) }));
+  const rows = panel.map((p) => ({ ...p, weight: lcWeight(p.type, p.delegates, limits) }));
   const total = rows.reduce((s, r) => s + r.weight, 0);
   const ranked = candidates
     .map((c) => ({ ...c, votes: num(c.votes) }))
@@ -78,8 +82,8 @@ export function electionCheck({
   const needed = Math.floor(total / 2) + 1;
   const capped = rows.filter(
     (r) =>
-      (r.type === "Permanent LC" || r.type === "Temporary LC") &&
-      num(r.delegates) < 10 &&
+      perDelegate(r.type) &&
+      num(r.delegates) < mostVotes(r.type, limits) &&
       num(r.delegates) > 0
   );
   const overcast = cast > total;
@@ -91,18 +95,18 @@ export function electionCheck({
     {
       clause: "Bylaws 8.7.1, 8.7.2",
       requirement:
-        "Each Permanent or Temporary LC casts 10 votes in elections; each Candidate LC or Coordinator Institute casts 1.",
+        `Votes in elections: ${LC_TYPES.map((t) => `${t} ${limits[t]}`).join(", ")}.`,
       status: "pass",
       finding: `${rows.length} council(s) in the panel = ${total} eligible votes.`,
     },
     {
       clause: "Bylaws 8.7.4",
       requirement:
-        "A delegation with fewer than 10 delegates casts votes equal to its number of delegates.",
+        "A delegation below its council's limit casts votes equal to its number of delegates.",
       status: "pass",
       finding: capped.length
         ? capped.map((r) => `${r.name || "Unnamed LC"} casts ${r.weight}`).join("; ")
-        : "No delegation is below the 10-delegate cap.",
+        : "Every delegation is complete.",
     },
     {
       clause: "Bylaws 13.9.5, 8.4.5(b)",

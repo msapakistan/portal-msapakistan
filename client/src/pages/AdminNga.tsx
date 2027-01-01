@@ -168,12 +168,13 @@ function Overview({ session, data }: { session: Session | null; data: any }) {
 
 function DelegationWeights({ roster }: { roster: { lcName: string; lcType: string }[] }) {
   const groups = groupRoster(roster);
+  const limits = trpc.ccc.overview.useQuery().data?.electionLimits;
   if (!groups.length) return null;
   return (
     <Card>
       <CardHeader>
         <CardTitle className="text-base text-[#1B355E]">Delegations and election votes (§8.7)</CardTitle>
-        <CardDescription>From the voter lists filed below. Permanent and Temporary LCs cast up to 10 election votes; others cast 1.</CardDescription>
+        <CardDescription>From the voter lists filed below. One vote per delegate, up to the limit of the council's category.</CardDescription>
       </CardHeader>
       <CardContent className="overflow-x-auto">
         <table className="w-full text-sm">
@@ -191,7 +192,7 @@ function DelegationWeights({ roster }: { roster: { lcName: string; lcType: strin
                 <td className="py-2 pr-3 font-medium text-[#1B355E]">{g.name}</td>
                 <td className="py-2 pr-3">{g.type}</td>
                 <td className="py-2 pr-3">{g.delegates}</td>
-                <td className="py-2">{lcWeight(g.type, g.delegates)}</td>
+                <td className="py-2">{lcWeight(g.type, g.delegates, limits)}</td>
               </tr>
             ))}
           </tbody>

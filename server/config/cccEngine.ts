@@ -437,21 +437,20 @@ function requireActive(sessionId: number): NgaSession {
 
 // ── Voter roster ─────────────────────────────────────────────────────────
 
-const MAX_DELEGATES = 10;
-
 export function listRoster(sessionId: number): RosterEntry[] {
   return store.roster.filter((r) => r.sessionId === sessionId);
 }
 
 /**
  * File a council's delegates. One member per line:
- * "name, email, phone, designation". Capped at 10 per council.
+ * "name, email, phone, designation". Capped at the council type's limit.
  */
 export function fileRoster(input: {
   sessionId: number;
   lcName: string;
   lcType: string;
   lines: string;
+  limit?: number;
 }): { added: number; skipped: number } {
   requireActive(input.sessionId);
   const lcName = input.lcName.trim();
@@ -459,7 +458,7 @@ export function fileRoster(input: {
   const existing = listRoster(input.sessionId).filter(
     (r) => r.lcName.toLowerCase() === lcName.toLowerCase()
   );
-  const room = Math.max(MAX_DELEGATES - existing.length, 0);
+  const room = Math.max((input.limit ?? 10) - existing.length, 0);
   const parsed = input.lines
     .split(/\r?\n/)
     .map((l) => l.split(",").map((p) => p.trim()))
@@ -479,6 +478,14 @@ export function fileRoster(input: {
   }
   save();
   return { added: toAdd.length, skipped: parsed.length - toAdd.length };
+}
+
+/** Put a delegation sent by its President on the voter list, in place of what was there for the council. */
+export function replaceRoster(sessionId: number, lcName: string, lcType: string, same: (lcName: string) => boolean, people: Array<Pick<RosterEntry, "memberName" | "memberEmail" | "memberPhone" | "designation">>): void {
+  getSession(sessionId);
+  const old = listRoster(sessionId).filter((r) => r.lcName === lcName || same(r.lcName));
+  store.roster = [...store.roster.filter((r) => !old.includes(r)), ...people.map((p) => ({ ...p, id: nextId(), sessionId, lcName: old[0]?.lcName ?? lcName, lcType }))];
+  save();
 }
 
 export function removeRosterEntry(id: number): void {
@@ -535,6 +542,12 @@ export function revokeAccess(id: number): LcPlenaryAccess {
   row.status = "revoked";
   save();
   return row;
+}
+
+/** A new link for the council; the old one stops working. */
+export function renewAccess(id: number, lcEmail: string): void {
+  Object.assign(getAccess(id), { token: randomBytes(24).toString("base64url"), lcEmail, status: "invited", linkSentAt: null, lastAccessAt: null });
+  save();
 }
 
 export function markLinkSent(id: number): void {

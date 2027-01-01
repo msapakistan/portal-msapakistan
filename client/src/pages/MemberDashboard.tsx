@@ -4,6 +4,7 @@ import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
+import { AssemblySeat } from "@/components/AssemblySeat";
 import { PageHeader } from "@/components/PageHeader";
 import ProfilePhoto from "@/components/ProfilePhoto";
 import { StatCard } from "@/components/StatCard";
@@ -132,6 +133,7 @@ export default function MemberDashboard() {
           className="mb-8"
         />
 
+        <AssemblySeat className="mb-6" />
         {unreadNotices.length > 0 && (
           <Link href="/notices" className="mb-6 flex items-center justify-between gap-3 rounded-xl border border-[#BFE3D7] bg-[#F1FAF7] px-4 py-3 text-sm text-[#1B355E] hover:bg-[#E7F4F0]">
             <span className="min-w-0 break-words">

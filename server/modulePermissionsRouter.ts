@@ -1,14 +1,14 @@
 /** Module switches, and the access of each position and person. Super admin only, except what people read about themselves. */
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { ACCESS_AREAS, ACCESS_LEVELS, MEMBER_POSITION } from "@shared/moduleAccess";
+import { ACCESS_AREAS, ACCESS_LEVELS, MEMBER_TYPES } from "@shared/moduleAccess";
 import { ACCOUNT_TYPES } from "@shared/officialPositions";
 import { protectedProcedure, publicProcedure, router, superAdminProcedure } from "./_core/trpc";
 import { logAuditForUser } from "./config/auditService";
 import * as access from "./config/modulePermissionService";
 import * as accounts from "./services/memberAccountService";
 
-const POSITIONS = [MEMBER_POSITION, ...ACCOUNT_TYPES.flatMap((t) => t.positions as string[])];
+const POSITIONS = [...MEMBER_TYPES, ...ACCOUNT_TYPES.flatMap((t) => t.positions as string[])];
 const levels = z.partialRecord(z.enum(ACCESS_AREAS.map((a) => a.id) as [string, ...string[]]), z.enum(ACCESS_LEVELS));
 const userId = z.number().int().positive();
 

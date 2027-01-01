@@ -1487,7 +1487,7 @@ export const membersWithCouncil = () =>
 export const councilOfficialAccounts = () =>
   Array.from(usersById.values())
     .filter((u) => u.active !== false && isOfficialRole(u.role) && (isLocalPosition(u.officialPosition) || u.officialPosition === "ci-coordinator"))
-    .map((u) => ({ name: u.name ?? "", position: OFFICIAL_POSITION_LABELS[u.officialPosition!], localCouncil: u.localCouncil ?? null }));
+    .map((u) => ({ id: u.id, name: u.name ?? "", position: OFFICIAL_POSITION_LABELS[u.officialPosition!], localCouncil: u.localCouncil ?? null }));
 
 /** Working national accounts, with the council each person comes from. */
 export const nationalOfficialAccounts = () =>

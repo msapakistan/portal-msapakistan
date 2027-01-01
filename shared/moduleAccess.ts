@@ -50,7 +50,18 @@ export const accessArea = (name: string): AccessArea | undefined => BY_NAME.get(
 
 /** The position that stands for ordinary members on the permissions page. */
 export const MEMBER_POSITION = "member";
+/** Members and officials named by their council for the coming or running assembly. */
+export const NGA_DELEGATE = "nga-delegate";
+/** The delegate who casts the council's plenary vote: its President, or the proxy they chose. */
+export const PLENARY_VOTER = "plenary-voter";
+/** What these seats add to the access members have, until it is changed on the permissions page. */
+export const SEAT_LEVELS: Record<string, Record<string, AccessLevel>> = {
+  [NGA_DELEGATE]: { governance: "comment", elections: "edit" },
+  [PLENARY_VOTER]: { governance: "edit", elections: "edit" },
+};
+/** Everyone who is not an official, by what they do. */
+export const MEMBER_TYPES = [MEMBER_POSITION, NGA_DELEGATE, PLENARY_VOTER] as const;
 
 /** Where a level comes from, most specific first. */
-export type AccessSource = "superadmin" | "person" | "officials-page" | "position" | "standard" | "expired";
+export type AccessSource = "superadmin" | "person" | "officials-page" | "seat" | "position" | "standard" | "expired";
 export type AreaAccess = { level: AccessLevel; source: AccessSource };

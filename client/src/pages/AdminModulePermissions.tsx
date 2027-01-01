@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import { toast } from "sonner";
 import type { inferRouterOutputs } from "@trpc/server";
-import { ACCESS_AREAS, ACCESS_LABELS, ACCESS_LEVELS, MEMBER_POSITION, type AccessArea, type AccessLevel, type AccessSource } from "@shared/moduleAccess";
+import { ACCESS_AREAS, ACCESS_LABELS, ACCESS_LEVELS, MEMBER_POSITION, MEMBER_TYPES, NGA_DELEGATE, PLENARY_VOTER, type AccessArea, type AccessLevel, type AccessSource } from "@shared/moduleAccess";
 import { ACCOUNT_TYPES, OFFICIAL_POSITION_LABELS } from "@shared/officialPositions";
 import type { AppRouter } from "../../../server/routers";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -19,7 +19,17 @@ type Overview = Outputs["overview"];
 type Person = Outputs["searchPeople"][number];
 type Levels = Record<string, AccessLevel>;
 
-const positionLabel = (p: string) => (p === MEMBER_POSITION ? "Ordinary members" : (OFFICIAL_POSITION_LABELS as Record<string, string>)[p] ?? p);
+const TYPE_LABELS: Record<string, string> = { [MEMBER_POSITION]: "Members", [NGA_DELEGATE]: "NGA delegates", [PLENARY_VOTER]: "Plenary vote (President or proxy)" };
+const TYPE_ABOUT: Record<string, string> = {
+  [MEMBER_POSITION]: "Every member with an active account.",
+  [NGA_DELEGATE]: "The voting delegates each LC President names. They have this access until the assembly ends, and everything members have.",
+  [PLENARY_VOTER]: "The one delegate who casts a council's vote in plenary sessions: its President, or the proxy they chose.",
+  official: "Choose a position. Each has its own access.",
+};
+const isMemberType = (p: string) => (MEMBER_TYPES as readonly string[]).includes(p);
+const positionLabel = (p: string) => ((OFFICIAL_POSITION_LABELS as Record<string, string>)[p] ?? TYPE_LABELS[p] ?? p);
+/** Shorter words for the overview. */
+const TYPE_SHORT: Record<string, string> = { [MEMBER_POSITION]: "Members", [NGA_DELEGATE]: "NGA delegates", [PLENARY_VOTER]: "Plenary vote" };
 const areasFor = (official: boolean) => ACCESS_AREAS.filter((a) => official || a.members);
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const describe = (p: Person) => [p.position ? positionLabel(p.position) : p.role === "user" ? "Member" : p.role === "superadmin" ? "Super Admin" : "Official", p.localCouncil, p.membershipId ?? p.email].filter(Boolean).join(", ");
@@ -29,7 +39,7 @@ const NOTHING: Levels = {};
 
 const MEANING: Record<"official" | "member", Record<AccessLevel, string>> = {
   official: { none: "The pages are hidden and closed.", view: "Can read, not change.", comment: "Can read and comment.", edit: "Can add, change and delete." },
-  member: { none: "The pages are hidden and closed.", view: "Can open the pages and register.", comment: "Can also comment. In Governance, it makes them an NGA delegate.", edit: "Has a working role, such as filing NEF, NRF or expense claims." },
+  member: { none: "The pages are hidden and closed.", view: "Can open the pages and register.", comment: "Can also comment. In Governance, it opens the NGA and Plenary pages.", edit: "Can take part: vote in Elections and Governance, file NEF, NRF and expense claims." },
 };
 
 /** Super admin: which modules are open, and what each position or person may do in them. */
@@ -46,7 +56,7 @@ export default function AdminModulePermissions() {
     <div className="space-y-5 py-6">
       <div>
         <h1 className="text-2xl font-bold text-[#1B355E]">Module Permissions</h1>
-        <p className="text-sm text-[#5D7086]">Open modules, then choose what each position can do in them. An exception for one person comes before their position.</p>
+        <p className="text-sm text-[#5D7086]">Open modules, then choose what each type of person can do in them. An exception for one person comes before their type.</p>
       </div>
       {overview.error && <p role="alert" className="text-sm text-red-700">{overview.error.message}</p>}
       {overview.isLoading && <div className="h-64 animate-pulse rounded-xl bg-white" />}
@@ -54,7 +64,7 @@ export default function AdminModulePermissions() {
         <Tabs value={tab} onValueChange={(t) => { if (mayLeave(unsaved)) { setUnsaved(false); setTab(t); } }}>
           <TabsList className="max-w-full justify-start overflow-x-auto">
             <TabsTrigger value="modules">Modules</TabsTrigger>
-            <TabsTrigger value="positions">By position</TabsTrigger>
+            <TabsTrigger value="positions">By type</TabsTrigger>
             <TabsTrigger value="people">By person{data.people.length > 0 && ` (${data.people.length})`}</TabsTrigger>
           </TabsList>
           <TabsContent value="modules" className="mt-4"><Modules data={data} /></TabsContent>
@@ -90,7 +100,8 @@ function Modules({ data }: { data: Overview }) {
               <div className="min-w-0">
                 <h2 className="text-sm font-bold text-[#1B355E]">{area.label}</h2>
                 <p className="text-sm text-[#5D7086]">{area.description}</p>
-                <p className="mt-1 text-xs text-[#5D7086]"><span className="font-semibold text-[#1B355E]">Can edit:</span> {["Administrator", ...editors.map(positionLabel)].join(", ")}</p>
+                {area.members && <p className="mt-1 text-xs text-[#5D7086]">{MEMBER_TYPES.map((t) => <span key={t} className="mr-3 inline-block"><span className="font-semibold text-[#1B355E]">{TYPE_SHORT[t]}:</span> {ACCESS_LABELS[levelOf(data, t, area.id)]}</span>)}</p>}
+                <p className="mt-1 text-xs text-[#5D7086]"><span className="font-semibold text-[#1B355E]">Officials who can edit:</span> {["Administrator", ...editors.map(positionLabel)].join(", ")}</p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 <span className="text-sm text-[#5D7086]">{m.locked ? "Always open" : m.enabled ? "Open" : "Closed"}</span>
@@ -117,14 +128,25 @@ function Positions({ data, unsaved, setUnsaved }: { data: Overview } & Saving) {
   const option = (p: string) => <option key={p} value={p}>{positionLabel(p)}{changed(p) ? ` (${changed(p)} changed)` : ""}</option>;
   return (
     <div className="space-y-4">
-      <div className="max-w-md space-y-1">
+      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4" role="group" aria-label="Type of person">
+        {[...MEMBER_TYPES, "official"].map((t) => {
+          const on = t === "official" ? !isMemberType(position) : t === position;
+          const count = t === "official" ? 0 : changed(t);
+          return (
+            <button key={t} type="button" aria-pressed={on} className={`rounded-xl border p-3 text-left ${on ? "border-[#138A73] bg-[#E7F4F0]" : "border-[#D9E4E1] bg-white hover:bg-[#F6F9F8]"}`} onClick={() => { if (!on && mayLeave(unsaved)) { setUnsaved(false); setPosition(t === "official" ? "president" : t); } }}>
+              <span className="block text-sm font-bold text-[#1B355E]">{TYPE_LABELS[t] ?? "Officials"}{count > 0 && ` (${count} changed)`}</span>
+              <span className="block text-xs text-[#5D7086]">{TYPE_ABOUT[t]}</span>
+            </button>
+          );
+        })}
+      </div>
+      {!isMemberType(position) && <div className="max-w-md space-y-1">
         <Label htmlFor="perm-position">Position</Label>
         <select id="perm-position" className="h-10 w-full rounded-md border border-input bg-white px-2 text-sm" value={position} onChange={(e) => { if (mayLeave(unsaved)) { setUnsaved(false); setPosition(e.target.value); } }}>
-          {option(MEMBER_POSITION)}
           {ACCOUNT_TYPES.map((t) => <optgroup key={t.id} label={t.label}>{t.positions.map(option)}</optgroup>)}
         </select>
-      </div>
-      <AccessEditor key={position} official={position !== MEMBER_POSITION} modules={data.modules}
+      </div>}
+      <AccessEditor key={position} official={!isMemberType(position)} modules={data.modules}
         saved={data.positions[position] ?? NOTHING} usual={(area) => ({ level: data.standard[position][area], why: "Standard" })}
         busy={save.isPending} setUnsaved={setUnsaved} onSave={(levels) => save.mutate({ position, levels })} />
     </div>
@@ -165,7 +187,7 @@ function People({ data, unsaved, setUnsaved }: { data: Overview } & Saving) {
   );
 }
 
-const WHY: Record<AccessSource, string> = { superadmin: "Super admin", person: "Exception", "officials-page": "Ticked on the Officials page", position: "Set for the position", standard: "Standard", expired: "Term has ended" };
+const WHY: Record<AccessSource, string> = { superadmin: "Super admin", person: "Exception", "officials-page": "Ticked on the Officials page", seat: "NGA delegate", position: "Set for their type", standard: "Standard", expired: "Term has ended" };
 
 function PersonAccess({ userId, data, setUnsaved, onBack }: { userId: number; data: Overview; setUnsaved: (on: boolean) => void; onBack: () => void }) {
   const utils = trpc.useUtils();

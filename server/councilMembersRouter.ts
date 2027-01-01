@@ -2,12 +2,14 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { canStartEdit, COUNCIL_REQUEST_FIELDS, isCouncilBoard, MAX_EVIDENCE_FILES, REQUEST_FIELDS, type RequestField } from "@shared/councilAccess";
+import { delegationInput } from "@shared/ngaDelegation";
 import { officialModuleProcedure, officialProcedure, protectedProcedure, router } from "./_core/trpc";
 import { logAuditForUser } from "./config/auditService";
 import { applyMemberEdit, editableFields } from "./memberDirectoryRouter";
 import { councilFor, councilName, listCouncils } from "./services/localCouncilService";
 import * as accounts from "./services/memberAccountService";
 import * as requests from "./services/memberEditRequestService";
+import * as delegations from "./services/ngaDelegationService";
 import { memberRecord, recordFile } from "./services/memberRecordService";
 import { sendNotice } from "./services/memberNoticeService";
 
@@ -71,7 +73,58 @@ function leavesCouncil(member: Member, changes: requests.EditRequest["changes"])
   return (["localCouncil", "institution"] as const).some((key) => changes[key] && councilFor(next[key])?.institute !== now.institute);
 }
 
+/** The council's voting delegates; the whole board sees them, the President or Coordinator sends them. */
+const delegationRouter = router({
+  get: board.query(({ ctx }) => {
+    const session = delegations.openAssembly();
+    const type = delegations.councilType(ctx.council);
+    const rules = delegations.delegationRules();
+    const d = delegations.delegationOf(ctx.council.institute);
+    return {
+      council: councilName(ctx.council), type, limit: type ? rules.limits[type] : null, closesOn: rules.closesOn, closed: delegations.closedForChanges(),
+      assembly: session && { title: session.title, status: session.status, venue: session.venue, scheduledFor: session.scheduledFor },
+      maySend: canStartEdit(ctx.user), me: ctx.user!.id, sent: d && { userIds: d.userIds, plenaryUserId: d.plenaryUserId, at: d.sentAt, by: d.sentBy },
+      people: session ? delegations.possibleDelegates(ctx.council).map((u) => ({ id: u.id, name: u.name ?? "Unnamed member", membershipId: u.membershipId ?? null, position: u.role === "official" ? u.officialPosition ?? null : null })).sort((a, b) => a.name.localeCompare(b.name)) : [],
+    };
+  }),
+  save: board.input(delegationInput).mutation(({ ctx, input }) => {
+    const stop = (message: string) => { throw new TRPCError({ code: "BAD_REQUEST", message }); };
+    if (!canStartEdit(ctx.user)) throw new TRPCError({ code: "FORBIDDEN", message: "Only the council's President or Coordinator can send the delegation." });
+    const session = delegations.openAssembly();
+    if (!session) return stop("No General Assembly is scheduled yet.");
+    if (delegations.closedForChanges()) return stop("The last day for changes has passed. Ask the National Office.");
+    const type = delegations.councilType(ctx.council);
+    if (!type) return stop("The National Office has not recorded your council's category yet.");
+    const limit = delegations.delegationRules().limits[type];
+    const userIds = Array.from(new Set(input.userIds));
+    if (userIds.length > limit.delegates) return stop(`A ${type} can have at most ${limit.delegates} voting delegate${limit.delegates === 1 ? "" : "s"}.`);
+    const possible = new Set(delegations.possibleDelegates(ctx.council).map((u) => u.id));
+    if (userIds.some((id) => !possible.has(id))) return stop("Every delegate must be an active member of your council.");
+    if (!limit.plenary && input.plenaryUserId) return stop(`A ${type} has no plenary vote.`);
+    if (limit.plenary && (!input.plenaryUserId || !userIds.includes(input.plenaryUserId))) return stop("Choose who casts the plenary vote, from your delegates.");
+    const before = delegations.delegationOf(ctx.council.institute);
+    delegations.saveDelegation(ctx.council, type, { userIds, plenaryUserId: input.plenaryUserId }, ctx.user!.name?.trim() || "Council President");
+    void logAuditForUser(ctx.user!, "nga.delegation_sent", { category: "governance", entityType: "nga_session", entityId: session.id, before: before && { userIds: before.userIds, plenaryUserId: before.plenaryUserId }, after: { council: ctx.council.institute, userIds, plenaryUserId: input.plenaryUserId } });
+    const tell = (ids: number[], body: string) => { if (ids.length) sendNotice({ name: councilName(ctx.council) }, { title: `${session.title}: you are a voting delegate`, body, userIds: ids, email: false }); };
+    const fresh = userIds.filter((id) => !before?.userIds.includes(id) && id !== input.plenaryUserId);
+    tell(fresh, `${councilName(ctx.council)} named you as one of its voting delegates.`);
+    if (input.plenaryUserId && input.plenaryUserId !== before?.plenaryUserId) tell([input.plenaryUserId], `${councilName(ctx.council)} named you as a voting delegate. You also cast the council's vote in plenary sessions. The ballot opens from your dashboard.`);
+  }),
+});
+
+/** What someone's own seat in the assembly lets them do. The ballot link only goes to the person who casts the vote. */
+export const mySeatRouter = router({
+  get: protectedProcedure.query(({ ctx }) => {
+    const seat = delegations.seatOf(ctx.user!.id);
+    if (!seat) return null;
+    const session = delegations.openAssembly()!;
+    const link = seat.plenary ? delegations.councilLink(seat.council.institute, session.id) : null;
+    return { assembly: session.title, council: councilName(seat.council), plenary: seat.plenary, ballot: link && session.status === "active" ? `/vote/${link.token}` : null };
+  }),
+});
+
 export const councilMembersRouter = router({
+  delegation: delegationRouter,
   list: board.query(({ ctx }) => {
     const spelled = new Map<string, boolean>();
     const ours = (text: string | null) => {

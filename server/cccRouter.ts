@@ -11,7 +11,11 @@ import { ENV } from "./_core/env";
 import * as ccc from "./config/cccEngine";
 import * as ai from "./config/cccAi";
 import { logAuditEvent, generateCorrelationId } from "./config/auditService";
+import * as delegations from "./services/ngaDelegationService";
+import { councilName, listCouncils } from "./services/localCouncilService";
+import { findUserById } from "./services/memberAccountService";
 import { queueEmail } from "./services/emailService";
+import { delegationRulesSchema } from "@shared/ngaDelegation";
 import { MAJORITIES, electionCheck, groupRoster, type MajorityType } from "@shared/ccc/voteRules";
 
 const nga = officialModuleProcedure("nga");
@@ -65,8 +69,37 @@ export const cccRouter = router({
       session,
       roster: session ? ccc.listRoster(session.id) : [],
       access: session ? ccc.listAccess(session.id) : [],
+      electionLimits: delegations.electionLimits(),
       votingRights: session ? ccc.votingRights(session.id) : 0,
     };
+  }),
+
+  // ── Delegations sent by council Presidents ──
+  delegations: router({
+    list: nga.query(() => {
+      const session = delegations.openAssembly();
+      const sent = new Map(delegations.allDelegations().map((d) => [d.council, d]));
+      return {
+        rules: delegations.delegationRules(),
+        councils: listCouncils().flatMap((c) => {
+          const type = delegations.councilType(c);
+          const d = sent.get(c.institute);
+          if (!session || (!type && !d)) return [];
+          const counted = d && type ? delegations.countedDelegates(d, type) : null;
+          return [{
+            name: councilName(c), short: c.short, type, limit: type ? delegations.delegationRules().limits[type] : null,
+            hasLink: Boolean(delegations.councilLink(c.institute, session.id)), sentAt: d?.sentAt ?? null, sentBy: d?.sentBy ?? null,
+            plenaryEmail: findUserById(d?.plenaryUserId ?? 0)?.email ?? "",
+            delegates: (d?.userIds ?? []).map((id) => ({ id, name: findUserById(id)?.name ?? "Removed account", membershipId: findUserById(id)?.membershipId ?? null, plenary: id === counted?.plenary, counts: Boolean(counted?.delegates.includes(id)) })),
+          }];
+        }),
+      };
+    }),
+    saveRules: nga.input(delegationRulesSchema).mutation(({ ctx, input }) => {
+      const before = delegations.delegationRules();
+      delegations.saveDelegationRules(input);
+      audit(ctx, "ccc.delegation_rules", "nga_delegation_rules", undefined, { before, after: input });
+    }),
   }),
 
   // ── Bylaws library ──
@@ -260,7 +293,7 @@ export const cccRouter = router({
       )
       .mutation(({ ctx, input }) =>
         call(() => {
-          const r = ccc.fileRoster(input);
+          const r = ccc.fileRoster({ ...input, limit: delegations.electionLimits()[input.lcType as never] });
           audit(ctx, "ccc.roster_file", "nga_session", input.sessionId, { lc: input.lcName, ...r });
           return r;
         })
@@ -374,7 +407,7 @@ export const cccRouter = router({
       )
       .mutation(({ ctx, input }) =>
         call(() => {
-          const r = electionCheck({ panel: input.panel, candidates: input.candidates });
+          const r = electionCheck({ panel: input.panel, candidates: input.candidates, limits: delegations.electionLimits() });
           const bylaw = ccc.getActiveBylaw();
           const record = ccc.saveVoteRecord(
             {

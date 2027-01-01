@@ -22,6 +22,7 @@ import "../services/certificateService";
 import "../services/letterDesignService";
 import "../services/localCouncilService";
 import "../services/nationalOfficialService";
+import "../services/ngaDelegationService";
 import "../config/cccEngine";
 import "../config/cmsEngine";
 import "../config/modulePermissionService";
