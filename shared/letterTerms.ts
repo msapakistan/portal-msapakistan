@@ -38,7 +38,7 @@ export const DEFAULT_LETTER_TERMS: LetterTerm[] = [
   { id: 2, name: "2023-24", from: "2023-10-01" },
   { id: 3, name: "2024-25", from: "2024-10-01" },
   { id: 4, name: "2025-26", from: "2025-09-01" },
-  { id: TEMPLATE_TERM_ID, name: "2026-27", from: "2026-10-31" },
+  { id: TEMPLATE_TERM_ID, name: "2026-27", from: "2026-10-01" },
 ];
 
 /** The first National Office took charge on this day; no letter is dated earlier. */

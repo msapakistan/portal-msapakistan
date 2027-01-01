@@ -13,7 +13,7 @@ export class LetterDesignError extends Error {}
 
 type Version = { id: number; termId: number; savedAt: string; savedBy: string; design: LetterDesign };
 /** Versions are newest first; a term's first one is what its members get. */
-type State = { nextId: number; terms: LetterTerm[]; versions: Version[] };
+type State = { nextId: number; terms: LetterTerm[]; versions: Version[]; termDates?: number };
 type Asset = { dataUrl: string; addedAt: string };
 
 /** Per term, so a busy term never pushes out an old one. */
@@ -23,7 +23,7 @@ const UNUSED_ASSET_MS = 24 * 60 * 60 * 1000;
 const MAX_ASSET_CHARS = 4_000_000;
 const MAX_PIXELS = 12_000_000;
 
-const initial = (): State => ({ nextId: 1, terms: DEFAULT_LETTER_TERMS, versions: [] });
+const initial = (): State => ({ nextId: 1, terms: DEFAULT_LETTER_TERMS, versions: [], termDates: 1 });
 let state = initial();
 let assets: Record<string, Asset> = {};
 
@@ -32,6 +32,11 @@ const save = registerSnapshotStore(
   () => state,
   (saved: Partial<State>) => {
     state = { ...initial(), ...saved };
+    // 2026-27 first started on 31 October; move it once, then leave dates to the editor.
+    if (saved.termDates === undefined) {
+      state.terms = state.terms.map((t) => (t.name === "2026-27" && t.from === "2026-10-31" ? { ...t, from: "2026-10-01" } : t));
+      state.termDates = 1;
+    }
     // Designs saved before terms, and before the two seal settings, existed.
     const newest = state.terms[state.terms.length - 1].id;
     state.versions = state.versions.map((v) => ({ ...v, termId: v.termId ?? state.terms.find((t) => t.name === v.design.term)?.id ?? newest, design: { ...v.design, sealStyle: v.design.sealStyle ?? "faint", sealImage: v.design.sealImage ?? null } }));

@@ -61,13 +61,13 @@ describe("membership letter design", () => {
       ["2023", null, "2023-09-30"],
       ["2023-24", "2023-10-01", "2024-09-30"],
       ["2024-25", "2024-10-01", "2025-08-31"],
-      ["2025-26", "2025-09-01", "2026-10-30"],
-      ["2026-27", "2026-10-31", null],
+      ["2025-26", "2025-09-01", "2026-09-30"],
+      ["2026-27", "2026-10-01", null],
     ]);
-    expect(["2021-03-01", "2023-09-30", "2025-08-31", "2025-09-01", "2026-10-30", "2026-10-31"].map(termOf))
+    expect(["2021-03-01", "2023-09-30", "2025-08-31", "2025-09-01", "2026-09-30", "2026-10-01"].map(termOf))
       .toEqual(["2023", "2023", "2024-25", "2025-26", "2025-26", "2026-27"]);
     // Days change at midnight in Pakistan, 19:00 UTC.
-    expect([termOf("2026-10-30T18:59:00Z"), termOf("2026-10-30T19:01:00Z")]).toEqual(["2025-26", "2026-27"]);
+    expect([termOf("2026-09-30T18:59:00Z"), termOf("2026-09-30T19:01:00Z")]).toEqual(["2025-26", "2026-27"]);
 
     // Another term's letter never stands in for one that isn't ready.
     await caller.save({ termId: T, design: design() });
@@ -94,7 +94,7 @@ describe("membership letter design", () => {
     await expect(caller.get({ termId: 4 })).resolves.toMatchObject({ design: { term: "2025/26" } });
     expect(letters.letterTermFor(new Date("2027-12-01")).name).toBe("2027-28");
     await expect(caller.saveTerms(terms.filter((t) => t.id !== 4))).rejects.toThrow(/saved letter/);
-    await expect(caller.saveTerms([...terms, { id: 6, name: "2027-28", from: "2026-10-31" }])).rejects.toThrow(/start after/);
+    await expect(caller.saveTerms([...terms, { id: 6, name: "2027-28", from: "2026-10-01" }])).rejects.toThrow(/start after/);
     await expect(caller.saveTerms(terms.slice(1))).rejects.toThrow(/start date/);
   });
 
