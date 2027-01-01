@@ -21,7 +21,7 @@ export const MICROTEXT_ROWS = [60, 81, 102, 123, 144, 165];
  * in the gap before the member's details, so it never touches text. A swapped
  * photo breaks the pattern.
  */
-export const SEAL = { x: 78, y: 108, r: 12.6 };
+export const SEAL = { x: 82, y: 113, r: 12.6 };
 
 /** Interlaced rosette curves of the seal, as closed SVG path data. */
 export function sealRosette(): string[] {

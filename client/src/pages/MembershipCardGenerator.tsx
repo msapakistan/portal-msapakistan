@@ -416,7 +416,7 @@ export default function MembershipCardGenerator() {
               </span>
             </div>
 
-            <div className="flex flex-col items-center justify-center gap-4 rounded-[2rem] border border-[#D9E4E1] bg-[linear-gradient(180deg,#E9F0EE_0%,#F7FAF9_60%,#E9F0EE_100%)] p-8 md:p-10">
+            <div className="flex flex-col items-center justify-center gap-4 rounded-[2rem] border border-[#D9E4E1] bg-[linear-gradient(180deg,#E9F0EE_0%,#F7FAF9_60%,#E9F0EE_100%)] p-4 sm:p-8 md:p-10">
               {/* One card that turns over. Downloads are captured from the flat
                   copies below, never from the turning card (3D transforms
                   would mirror or crop the image). */}
@@ -424,7 +424,7 @@ export default function MembershipCardGenerator() {
                 type="button"
                 onClick={() => setActiveFace(activeFace === "front" ? "back" : "front")}
                 aria-label={activeFace === "front" ? "Turn the card over to see the back" : "Turn the card over to see the front"}
-                className="group rounded-[1rem] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A227] focus-visible:ring-offset-4"
+                className="group rounded-[1rem] [zoom:0.84] sm:[zoom:1] lg:[zoom:1.5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A227] focus-visible:ring-offset-4"
                 style={{ perspective: "1400px" }}
               >
                 <div

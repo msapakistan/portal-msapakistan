@@ -1,3 +1,4 @@
+import { DETAILS } from "../shared/cardLayout";
 import { describe, expect, it } from "vitest";
 import { estimateTilt, extractInk, inkBounds } from "../shared/signatureInk";
 import { SEAL, microtext, sealLetters, sealRosette } from "../shared/cardSecurity";
@@ -56,8 +57,8 @@ describe("signature clean-up", () => {
 });
 
 describe("card security print", () => {
-  it("keeps the seal clear of the member's details, which start at x = 92", () => {
-    expect(SEAL.x + SEAL.r).toBeLessThan(92);
+  it("keeps the seal clear of the member's details", () => {
+    expect(SEAL.x + SEAL.r).toBeLessThan(DETAILS.x);
     for (const l of sealLetters()) expect(Math.hypot(l.x - SEAL.x, l.y - SEAL.y)).toBeLessThan(SEAL.r);
     expect(sealRosette()).toHaveLength(3);
   });

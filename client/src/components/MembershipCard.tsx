@@ -2,6 +2,8 @@ import type { CSSProperties } from "react";
 import { MSAPLogo } from "@/components/MSAPLogo";
 import { QRCodeSVG } from "qrcode.react";
 import { MICROTEXT_ROWS, SEAL, SEAL_LETTER_SIZE, microtext, sealLetters, sealRosette } from "@shared/cardSecurity";
+import { BACK, BACK_TERMS, CARD_PATHS, DETAILS, EMBLEM_AT, nameSize, PHOTO, programmeOf, QR, SIGN, STATUS, VALID, valueSize } from "@shared/cardLayout";
+import { EMBLEM_BOX, EMBLEM_PATHS } from "@shared/letterArt";
 
 // ============================================================================
 // MSA Pakistan — National Membership Card
@@ -30,8 +32,6 @@ const LINE_DARK = "#B8C2D0";
 const FONT = "'Montserrat', ui-sans-serif, system-ui, sans-serif";
 
 const PAD = 16;
-/** The photo frame on the front. */
-const PHOTO = { x: PAD, y: 54, w: 62, h: 78 };
 /** The official motto, shown in the back's footer band. */
 export const MOTTO = "Medical Students Nationwide";
 
@@ -95,21 +95,6 @@ const labelStyle: CSSProperties = {
   lineHeight: 1.2,
 };
 
-/** Two-line clamp: text wraps instead of being cut off mid-word. */
-const clamp2: CSSProperties = {
-  display: "-webkit-box",
-  WebkitLineClamp: 2,
-  WebkitBoxOrient: "vertical",
-  overflow: "hidden",
-  lineHeight: 1.15,
-};
-
-/** Pick a size so long text still fits in two lines (same steps as the PDF). */
-function sizeFor(text: string, steps: Array<[number, number]>, smallest: number): number {
-  for (const [maxLen, size] of steps) if (text.length <= maxLen) return size;
-  return smallest;
-}
-
 function cardShell(): CSSProperties {
   return {
     width: CARD_W,
@@ -126,21 +111,6 @@ function cardShell(): CSSProperties {
     color: NAVY,
   };
 }
-
-/**
- * The curved navy header with a green sweep and a gold hairline. Shapes are
- * shared with the PDF (HEADER_PATHS) so both versions match.
- */
-export const HEADER_PATHS = {
-  navy: "M0 0 H340 V30 C270 36 170 44 0 42 Z",
-  green: "M150 42 C230 41 290 32 340 18 V30 C270 36 210 42 150 42 Z",
-  gold: "M0 43.5 C170 45.5 270 37.5 340 31.5",
-};
-export const FOOTER_PATHS = {
-  // Back: the full-width footer band.
-  bandNavy: "M0 188 C120 186 240 182 340 166 V214 H0 Z",
-  bandGreen: "M150 186 C230 184 300 176 340 164 V174 C290 184 220 188 150 188 Z",
-};
 
 /**
  * Fine interlaced wave lines, like the security print on bank cards and
@@ -207,7 +177,7 @@ function PhotoSecurity() {
   return (
     <svg width={CARD_W} height={CARD_H} viewBox={`0 0 ${CARD_W} ${CARD_H}`} style={{ position: "absolute", inset: 0 }} data-capture="over" aria-hidden>
       <defs>
-        <clipPath id="msap-photo"><rect x={PHOTO.x} y={PHOTO.y} width={PHOTO.w} height={PHOTO.h} rx={8} /></clipPath>
+        <clipPath id="msap-photo"><rect x={PHOTO.x} y={PHOTO.y} width={PHOTO.w} height={PHOTO.h} rx={PHOTO.r} /></clipPath>
         <clipPath id="msap-beside"><rect x={PHOTO.x + PHOTO.w + 2} y={0} width={40} height={CARD_H} /></clipPath>
       </defs>
       <g clipPath="url(#msap-photo)">
@@ -283,16 +253,18 @@ function Swoosh({ paths }: { paths: { d: string; fill: string }[] }) {
           <path key={i} d={p.d} fill={p.fill} />
         )
       )}
-      <path d={HEADER_PATHS.navy} fill="url(#msap-sheen)" />
+      <path d={CARD_PATHS.headerNavy} fill="url(#msap-sheen)" />
     </svg>
   );
 }
 
+/** The faint emblem behind the details. */
 function Watermark() {
+  const k = EMBLEM_AT.w / EMBLEM_BOX.w;
   return (
-    <div style={{ position: "absolute", left: 190, top: 52, width: 120, opacity: 0.06, filter: "grayscale(1)" }}>
-      <MSAPLogo variant="vertical" tone="brand" className="w-full" />
-    </div>
+    <svg width={CARD_W} height={CARD_H} viewBox={`0 0 ${CARD_W} ${CARD_H}`} style={{ position: "absolute", inset: 0 }} aria-hidden>
+      <g transform={`translate(${EMBLEM_AT.x} ${EMBLEM_AT.y}) scale(${k}) translate(${-EMBLEM_BOX.x} ${-EMBLEM_BOX.y})`} fill={NAVY} fillOpacity={0.055}>{EMBLEM_PATHS.map((d, i) => <path key={i} d={d} />)}</g>
+    </svg>
   );
 }
 
@@ -315,13 +287,20 @@ export function MembershipCardFront({
   onSignatureFailed: () => void;
 }) {
   const name = card.memberName || "MSAP Member";
-  const sig = card.holderSignature;
-  const showPresidentSig = Boolean(card.president.signatureUrl) && !signatureFailed;
-  const institution = card.institution || "—";
-  const programme =
-    [card.discipline, card.graduationYear ? String(card.graduationYear) : card.yearOfStudy].filter(Boolean).join(" – ") || "—";
-  const nameSize = sizeFor(name, [[18, 16], [24, 14], [30, 12.5], [36, 11]], 10);
-  const instSize = sizeFor(institution, [[34, 8], [48, 7.2]], 6.6);
+  const holder = card.holderSignature?.status === "approved" ? card.holderSignature.dataUrl : null;
+  const president = signatureFailed ? null : card.president.signatureUrl;
+  const details: Array<[string, string]> = [["Institution", card.institution || "—"], ["Programme", programmeOf(card)], ["Local council", card.localCouncil || "—"]];
+  // Both signatures get the same box, so neither outgrows the card.
+  const signature = (left: number, title: string, src: string | null, alt: string, onError?: () => void) => (
+    <div style={{ position: "absolute", left, top: SIGN.line - SIGN.box.h - 1, width: SIGN.w }}>
+      <div style={{ height: SIGN.box.h + 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
+        {/* No signature yet: only the line shows. A typed name is not a signature. */}
+        {src && <img src={src} alt={alt} onError={onError} style={{ width: SIGN.box.w, height: SIGN.box.h, objectFit: "contain" }} />}
+      </div>
+      <SignatureLine width={SIGN.w} />
+      <div style={{ ...labelStyle, marginTop: 1.5, color: NAVY, textAlign: "center", whiteSpace: "nowrap", letterSpacing: 0.7 }}>{title}</div>
+    </div>
+  );
 
   return (
     <div style={cardShell()}>
@@ -329,9 +308,11 @@ export function MembershipCardFront({
       <Watermark />
       <Swoosh
         paths={[
-          { d: HEADER_PATHS.navy, fill: "url(#msap-navy)" },
-          { d: HEADER_PATHS.green, fill: "url(#msap-green)" },
-          { d: HEADER_PATHS.gold, fill: "gold" },
+          { d: CARD_PATHS.headerNavy, fill: "url(#msap-navy)" },
+          { d: CARD_PATHS.headerGreen, fill: "url(#msap-green)" },
+          { d: CARD_PATHS.headerGold, fill: "gold" },
+          { d: CARD_PATHS.edgeNavy, fill: "url(#msap-navy)" },
+          { d: CARD_PATHS.edgeGreen, fill: "url(#msap-green)" },
         ]}
       />
 
@@ -340,11 +321,13 @@ export function MembershipCardFront({
         <MSAPLogo variant="horizontal-compact" tone="white" className="w-[92px]" />
       </div>
       {/* Only a card that isn't issued yet gets a marker; no term on the card. */}
-      {!card.issued && (
+      {card.issued ? (
+        <div style={{ position: "absolute", right: PAD, top: 9.5, fontSize: 7, fontWeight: 700, letterSpacing: 1.3, color: "#FFFFFF" }}>MEMBERSHIP CARD</div>
+      ) : (
         <div
           style={{
-            position: "absolute", right: PAD, top: 10, padding: "3px 9px", borderRadius: 999,
-            border: `1px solid ${GOLD}`, color: GOLD, fontSize: 7, fontWeight: 700, letterSpacing: 0.6,
+            position: "absolute", right: PAD, top: 7, padding: "2.5px 9px", borderRadius: 999,
+            border: `1px solid ${GOLD}`, color: GOLD, fontSize: 6.5, fontWeight: 700, letterSpacing: 0.6,
             background: "rgba(11,23,48,.35)",
           }}
         >
@@ -355,7 +338,7 @@ export function MembershipCardFront({
       {/* Photo */}
       <div
         style={{
-          position: "absolute", left: PAD, top: 54, width: 62, height: 78, borderRadius: 8,
+          position: "absolute", left: PHOTO.x, top: PHOTO.y, width: PHOTO.w, height: PHOTO.h, borderRadius: PHOTO.r,
           background: "linear-gradient(160deg, #E8EDF4, #D6DEE9)", border: `1.2px solid ${GOLD}`, overflow: "hidden",
           boxShadow: "0 0 0 2px #FFFFFF, 0 4px 10px -4px rgba(11,23,48,.45)",
           display: "flex", alignItems: "center", justifyContent: "center",
@@ -373,8 +356,8 @@ export function MembershipCardFront({
       {/* Membership status under the photo */}
       <div
         style={{
-          position: "absolute", left: PAD, top: 138, width: 62, textAlign: "center", padding: "2px 0",
-          borderRadius: 999, fontSize: 5.4, fontWeight: 800, letterSpacing: 0.4, whiteSpace: "nowrap",
+          position: "absolute", left: PHOTO.x, top: STATUS.y, width: PHOTO.w, height: STATUS.h, display: "flex", alignItems: "center", justifyContent: "center",
+          borderRadius: 999, fontSize: 5.4, fontWeight: 800, letterSpacing: 0.5, whiteSpace: "nowrap",
           color: "#FFFFFF", background: card.status === "Active" ? GREEN : MUTED,
         }}
       >
@@ -382,59 +365,26 @@ export function MembershipCardFront({
       </div>
 
       {/* Identity */}
-      <div style={{ position: "absolute", left: 92, right: PAD, top: 52 }}>
-        <div style={{ ...clamp2, fontSize: nameSize, fontWeight: 800, color: NAVY }}>{name}</div>
-        <div style={{ marginTop: 2, fontSize: 8.5, fontWeight: 700, color: GREEN, letterSpacing: 0.3 }}>
-          {card.membershipId || "—"}
-        </div>
-        <div style={{ marginTop: 6, display: "grid", gridTemplateColumns: "1.5fr 1fr", columnGap: 12 }}>
-          <div style={{ minWidth: 0, paddingRight: 10, borderRight: `0.8px solid ${LINE_DARK}` }}>
-            <div style={labelStyle}>Institution</div>
-            <div style={{ ...clamp2, marginTop: 1.5, fontSize: instSize, fontWeight: 700 }}>{institution}</div>
-          </div>
-          <div style={{ minWidth: 0 }}>
-            <div style={labelStyle}>Programme</div>
-            <div style={{ ...clamp2, marginTop: 1.5, fontSize: 8, fontWeight: 700 }}>{programme}</div>
-          </div>
-        </div>
-        {/* Stops short of the issuing authority's signature. */}
-        <div style={{ marginTop: 5, width: 130 }}>
-          <div style={labelStyle}>Local council</div>
-          <div style={{ ...clamp2, marginTop: 1.5, fontSize: 8, fontWeight: 700 }}>{card.localCouncil || "—"}</div>
+      <div style={{ position: "absolute", left: DETAILS.x, width: DETAILS.w, top: DETAILS.y }}>
+        <div style={{ fontSize: nameSize(name), fontWeight: 800, color: NAVY, lineHeight: 1.15, overflowWrap: "anywhere" }}>{name}</div>
+        <div style={{ marginTop: 2, fontSize: 9.5, fontWeight: 700, color: GREEN, letterSpacing: 0.4 }}>{card.membershipId || "—"}</div>
+        <div style={{ marginTop: 5 }}>
+          {details.map(([label, value]) => (
+            <div key={label} style={{ display: "flex", borderTop: `0.6px solid ${LINE_DARK}`, paddingTop: DETAILS.gap / 2, paddingBottom: DETAILS.gap / 2 }}>
+              <div style={{ ...labelStyle, width: DETAILS.labels, flexShrink: 0, paddingTop: 1.6, fontSize: 5.4, letterSpacing: 0.6 }}>{label}</div>
+              <div style={{ flex: 1, minWidth: 0, fontSize: valueSize(value), fontWeight: 700, lineHeight: 1.15, overflowWrap: "anywhere" }}>{value}</div>
+            </div>
+          ))}
         </div>
       </div>
 
-      {/* Footer: member's signature, valid until, issuing authority */}
-      <div style={{ position: "absolute", left: PAD, top: 150, width: 112 }}>
-        <div style={{ height: 36, display: "flex", alignItems: "flex-end", justifyContent: "flex-start" }}>
-          {sig?.status === "approved" && sig.dataUrl ? (
-            <img src={sig.dataUrl} alt="Member's signature" style={{ maxWidth: 110, maxHeight: 35, objectFit: "contain" }} />
-          ) : null}
-        </div>
-        <SignatureLine width={112} />
-        <div style={{ ...labelStyle, marginTop: 1, color: NAVY }}>Member's signature</div>
-      </div>
-      <Divider left={140} top={172} height={22} />
-      <div style={{ position: "absolute", left: 141, width: 72, top: 172, textAlign: "center" }}>
+      {/* Member's signature, valid until, issuing authority */}
+      {signature(SIGN.left, "Member's signature", holder, "Member's signature")}
+      <div style={{ position: "absolute", left: VALID.x, width: VALID.w, top: VALID.y, textAlign: "center" }}>
         <div style={{ ...labelStyle, color: NAVY }}>Valid until</div>
-        <div style={{ marginTop: 2, fontSize: 9.5, fontWeight: 800, color: NAVY }}>{formatDate(card.expiresAt)}</div>
+        <div style={{ marginTop: 2, fontSize: 10, fontWeight: 800, color: NAVY }}>{formatDate(card.expiresAt)}</div>
       </div>
-      <Divider left={214} top={172} height={22} />
-      <div style={{ position: "absolute", left: 224, width: 100, top: 138 }}>
-        <div style={{ height: 48, display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
-          {showPresidentSig ? (
-            <img
-              src={card.president.signatureUrl ?? ""}
-              alt="Issuing authority's signature"
-              onError={onSignatureFailed}
-              style={{ maxWidth: "100%", maxHeight: 47, objectFit: "contain" }}
-            />
-          ) : null}
-        </div>
-        {/* No signature uploaded: only the line shows. A typed name is not a signature. */}
-        <SignatureLine width={100} />
-        <div style={{ ...labelStyle, marginTop: 1, color: NAVY, textAlign: "center" }}>Issuing Authority</div>
-      </div>
+      {signature(SIGN.right, "Issuing authority", president, "Issuing authority's signature", onSignatureFailed)}
     </div>
   );
 }
@@ -442,12 +392,6 @@ export function MembershipCardFront({
 // ============================================================================
 // BACK — the one verification QR code, terms, issue date and membership ID
 // ============================================================================
-
-const BACK_TERMS = [
-  "Valid only for the named member while membership is active.",
-  "Property of MSA Pakistan. Return it on request.",
-  "If lost, email vpm@msapakistan.org for a replacement.",
-];
 
 export function MembershipCardBack({
   card,
@@ -462,11 +406,11 @@ export function MembershipCardBack({
       <Watermark />
       <Swoosh
         paths={[
-          { d: HEADER_PATHS.navy, fill: "url(#msap-navy)" },
-          { d: HEADER_PATHS.green, fill: "url(#msap-green)" },
-          { d: HEADER_PATHS.gold, fill: "gold" },
-          { d: FOOTER_PATHS.bandNavy, fill: "url(#msap-navy)" },
-          { d: FOOTER_PATHS.bandGreen, fill: "url(#msap-green)" },
+          { d: CARD_PATHS.headerNavy, fill: "url(#msap-navy)" },
+          { d: CARD_PATHS.headerGreen, fill: "url(#msap-green)" },
+          { d: CARD_PATHS.headerGold, fill: "gold" },
+          { d: CARD_PATHS.bandNavy, fill: "url(#msap-navy)" },
+          { d: CARD_PATHS.bandGreen, fill: "url(#msap-green)" },
         ]}
       />
 
@@ -476,44 +420,30 @@ export function MembershipCardBack({
         <div style={{ fontSize: 8.5, fontWeight: 700, letterSpacing: 1, color: "#FFFFFF" }}>MEMBERSHIP VERIFICATION</div>
       </div>
 
-      <div style={{ position: "absolute", left: PAD, top: 54, width: 210 }}>
-        <div style={{ fontSize: 8, lineHeight: 1.35, color: NAVY }}>
-          The holder is a registered member of MSA Pakistan, bound by its Constitution and Bylaws.
-        </div>
-        <div style={{ marginTop: 5, width: 30, height: 1, background: GREEN }} />
-        <div style={{ marginTop: 6 }}>
-          {BACK_TERMS.map((t) => (
-            <div key={t} style={{ display: "flex", alignItems: "center", gap: 5, marginBottom: 3.5, fontSize: 6.6, color: INK }}>
-              <span
-                style={{
-                  width: 8, height: 8, borderRadius: 999, background: GREEN, color: "#FFFFFF", flexShrink: 0,
-                  display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 5.5, fontWeight: 800,
-                }}
-              >
-                ✓
-              </span>
-              {t}
-            </div>
-          ))}
-        </div>
+      <div style={{ position: "absolute", left: BACK.x, top: BACK.statement, width: BACK.w, fontSize: 7.6, lineHeight: 1.35, color: NAVY }}>
+        The holder is a registered member of MSA Pakistan, bound by its Constitution and Bylaws.
       </div>
-
-      {/* Issued, membership ID */}
-      <div style={{ position: "absolute", left: PAD, top: 138 }}>
-        <div style={{ ...labelStyle, color: NAVY }}>Issued</div>
-        <div style={{ marginTop: 2, fontSize: 9, fontWeight: 800 }}>{card.issued ? formatDate(card.issuedAt) : "Not yet issued"}</div>
-      </div>
-      <Divider left={100} top={139} height={20} />
-      <div style={{ position: "absolute", left: 112, top: 138 }}>
-        <div style={{ ...labelStyle, color: NAVY }}>Membership ID</div>
-        <div style={{ marginTop: 2, fontSize: 9, fontWeight: 800 }}>{card.membershipId || "—"}</div>
+      {([["Membership ID", card.membershipId || "—", BACK.x, BACK.id, 11], ["Issued", card.issued ? formatDate(card.issuedAt) : "Not yet issued", BACK.x, BACK.dates, 9], ["Valid until", formatDate(card.expiresAt), BACK.x + BACK.second, BACK.dates, 9]] as const).map(([label, value, left, top, size]) => (
+        <div key={label} style={{ position: "absolute", left, top }}>
+          <div style={labelStyle}>{label}</div>
+          <div style={{ marginTop: 1.5, fontSize: size, fontWeight: 800, color: NAVY, whiteSpace: "nowrap" }}>{value}</div>
+        </div>
+      ))}
+      <Divider left={BACK.x + BACK.second - 10} top={BACK.dates + 1} height={18} />
+      <div style={{ position: "absolute", left: BACK.x, top: BACK.terms, width: BACK.w }}>
+        {BACK_TERMS.map((t) => (
+          <div key={t} style={{ display: "flex", alignItems: "center", gap: 5, height: BACK.step, fontSize: 6.8, color: INK, whiteSpace: "nowrap" }}>
+            <span style={{ width: 3.4, height: 3.4, borderRadius: 999, background: GREEN, flexShrink: 0 }} />
+            {t}
+          </div>
+        ))}
       </div>
 
       {/* The one QR code */}
-      <div style={{ position: "absolute", right: PAD, top: 52, width: 76, textAlign: "center" }}>
+      <div style={{ position: "absolute", left: QR.x, top: QR.y, width: QR.size, textAlign: "center" }}>
         <div
           style={{
-            width: 76, height: 76, borderRadius: 6, background: "#FFFFFF", border: `1px solid ${NAVY}`,
+            width: QR.size, height: QR.size, borderRadius: 7, background: "#FFFFFF", border: `1px solid ${NAVY}`,
             display: "flex", alignItems: "center", justifyContent: "center", position: "relative",
             boxShadow: "0 4px 10px -5px rgba(11,23,48,.4)",
           }}
@@ -527,12 +457,12 @@ export function MembershipCardBack({
             <span key={k} style={{ position: "absolute", width: 10, height: 10, ...c }} />
           ))}
           {verifyUrl ? (
-            <QRCodeSVG data-capture="over" value={verifyUrl} size={66} level="M" bgColor="#ffffff" fgColor={NAVY_DEEP} />
+            <QRCodeSVG data-capture="over" value={verifyUrl} size={QR.code} level="M" bgColor="#ffffff" fgColor={NAVY_DEEP} />
           ) : (
             <span style={{ fontSize: 6, color: MUTED, padding: 6, lineHeight: 1.4 }}>QR code appears once the card is issued</span>
           )}
         </div>
-        {verifyUrl && <div style={{ marginTop: 4, fontSize: 6.6, color: NAVY }}>Scan to verify</div>}
+        {verifyUrl && <div style={{ marginTop: 6, fontSize: 7, fontWeight: 700, color: NAVY }}>Scan to verify</div>}
       </div>
 
       {/* Footer band text */}
