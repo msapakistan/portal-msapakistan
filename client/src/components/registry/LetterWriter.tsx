@@ -96,7 +96,7 @@ export function LetterWriter({ value, onChange, title, to, detail, on, number, o
             onPaste={(e) => { e.preventDefault(); document.execCommand("insertHTML", false, toHtml(e.clipboardData.getData("text/plain").trim().replace(/\\|\*|\+\+/g, (m) => m.replace(/./g, "\\$&")))); read(); }} />
           <div className="mt-8 border-t border-dashed border-[#C9D6D2] pt-3">{signing ?? <p className="text-xs text-[#5D7086]">The signatures, the stamp and the QR code are added here when it is signed.</p>}</div>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 bg-gradient-to-r from-[#1B355E] to-[#138A73] px-5 py-3 text-xs text-white sm:px-[10%]"><span className="flex items-center gap-2"><svg aria-hidden className="h-8 w-8 shrink-0" viewBox={`${EMBLEM_BOX.x} ${EMBLEM_BOX.y} ${EMBLEM_BOX.w} ${EMBLEM_BOX.h}`} fill="currentColor">{EMBLEM_PATHS.map((p, i) => <path key={i} d={p} />)}</svg><span><strong className="block">Medical Students&apos; Association of Pakistan</strong>Medical Students Nationwide</span></span><strong>msapakistan.org</strong></div>
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-gradient-to-r from-[#1B355E] to-[#138A73] px-5 py-3 text-xs text-white sm:px-[10%]"><svg role="img" aria-label="MSA Pakistan" className="h-11 shrink-0" viewBox={`${LOGO_BOX.x} ${LOGO_BOX.y} ${LOGO_BOX.w} ${LOGO_BOX.h}`} fill="currentColor">{LOGO_PATHS.map(([, p], i) => <path key={i} d={p} />)}</svg><span className="text-right"><strong className="block">Medical Students Nationwide</strong>msapakistan.org</span></div>
       </div>
     </div>
   );

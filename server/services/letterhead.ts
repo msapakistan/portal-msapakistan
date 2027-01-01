@@ -6,7 +6,7 @@ import { readLetter, type Line } from "@shared/letterText";
 import { MSAP_ASSETS_DIR } from "./documentService";
 import { BISMILLAH_BOX, BISMILLAH_PATHS, EMBLEM_BOX, EMBLEM_PATHS, LOGO_BOX, LOGO_PATHS } from "@shared/letterArt";
 
-export const W = 595.28, H = 841.89, X = 62, WIDTH = W - 2 * X, TOP = 74, BOTTOM = H - 74;
+export const W = 595.28, H = 841.89, X = 62, WIDTH = W - 2 * X, TOP = 74, BOTTOM = H - 82;
 export const NAVY = "#1B355E", GREEN = "#106E5B", INK = "#23344E", SOFT = "#5D7086", RULE = "#C9D6D2";
 type Doc = InstanceType<typeof PDFDocument>;
 
@@ -35,7 +35,7 @@ export function openLetterhead(title: string, subject: string): { doc: Doc; fini
   return { doc, finished, room };
 }
 
-const FOOT = 42;
+const FOOT = 52;
 /** The grey emblem behind the text of every page. */
 function ground(doc: Doc): void {
   const size = 400, k = size / EMBLEM_BOX.w;
@@ -57,14 +57,13 @@ export function closeLetterhead(doc: Doc, footer: string | null, watermark: stri
     if (footer) doc.text(footer, X, H - FOOT - 14, { width: WIDTH * 0.75, lineBreak: false });
     doc.text(`Page ${i + 1} of ${count}`, X, H - FOOT - 14, { width: WIDTH, align: "right", lineBreak: false });
     doc.rect(0, H - FOOT, W, FOOT).fill(band);
-    const k = 26 / EMBLEM_BOX.h;
-    doc.save().translate(X, H - FOOT + 8).scale(k).translate(-EMBLEM_BOX.x, -EMBLEM_BOX.y);
-    for (const p of EMBLEM_PATHS) doc.path(p).fill("#FFFFFF");
+    // The official white logo.
+    const k = 36 / LOGO_BOX.h;
+    doc.save().translate(X, H - FOOT + 8).scale(k).translate(-LOGO_BOX.x, -LOGO_BOX.y);
+    for (const [, p] of LOGO_PATHS) doc.path(p).fill("#FFFFFF");
     doc.restore();
-    const left = X + EMBLEM_BOX.w * k + 9;
-    doc.font("bold").fontSize(9).fillColor("#FFFFFF").text("Medical Students' Association of Pakistan", left, H - FOOT + 9, { lineBreak: false });
-    doc.font("text").fontSize(8).text("Medical Students Nationwide", left, H - FOOT + 22, { lineBreak: false });
-    doc.font("bold").fontSize(8.5).text("msapakistan.org", X, H - FOOT + 15, { width: WIDTH, align: "right", lineBreak: false });
+    doc.font("bold").fontSize(9).fillColor("#FFFFFF").text("Medical Students Nationwide", X, H - FOOT + 14, { width: WIDTH, align: "right", lineBreak: false });
+    doc.font("text").fontSize(8.5).text("msapakistan.org", X, H - FOOT + 27, { width: WIDTH, align: "right", lineBreak: false });
   }
   doc.end();
 }

@@ -17,6 +17,7 @@ import OfficialLogin from "./pages/OfficialLogin";
 const MemberDashboard = lazy(() => import("./pages/MemberDashboard"));
 const AdminDashboard = lazy(() => import("./pages/AdminDashboard"));
 const AdminCardQueue = lazy(() => import("./pages/AdminCardQueue"));
+const DeparturesPage = lazy(() => import("./pages/DeparturesPage"));
 const AdminLetter = lazy(() => import("./pages/AdminLetter"));
 const MembershipLetter = lazy(() => import("./pages/MembershipLetter"));
 const AdminConfig = lazy(() => import("./pages/AdminConfig"));
@@ -158,6 +159,11 @@ function Router() {
       <Route path={"/dashboard"}>
         <MemberLayout>
           <MemberDashboard />
+        </MemberLayout>
+      </Route>
+      <Route path={"/my-position"}>
+        <MemberLayout>
+          <DeparturesPage />
         </MemberLayout>
       </Route>
       <Route path={"/opportunities"}>
@@ -392,6 +398,11 @@ function Router() {
       <Route path={"/admin/certificate-design"}>
         <OfficialLayout>
           <AdminCertificateDesign />
+        </OfficialLayout>
+      </Route>
+      <Route path={"/admin/departures"}>
+        <OfficialLayout>
+          <DeparturesPage />
         </OfficialLayout>
       </Route>
       <Route path={"/admin/registry"}>

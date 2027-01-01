@@ -1,7 +1,7 @@
 /** Artwork for the membership letter, as outlines so it prints sharp at any size. */
 
-/** MSA Pakistan logo with the name beside it: [colour, path]. The first 12 are the emblem. */
-export const LOGO_BOX = { x: 952, y: 151, w: 2052, h: 887 };
+/** MSA Pakistan logo with the name beside it: [colour, path]. The first 13 are the emblem. */
+export const LOGO_BOX = { x: 952, y: 151, w: 2058, h: 888 };
 export const EMBLEM_BOX = { x: 952, y: 151, w: 887, h: 887 };
 export const LOGO_PATHS: ReadonlyArray<readonly [string, string]> = [
   ["#138A73", "M1839.3,289L1433.1,379c-43.8,9.7-87.1-17.9-96.9-61.7v0l406.2-90.1C1786.2,217.6,1829.6,245.2,1839.3,289 L1839.3,289z"],
@@ -66,7 +66,7 @@ export const LOGO_PATHS: ReadonlyArray<readonly [string, string]> = [
   ["#1B355E", "M2965.7,954h-0.1c-1.8,2.8-5,3.9-8.2,3.9c-4.9,0-9.2-2.8-9.2-8c0-9,10.9-9.1,17.6-9.1c0-2.8-2.4-4.6-5.1-4.6 c-2.6,0-4.8,1.2-6.5,3.1l-4.3-4.4c2.9-2.8,7.2-4.2,11.4-4.2c9.3,0,11.9,4.8,11.9,13.4v13.2h-7.4V954z M2963.7,945.9 c-2.5,0-7.9,0.2-7.9,3.7c0,1.9,2,2.8,3.8,2.8c3.2,0,6.1-1.7,6.1-4.9v-1.7H2963.7z"],
   ["#1B355E", "M2978.1,931.3h7.7v3.5h0.1c1.1-2,3.7-4.2,7.6-4.2c8.1,0,9.6,5.3,9.6,12.3v14.3h-8v-12.7c0-3-0.1-6.8-4.2-6.8 c-4.2,0-4.8,3.3-4.8,6.6v12.9h-8V931.3z"],
 ];
-export const EMBLEM_PATHS = LOGO_PATHS.slice(0, 12).map(([, d]) => d);
+export const EMBLEM_PATHS = LOGO_PATHS.slice(0, 13).map(([, d]) => d);
 
 /** Bismillah in calligraphy. Drawn with y pointing up, from the bottom left. */
 export const BISMILLAH_BOX = { w: 3802, h: 1026 };

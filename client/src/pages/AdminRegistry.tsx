@@ -5,7 +5,7 @@ import { showPartialDate } from "@shared/councilProfile";
 import { DOCUMENT_STATUS, DOCUMENT_TYPE_IDS, DOCUMENT_TYPES, SERVICE_TYPES, SIGNED_BY, type DocumentInput, type DocumentStatus, type DocumentType } from "@shared/registry";
 import { DocumentDialog } from "@/components/registry/DocumentDialog";
 import { BulkLetters, DocumentEditor } from "@/components/registry/DocumentEditor";
-import { primary, selectClass, SignatureDialog, STATUS_TONE, todayHere, type DocumentRow, type Home } from "@/components/registry/parts";
+import { primary, selectClass, SignatureDialog, STATUS_TONE, todayHere, type DocumentRow, type Home, type Person } from "@/components/registry/parts";
 import { byCouncil, Choose, councilsOf, CouncilSelect, inTerm, termsOf, TermSelect } from "@/components/TermCouncil";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { download } from "@/lib/letterFiles";
 import { trpc } from "@/lib/trpc";
 
-type View = { at: "list" } | { at: "edit"; id: number | null; start?: DocumentInput } | { at: "signed" } | { at: "bulk" };
+type View = { at: "list" } | { at: "edit"; id: number | null; start?: DocumentInput; chosen?: Person[] } | { at: "signed" } | { at: "bulk" };
 
 /** The register of official letters, circulars and MOUs. */
 export default function AdminRegistry() {
@@ -27,7 +27,7 @@ export default function AdminRegistry() {
       const x = await utils.registry.open.fetch({ id });
       const { type, on, term, title, body, recipient, position, council, group, partnerId, from, until, renews, mail, noStamp, signerId } = x;
       setOpenId(null);
-      setView({ at: "edit", id, start: { type, on, term, title, body, recipient, position, council, group, partnerId, from, until, renews, mail, noStamp, signerId } });
+      setView({ at: "edit", id, start: { type, on, term, title, body, recipient, position, council, group, partnerId, from, until, renews, mail, noStamp, signerId }, chosen: x.chosen });
     } catch (e) { toast.error((e as Error).message); }
   };
   if (tab === "partners" || params.get("new")) return <Redirect to="/admin/partnerships" replace />;
@@ -47,7 +47,7 @@ export default function AdminRegistry() {
           {tab === "permissions" ? <>{d.superAdmin && <TestPeriod on={d.testPeriod} />}<Permissions full={d.full} /></> : <Documents d={d} onOpen={setOpenId} setView={setView} />}
         </>
       )}
-      {d && view.at === "edit" && <DocumentEditor key={view.id ?? "new"} home={d} id={view.id} start={view.start} onClose={() => setView({ at: "list" })} onSaved={saved} />}
+      {d && view.at === "edit" && <DocumentEditor key={view.id ?? "new"} home={d} id={view.id} start={view.start} chosen={view.chosen} onClose={() => setView({ at: "list" })} onSaved={saved} />}
       {d && view.at === "signed" && <DocumentEditor key="signed" home={d} id={null} signed onClose={() => setView({ at: "list" })} onSaved={saved} />}
       {d && view.at === "bulk" && <BulkLetters home={d} onClose={() => setView({ at: "list" })} />}
       {openId !== null && <DocumentDialog key={openId} id={openId} onClose={() => setOpenId(null)} onEdit={edit} />}

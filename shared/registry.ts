@@ -96,6 +96,8 @@ export const documentInput = checks(z.object({ ...fields,
   body: text(30_000).min(10, "Write the text"),
   /** The person who signs, where the portal can't tell: another issuer, the Chairperson, or a VPM who has just been elected. */
   signerId: id.nullable(),
+  /** Chosen by the super admin in the test period, in place of the people the rule names. */
+  signerIds: z.array(id).max(6, "Choose up to six people").optional(),
 }));
 export type DocumentInput = z.infer<typeof documentInput>;
 export const pdfFile = z.object({ name: text(120).min(1), data: z.string().max(5_600_000, "The PDF must be under 4 MB.").regex(/^data:application\/pdf;base64,JVBERi/, "Choose a PDF file.") });

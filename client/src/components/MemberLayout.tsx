@@ -51,6 +51,7 @@ import {
   PanelLeft,
   Scale,
   Settings,
+  UserMinus,
   Users,
   Vote,
 } from "lucide-react";
@@ -70,6 +71,7 @@ const navItems: NavItem[] = [
   { icon: FileText, label: "Membership Letter", path: "/membership-letter", module: null, audience: "everyone" },
   { icon: ScrollText, label: "Official letters", path: "/official-letters", module: null, audience: "everyone" },
   { icon: Award, label: "My Record", path: "/my-record", module: null, audience: "everyone" },
+  { icon: UserMinus, label: "My position", path: "/my-position", module: null, audience: "everyone" },
   { icon: FileText, label: "My documents", path: "/documents", module: "documents", audience: "everyone" },
   { icon: FolderOpen, label: "Activities", path: "/activities", module: "activities", audience: "everyone" },
   { icon: Calendar, label: "Events", path: "/events", module: "events", audience: "everyone" },
@@ -188,8 +190,10 @@ function MemberLayoutContent({ children, setSidebarWidth }: MemberLayoutContentP
   const noticeItem: NavItem | null = (notices.data ?? []).length || (officeNotices.data ?? []).length
     ? { icon: Bell, label: unread ? `Notices (${unread})` : "Notices", path: "/notices", module: null, audience: "everyone" }
     : null;
+  // Only for members who hold a position, or have a case about one.
+  const position = trpc.departure.concernsMe.useQuery(undefined, { staleTime: Infinity, retry: false });
   const visibleNavItems = [
-    ...navItems.filter((item) => canSeeMemberPage(item, moduleAccess)),
+    ...navItems.filter((item) => canSeeMemberPage(item, moduleAccess) && (item.path !== "/my-position" || position.data)),
   ];
   if (noticeItem) visibleNavItems.splice(1, 0, noticeItem);
   const blockedReason = activeItem ? hiddenReason(activeItem, moduleAccess) : null;

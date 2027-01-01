@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link } from "wouter";
 import { Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
-import { isNationalOfficial } from "@shared/councilProfile";
+import { isNationalOfficial, showPartialDate } from "@shared/councilProfile";
 import { NATIONAL_GROUPS, type NationalGroup, type NationalOfficial } from "@shared/nationalOfficials";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { AccessDenied } from "@/components/AccessDenied";
@@ -65,7 +65,7 @@ export default function AdminNationalOfficials() {
                     <li key={o.id} className="flex items-start justify-between gap-2 text-sm">
                       <div className="min-w-0">
                         <span className="font-semibold text-[#1B355E]">{o.name}</span>
-                        <span className="block text-[#5D7086]">{o.position}</span>
+                        <span className="block text-[#5D7086]">{o.position}{o.until && `, until ${showPartialDate(o.until)}`}</span>
                         {(o.council || o.note) && <span className="block break-words text-xs text-[#5D7086]">{[o.council, o.note].filter(Boolean).join(". ")}</span>}
                       </div>
                       {canEdit && <Button size="icon" variant="ghost" aria-label={`Edit ${o.name}, ${o.position}, ${o.term}`} onClick={() => setEditing(o)}><Pencil className="h-4 w-4" aria-hidden /></Button>}
@@ -85,7 +85,7 @@ export default function AdminNationalOfficials() {
 function OfficialForm({ official, term, onClose }: { official: NationalOfficial | null; term: string; onClose: () => void }) {
   const utils = trpc.useUtils();
   const councils = trpc.admin.councils.list.useQuery();
-  const [draft, setDraft] = useState({ term: official?.term ?? term, group: official?.group ?? ("Executive Board" as NationalGroup), name: official?.name ?? "", position: official?.position ?? "", council: official?.council ?? "", note: official?.note ?? "" });
+  const [draft, setDraft] = useState({ term: official?.term ?? term, group: official?.group ?? ("Executive Board" as NationalGroup), name: official?.name ?? "", position: official?.position ?? "", council: official?.council ?? "", note: official?.note ?? "", until: official?.until });
   const [sure, setSure] = useState(false);
   const done = { onSuccess: () => { toast.success("Saved."); void utils.admin.nationalOfficials.invalidate(); onClose(); }, onError: (e: { message: string }) => toast.error(e.message) };
   const add = trpc.admin.nationalOfficials.add.useMutation(done);

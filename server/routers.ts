@@ -31,6 +31,7 @@ import * as db from "./db";
 import { sdk } from "./_core/sdk";
 import { MEMBERSHIP_ID_EXAMPLE, MEMBERSHIP_ID_FORMAT } from "@shared/localCouncils";
 import { partnerRouter } from "./partnerRouter";
+import { departureRouter } from "./departureRouter";
 import { registryRouter } from "./registryRouter";
 import { certificateRouter } from "./activityCertificatesRouter";
 import { adminMemberRecordRouter, myRecordRouter } from "./memberRecordRouter";
@@ -792,6 +793,7 @@ export const appRouter = router({
   certificate: certificateRouter,
   registry: registryRouter,
   partner: partnerRouter,
+  departure: departureRouter,
   card: router({
     /**
      * Verify a card via its QR payload (membership ID + HMAC token).

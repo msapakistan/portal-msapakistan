@@ -13,7 +13,7 @@ import { trpc } from "@/lib/trpc";
 
 export type Home = inferRouterOutputs<AppRouter>["registry"]["home"];
 export type DocumentRow = Home["documents"][number];
-export type Person = { id: number; name: string; position: string };
+export type Person = { id: number; name: string; position: string; /** They let the super admin print their signature in the test period. */ lends?: boolean };
 export const primary = "bg-[#138A73] text-white hover:bg-[#106E5B]";
 export const selectClass = "h-9 w-full max-w-full rounded-md border border-input bg-white px-2 text-sm";
 export const STATUS_TONE: Record<DocumentStatus, string> = { draft: "bg-slate-200 text-slate-800", signing: "bg-amber-100 text-amber-900", final: "bg-emerald-100 text-emerald-900", cancelled: "bg-red-100 text-red-900" };
@@ -62,11 +62,12 @@ export function SignatureDialog({ open, onClose }: { open: boolean; onClose: () 
     onSuccess: () => { toast.success("Your signature was saved."); void utils.registry.invalidate(); setFresh(false); setStamp(undefined); onClose(); },
     onError: (e) => toast.error(e.message),
   });
+  const lend = trpc.registry.lendSignature.useMutation({ onSuccess: (r) => { toast.success(r.on ? "Allowed." : "Stopped."); void utils.registry.invalidate(); }, onError: (e) => toast.error(e.message) });
   const saved = own.data?.signature ?? null, shownStamp = stamp === undefined ? own.data?.stamp ?? null : stamp;
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
-        <DialogHeader><DialogTitle>Your signature</DialogTitle><DialogDescription>It is printed only on documents that you sign yourself. Documents you already signed keep the signature they have.</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>Your signature</DialogTitle><DialogDescription>It is printed on documents that you sign yourself. Documents you already signed keep the signature they have.</DialogDescription></DialogHeader>
         {own.isLoading ? <div className="h-40 animate-pulse rounded-xl bg-[#F3F8F6]" /> : (
           <div className="space-y-4">
             <PicturePick id="own-stamp" label="Stamp of your office (optional)" value={shownStamp} onChange={setStamp} maxSide={600} />
@@ -74,6 +75,7 @@ export function SignatureDialog({ open, onClose }: { open: boolean; onClose: () 
               <div className="space-y-3"><img src={saved} alt="Your saved signature" className="h-24 max-w-full rounded border border-[#D9E4E1] bg-white object-contain p-2" />
                 <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => setFresh(true)}>Change signature</Button>{stamp !== undefined && <Button className={primary} disabled={save.isPending} onClick={() => save.mutate({ signature: saved, stamp })}>Save stamp</Button>}</div></div>
             ) : <SignatureEditor submitLabel="Save signature" saving={save.isPending} onCancel={saved ? () => setFresh(false) : onClose} onSave={(signature) => save.mutate({ signature, stamp })} />}
+            {saved && own.data?.testPeriod && <label className="flex items-start gap-2 rounded-lg border border-[#B9CBC6] bg-[#F3F8F6] p-3 text-sm text-[#1B355E]"><input type="checkbox" className="mt-1" checked={own.data.lend} disabled={lend.isPending} onChange={(e) => lend.mutate({ on: e.target.checked })} /><span>During the test period, the super admin may put my signature and stamp on documents without asking me each time. Each document says so, I get a notice, and I can stop this at any time.</span></label>}
           </div>
         )}
       </DialogContent>

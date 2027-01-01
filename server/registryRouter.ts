@@ -80,6 +80,7 @@ const entry = (u: User, as: Signer["as"], position = positionOf(u)): Signer => (
 const must = (u: User | undefined, message: string): User => { if (!eligible(u)) throw fail("BAD_REQUEST", message); return u; };
 /** Who has to sign, by the rule of the document's type. */
 function signatories(d: OfficialDocument): Signer[] {
+  if (d.signerIds?.length && store.testPeriod()) return Array.from(new Set(d.signerIds)).map((i) => entry(must(accounts.findUserById(i), "One of the people chosen to sign is no longer active or in office. Choose again."), "signer"));
   const picked = d.signerId ? accounts.findUserById(d.signerId) : undefined;
   switch (DOCUMENT_TYPES[d.type].signs) {
     case "chair": return [entry(must(picked, "Choose the Chairperson of the Plenary, who signs this letter."), "signer", "Chairperson of the Plenary, MSA-Pakistan")];
@@ -97,8 +98,8 @@ function signatories(d: OfficialDocument): Signer[] {
 }
 
 /** Position of the person whose office a draft will come from, or null while that is open. */
-const signingAs = (d: Pick<OfficialDocument, "type" | "signerId">, by: number): string | null => {
-  try { return signatories({ type: d.type, signerId: d.signerId, createdBy: { id: by } } as OfficialDocument)[0].position; } catch { return null; }
+const signingAs = (d: Pick<OfficialDocument, "type" | "signerId" | "signerIds">, by: number): string | null => {
+  try { return signatories({ type: d.type, signerId: d.signerId, signerIds: d.signerIds, createdBy: { id: by } } as OfficialDocument)[0].position; } catch { return null; }
 };
 const signs = (d: OfficialDocument, u: User) => d.signers.some((s) => s.userId === u.id);
 const waits = (d: OfficialDocument, u: User) => d.status === "signing" && d.signers.some((s) => s.userId === u.id && !s.at);
@@ -132,8 +133,15 @@ const checkPeople = (d: { recipient: { userId: number | null }; partnerId: numbe
 };
 
 const maySignFor = (u: User) => u.role === "superadmin" && store.testPeriod();
-/** Members who were invited to sign always sign for themselves. */
-const forOfficial = (s: Signer) => s.as === "signer" || Boolean(s.userId && ["official", "admin"].includes(accounts.findUserById(s.userId)?.role ?? ""));
+/** Members without a position always sign for themselves, also when the super admin chose them. */
+const forOfficial = (s: Signer) => Boolean(s.userId && (["official", "admin"].includes(accounts.findUserById(s.userId)?.role ?? "") || (s.as === "signer" && offices().has(s.userId))));
+/** Who signs is the super admin's choice in the test period; other people keep the choice that was made. */
+function chosenBy(me: User, ids: number[] | undefined, before?: number[]): number[] | undefined {
+  if (!maySignFor(me)) return before;
+  ids?.forEach((i) => must(accounts.findUserById(i), "Only active members and officials in office can sign."));
+  return ids?.length ? Array.from(new Set(ids)) : undefined;
+}
+const choice = (ids: number[] | undefined) => (ids ? `The Super Admin chose who signs: ${ids.map((i) => nameOf(accounts.findUserById(i)!)).join(", ")}` : "Signed by the usual signatories again");
 const mayMail = (d: OfficialDocument, u: User) => d.status === "final" && Boolean(d.file) && (owns(d, u) || d.signers.some((s) => s.as === "signer" && s.userId === u.id && inOffice(u)));
 const mailTo = (d: OfficialDocument): string => d.recipient.email?.trim() || (d.recipient.userId && accounts.findUserById(d.recipient.userId)?.email) || "";
 
@@ -216,7 +224,7 @@ export const registryRouter = router({
     const d = open(input.id, me), own = owns(d, me), full = hasFullAccess(me), inside = own || seesAll(me) || signs(d, me);
     const { token: _token, file, copy, signers, log: steps, createdBy, ...rest } = d;
     return {
-      ...rest, by: createdBy.name, partner: store.findPartner(d.partnerId)?.name ?? null, hasFile: Boolean(file), hasCopy: Boolean(copy),
+      ...rest, by: createdBy.name, chosen: (d.signerIds ?? []).flatMap((i) => { const u = accounts.findUserById(i); return u ? [{ id: i, name: nameOf(u), position: positionOf(u), ...(maySignFor(me) && { lends: Boolean(store.ownSignature(i)?.lend) }) }] : []; }), partner: store.findPartner(d.partnerId)?.name ?? null, hasFile: Boolean(file), hasCopy: Boolean(copy),
       signers: signers.map(({ signature: _s, stamp: _t, behalf, ...s }) => ({ ...s, behalf: behalf?.name ?? null, signFor: d.status === "signing" && !s.at && maySignFor(me) && s.userId !== me.id && forOfficial({ ...s, signature: null, stamp: null }) })), mailTo: mayMail(d, me) ? mailTo(d) : "", mails: inside ? rest.mails ?? [] : [], log: inside ? steps : [],
       may: {
         edit: own && d.status === "draft" && mine(me).includes(d.type), remove: deletes(d, me), recall: own && d.status === "signing",
@@ -231,7 +239,7 @@ export const registryRouter = router({
     const held = offices(), found = accounts.searchAccounts(input.text, 40).filter(eligible), here = new Set(found.map((u) => u.id));
     // Someone with an official account too is listed once, with that one.
     const twice = (u: User) => (u.role ?? "user") === "user" && held.get(u.id)?.userIds.some((i) => i !== u.id && here.has(i) && accounts.findUserById(i)?.role !== "user");
-    return found.filter((u) => !twice(u)).sort((a, b) => Number(held.has(b.id)) - Number(held.has(a.id))).slice(0, 10).map((u) => ({ id: u.id, name: nameOf(u), position: positionOf(u, held) }));
+    return found.filter((u) => !twice(u)).sort((a, b) => Number(held.has(b.id)) - Number(held.has(a.id))).slice(0, 10).map((u) => ({ id: u.id, name: nameOf(u), position: positionOf(u, held), ...(maySignFor(me) && { lends: Boolean(store.ownSignature(u.id)?.lend) }) }));
   }),
 
   save: official.input(z.object({ id: id.nullable(), document: documentInput })).mutation(({ ctx: { me }, input }) => {
@@ -239,14 +247,18 @@ export const registryRouter = router({
     needTerm(input.document);
     checkPeople(input.document);
     if (!input.id) {
-      const [d] = store.addDocuments([{ ...input.document, createdBy: { id: me.id, name: nameOf(me), position: me.officialPosition ?? "" } }]);
-      log(me, "prepared", d);
+      const signerIds = chosenBy(me, input.document.signerIds);
+      const [d] = store.addDocuments([{ ...input.document, signerIds, createdBy: { id: me.id, name: nameOf(me), position: me.officialPosition ?? "" } }]);
+      if (signerIds) store.updateDocument(d.id, { log: [...d.log, store.line(nameOf(me), choice(signerIds))] });
+      log(me, "prepared", d, signerIds && { signersChosen: signerIds });
       return { id: d.id };
     }
     const d = open(input.id, me);
     if (!owns(d, me) || d.status !== "draft") throw fail("BAD_REQUEST", "Only a draft can be changed, by the person who prepared it. Take it back to draft first.");
     if (d.number && d.type !== input.document.type) throw fail("BAD_REQUEST", "This document already has a number, so its kind can't change. Cancel it and make a new one.");
-    store.updateDocument(d.id, { ...input.document, log: [...d.log, store.line(nameOf(me), "Changed")] });
+    const signerIds = chosenBy(me, input.document.signerIds, d.signerIds), changed = String(signerIds ?? "") !== String(d.signerIds ?? "");
+    store.updateDocument(d.id, { ...input.document, signerIds, log: [...d.log, store.line(nameOf(me), "Changed"), ...(changed ? [store.line(nameOf(me), choice(signerIds))] : [])] });
+    if (changed) log(me, "signers_chosen", d, { signersChosen: signerIds ?? [] });
     return { id: d.id };
   }),
   /** One draft for each person, from the lists of officials. */
@@ -254,19 +266,21 @@ export const registryRouter = router({
     needType(me, input.type);
     return isService(input.type) ? candidates(input.type, termKey(input.term)) : [];
   }),
-  prepareMany: official.input(z.object({ type: documentType, term, on: z.string(), title: z.string(), body: z.string(), signerId: id.nullable(), mail: z.boolean().optional(), keys: z.array(z.string().max(700)).min(1).max(500) })).mutation(({ ctx: { me }, input }) => {
+  prepareMany: official.input(z.object({ type: documentType, term, on: z.string(), title: z.string(), body: z.string(), signerId: id.nullable(), signerIds: documentInput.shape.signerIds, mail: z.boolean().optional(), keys: z.array(z.string().max(700)).min(1).max(500) })).mutation(({ ctx: { me }, input }) => {
     needType(me, input.type);
     if (!isService(input.type)) throw fail("BAD_REQUEST", "Only appointment and term completion letters can be made from the lists.");
     needTerm(input);
     const wanted = new Set(input.keys), people = candidates(input.type, termKey(input.term)).filter((p) => wanted.has(p.key) && !p.done);
     if (!people.length) throw fail("BAD_REQUEST", "These people already have this letter, or are no longer on the list.");
+    const signerIds = chosenBy(me, input.signerIds);
     const made = store.addDocuments(people.map((p) => {
       const fill = { ...p, council: p.council || "MSA-Pakistan", term: input.term };
       const checked = documentInput.safeParse({ type: input.type, on: input.on, term: input.term, title: fillText(input.title, fill), body: fillText(input.body, fill), recipient: { name: p.name, detail: [p.position, p.council].filter(Boolean).join(", "), userId: p.userId }, position: p.position, council: p.council, group: p.group, partnerId: null, from: null, until: null, signerId: input.signerId, mail: input.mail });
       if (!checked.success) throw fail("BAD_REQUEST", checked.error.issues[0].message);
-      return { ...checked.data, createdBy: { id: me.id, name: nameOf(me), position: me.officialPosition ?? "" } };
+      return { ...checked.data, signerIds, createdBy: { id: me.id, name: nameOf(me), position: me.officialPosition ?? "" } };
     }));
-    void logAuditForUser(me, "document.prepared_many", { category: "admin", entityType: "official_document", after: { type: input.type, term: input.term, count: made.length } });
+    if (signerIds) store.updateDocuments(new Map(made.map((d) => [d.id, { log: [...d.log, store.line(nameOf(me), choice(signerIds))] }])));
+    void logAuditForUser(me, "document.prepared_many", { category: "admin", entityType: "official_document", after: { type: input.type, term: input.term, count: made.length, ...(signerIds && { signersChosen: signerIds }) } });
     return { made: made.length };
   }),
   preview: official.input(documentInput).mutation(async ({ ctx: { me }, input }) => {
@@ -315,12 +329,13 @@ export const registryRouter = router({
     if (!maySignFor(me)) throw fail("FORBIDDEN", "Only the super admin can sign on behalf of an official, and only during the test period.");
     const d = open(input.id, me), who = d.signers.find((s) => s.userId === input.userId && !s.at);
     if (d.status !== "signing" || !who || !forOfficial(who)) throw fail("BAD_REQUEST", "This official is not waiting to sign this document. Reload the page.");
-    const own = store.ownSignature(me.id), at = new Date().toISOString();
-    // The official's own saved signature is never used.
-    const signers = d.signers.map((s) => (s === who ? { ...s, signature: own?.signature ?? null, stamp: null, at, behalf: { id: me.id, name: nameOf(me) } } : s));
+    const at = new Date().toISOString(), theirs = store.ownSignature(input.userId), lent = Boolean(theirs?.lend);
+    // Their own signature and stamp are printed only if they allowed it themselves.
+    const own = lent ? theirs : store.ownSignature(me.id);
+    const signers = d.signers.map((s) => (s === who ? { ...s, signature: own?.signature ?? null, stamp: lent ? own?.stamp ?? null : null, at, behalf: { id: me.id, name: nameOf(me) } } : s));
     const finished = await putSignatures(me, d, signers, behalfLine(who));
-    log(me, "signed_on_behalf", d, { onBehalfOf: who.name, position: who.position, officialId: who.userId });
-    tell(me, [who.userId], "A document was signed on your behalf", `${d.title}. ${behalfLine(who)}.`);
+    log(me, "signed_on_behalf", d, { onBehalfOf: who.name, position: who.position, officialId: who.userId, withTheirSignature: lent });
+    tell(me, [who.userId], "A document was signed on your behalf", `${d.title}. ${behalfLine(who)}.${lent ? " Your saved signature was printed on it, as you allowed. You can stop this where you save your signature." : ""}`);
     return { finished };
   }),
   setTestPeriod: signedIn.input(z.object({ on: z.boolean() })).mutation(({ ctx: { me }, input }) => {
@@ -412,10 +427,17 @@ export const registryRouter = router({
 
   signature: signedIn.query(async ({ ctx: { me } }) => {
     const own = store.ownSignature(me.id), show = async (key: string | null) => { const b = await store.picture(key); return b && `data:image/${b[0] === 0xff ? "jpeg" : "png"};base64,${b.toString("base64")}`; };
-    return own && { signature: await show(own.signature), stamp: await show(own.stamp) };
+    return own && { signature: await show(own.signature), stamp: await show(own.stamp), lend: Boolean(own.lend), testPeriod: store.testPeriod() };
+  }),
+  /** A person decides this for their own signature only. */
+  lendSignature: signedIn.input(z.object({ on: z.boolean() })).mutation(({ ctx: { me }, input }) => {
+    if (!store.ownSignature(me.id)) throw fail("BAD_REQUEST", "Save your signature first.");
+    store.lendSignature(me.id, input.on);
+    void logAuditForUser(me, input.on ? "document.signature_lent" : "document.signature_lending_stopped", { category: "admin", entityType: "user", entityId: me.id });
+    return { on: input.on };
   }),
   saveSignature: signedIn.input(z.object({ signature: z.string().max(2_100_000), stamp: z.string().max(2_100_000).nullable().optional() })).mutation(async ({ ctx: { me }, input }) => {
-    if (!inOffice(me) && !hasFullAccess(me) && !store.waitingFor(me.id).length) throw fail("FORBIDDEN", "You can save a signature when a document is waiting for you to sign.");
+    if (!inOffice(me) && !hasFullAccess(me) && !offices().has(me.id) && !store.waitingFor(me.id).length) throw fail("FORBIDDEN", "You can save a signature when a document is waiting for you to sign.");
     pictureFile("signature", input.signature);
     if (input.stamp) pictureFile("stamp", input.stamp);
     await store.saveOwnSignature(me.id, input.signature, input.stamp);

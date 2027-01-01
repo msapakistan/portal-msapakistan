@@ -42,6 +42,7 @@ import {
   processPendingEmails,
 } from "../services/emailService";
 import { sendNextInvitations } from "../services/memberInvitationService";
+import { settle } from "../departureRouter";
 import { sendNextNoticeEmails } from "../services/memberNoticeService";
 
 /**
@@ -55,6 +56,7 @@ function startEmailQueueProcessor() {
     if (running) return;
     running = true;
     try {
+      settle();
       await sendNextInvitations();
       await sendNextNoticeEmails();
       await processPendingEmails();

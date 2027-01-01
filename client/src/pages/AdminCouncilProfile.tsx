@@ -21,7 +21,7 @@ import { trpc } from "@/lib/trpc";
 import { NATIONAL_GROUPS } from "@shared/nationalOfficials";
 
 type Overview = inferRouterOutputs<AppRouter>["admin"]["councils"]["profile"];
-type Official = { name: string; position: string };
+type Official = { name: string; position: string; until?: string };
 
 const TONE: Record<CouncilStatus, string> = {
   permanent: "bg-emerald-100 text-emerald-800",
@@ -69,7 +69,7 @@ function People({ list, people, onOpen }: { list: Official[]; people: Record<str
     <ul className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
       {list.map((o, i) => {
         const id = people[personKey(o.name)];
-        return <li key={i} className="text-sm">{id ? <button type="button" className={nameLink} onClick={() => onOpen(id)}>{o.name}</button> : <span className="font-semibold text-[#1B355E]">{o.name}</span>}<span className="block text-[#5D7086]">{o.position}</span></li>;
+        return <li key={i} className="text-sm">{id ? <button type="button" className={nameLink} onClick={() => onOpen(id)}>{o.name}</button> : <span className="font-semibold text-[#1B355E]">{o.name}</span>}<span className="block text-[#5D7086]">{o.position}{o.until && `, until ${showPartialDate(o.until)}`}</span></li>;
       })}
     </ul>
   );

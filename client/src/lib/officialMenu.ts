@@ -2,7 +2,7 @@
 import {
   Accessibility, Award, BarChart3, Bell, Briefcase, Bug, Building, Building2, Calendar, ClipboardCheck, ClipboardList, Cloud, Contact, DollarSign, FilePlus2, FileText, FileTextIcon, Flag, Gavel, GitBranch,
   GraduationCap, Handshake, IdCard, Languages, Layout, LayoutDashboard, LifeBuoy, Lock, Megaphone, MessageSquare, Package, Plane, Rocket, Scale, ScrollText, Server, Settings, Shield, ShieldCheck, Smartphone,
-  Table2, ToggleRight, UserCog, UserPlus, Users, Vote, type LucideIcon,
+  Table2, ToggleRight, UserCog, UserMinus, UserPlus, Users, Vote, type LucideIcon,
 } from "lucide-react";
 import { canAccessModule } from "@/_core/access";
 import { isCouncilBoard } from "@shared/councilAccess";
@@ -59,6 +59,7 @@ export const OFFICIAL_MENU: MenuGroup[] = [
       { module: null, label: "Local Councils", description: "Status, history, officials and members of each council", path: "/admin/councils", icon: Building, show: isNationalOfficial },
       { module: null, label: "National Officials", description: "Who served in each term", path: "/admin/national-officials", icon: Users, show: isNationalOfficial },
       { module: "recruitment", label: "Opportunities", description: "Open positions and opportunities, and their applications", path: "/admin/opportunities", icon: Briefcase },
+      { module: null, label: "Resignations and Removals", description: "Resign, ask for a removal, and decide the cases waiting for you", path: "/admin/departures", icon: UserMinus },
       { module: "officials", label: "Official Accounts", description: "Add officials and give them access", path: "/admin/officials", icon: UserCog },
       { module: "chapters", label: "Chapters", description: "Standing of each local council", path: "/admin/chapters", icon: Building },
     ],

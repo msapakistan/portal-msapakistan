@@ -260,6 +260,34 @@ describe("signing on behalf and email", () => {
     await expect(as(root).registry.signFor({ id: later, userId: pres.id })).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 
+  it("lets the super admin choose who signs in the test period, and prints a signature only when its owner allowed it", async () => {
+    const r = await ready(vpe), p = await ready(pres), admin = as(make("Root", { role: "superadmin" })).registry;
+    // Only the super admin chooses.
+    const plain = await r.save({ id: null, document: letter({ signerIds: [pres.id] }) });
+    expect(findDocument(plain.id)!.signerIds).toBeUndefined();
+    const prep = async () => { const { id } = await admin.save({ id: null, document: letter({ signerIds: [pres.id, vpe.id] }) }); await admin.send({ ids: [id] }); return id; };
+    const first = await prep();
+    expect(findDocument(first)!.signers.map((s) => s.name)).toEqual(["Pres", "Ext"]);
+    await admin.signFor({ id: first, userId: pres.id });
+    expect(findDocument(first)!.signers[0]).toMatchObject({ signature: null, stamp: null, behalf: { name: "Root" } });
+    await p.lendSignature({ on: true });
+    expect((await admin.people({ text: "Pres" }))[0].lends).toBe(true);
+    expect((await r.people({ text: "Pres" }))[0]).not.toHaveProperty("lends");
+    const second = await prep();
+    await admin.signFor({ id: second, userId: pres.id });
+    await admin.signFor({ id: second, userId: vpe.id });
+    expect(findDocument(second)).toMatchObject({ status: "final", signers: [{ name: "Pres", signature: expect.any(String), behalf: { name: "Root" } }, { name: "Ext", signature: null }] });
+    await p.lendSignature({ on: false });
+    const third = await prep();
+    await admin.signFor({ id: third, userId: pres.id });
+    expect(findDocument(third)!.signers[0].signature).toBeNull();
+    // After the test period the usual rule is back.
+    const { id: late } = await admin.save({ id: null, document: letter({ type: "mou", partnerId: (await r.savePartner({ id: null, partner: { name: "Trust", kind: "other", website: null, contact: "", notes: "", history: [] } })).id, from: "2026-12-01", signerIds: [vpm.id] }) });
+    await admin.setTestPeriod({ on: false });
+    await admin.send({ ids: [late] });
+    expect(findDocument(late)!.signers.map((s) => s.name)).toEqual(["Pres", "Ext"]);
+  });
+
   it("emails the signed letter when asked, and says when it could not", async () => {
     const r = await ready(vpe), send = async (more: Partial<DocumentInput>) => { const { id } = await r.save({ id: null, document: letter(more) }); await r.send({ ids: [id] }); await r.sign({ ids: [id] }); await new Promise((ok) => setTimeout(ok, 50)); return id; };
     const quiet = await send({}), asked = await send({ mail: true, recipient: { name: "Dr Made Up", detail: "", userId: null, email: "dr@example.org" } });

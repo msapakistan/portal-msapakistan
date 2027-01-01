@@ -7,7 +7,7 @@ import { letterTermFor } from "./letterDesignService";
 import { renderRegistryPdf } from "./registryPdf";
 import { registerSnapshotStore } from "./snapshotStore";
 
-type Own = { signature: string; stamp: string | null };
+type Own = { signature: string; stamp: string | null; /** The person lets the super admin print them during the test period. */ lend?: boolean };
 type State = { nextId: number; documents: OfficialDocument[]; partners: Partner[]; table: IssuerTable; signatures: Record<number, Own>; counters: Record<string, number>; /** While it runs, the super admin may sign on behalf of officials. */ testPeriod: boolean };
 const initial = (): State => ({ nextId: 1, documents: [], partners: [], table: {}, signatures: {}, counters: {}, testPeriod: true });
 let state = initial();
@@ -69,8 +69,15 @@ export const ownSignature = (userId: number): Own | null => state.signatures[use
 /** Older pictures stay, because signed letters use them. */
 export async function saveOwnSignature(userId: number, signature: string, stamp: string | null | undefined): Promise<void> {
   const store = async (data: string) => (await saveEvidence([{ name: "signature", data }]))[0].key;
-  const own = { signature: await store(signature), stamp: stamp === undefined ? ownSignature(userId)?.stamp ?? null : stamp && (await store(stamp)) };
+  const own = { signature: await store(signature), stamp: stamp === undefined ? ownSignature(userId)?.stamp ?? null : stamp && (await store(stamp)), lend: ownSignature(userId)?.lend ?? false };
   state = { ...state, signatures: { ...state.signatures, [userId]: own } };
+  save();
+}
+/** Only ever called for the person's own account. */
+export function lendSignature(userId: number, lend: boolean): void {
+  const own = ownSignature(userId);
+  if (!own) return;
+  state = { ...state, signatures: { ...state.signatures, [userId]: { ...own, lend } } };
   save();
 }
 export async function picture(key: string | null, cache?: Map<string, Buffer | null>): Promise<Buffer | null> {
