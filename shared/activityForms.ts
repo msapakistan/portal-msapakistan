@@ -40,10 +40,10 @@ export type NefInput = z.infer<typeof nefInput>;
 
 export type Approval = { by: string; at: string };
 /** What an activity keeps of its NEF besides its own columns. */
-export type NefDetails = { objectives: string; coordinators: NefInput["coordinators"]; budgetUse: string; vpf: Approval | null; president: Approval | null; decidedBy: string | null };
+export type NefDetails = { objectives: string; coordinators: NefInput["coordinators"]; budgetUse: string; vpf: Approval | null; president: Approval | null; decidedBy: string | null; /** The ID in the forms used before the portal. */ reference?: string };
 export function nefDetails(metadata: unknown): NefDetails | null {
   const nef = (metadata as { nef?: Partial<NefDetails> } | null)?.nef;
-  return nef ? { objectives: nef.objectives ?? "", coordinators: nef.coordinators ?? [], budgetUse: nef.budgetUse ?? "", vpf: nef.vpf ?? null, president: nef.president ?? null, decidedBy: nef.decidedBy ?? null } : null;
+  return nef ? { objectives: nef.objectives ?? "", coordinators: nef.coordinators ?? [], budgetUse: nef.budgetUse ?? "", vpf: nef.vpf ?? null, president: nef.president ?? null, decidedBy: nef.decidedBy ?? null, reference: nef.reference } : null;
 }
 
 export const NEF_STAGE = { submitted: "Waiting for the decision", changes: "Changes asked", approved: "Approved", rejected: "Not approved", withdrawn: "Withdrawn" } as const;

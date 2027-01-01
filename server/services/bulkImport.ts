@@ -5,6 +5,7 @@
  * plan() only reads: it runs for the preview and again when the import is
  * confirmed. An import is saved whole or not at all.
  */
+import { eq } from "drizzle-orm";
 import { MySqlTable } from "drizzle-orm/mysql-core";
 import { councilName, type LocalCouncilEntry } from "@shared/localCouncils";
 import { activities, activityReports, chapters, events, projects } from "../../drizzle/schema.modules";
@@ -100,6 +101,16 @@ const activityRow = (v: Values, userId: number) => ({
   metadata: { imported: true, localCouncils: readCouncils(v.localCouncil), sdgs: sdgNumbers(v.sdgs), monthOnly: v.monthOnly === 1 },
 });
 
+/** At most the first ten names: older forms allowed more coordinators than the bylaws do now. */
+const importedNef = (v: Values) => ({
+  objectives: String(v.objectives ?? ""), budgetUse: "", vpf: null, president: null, decidedBy: null, reference: String(v.reference ?? ""),
+  coordinators: String(v.coordinators ?? "").split(/[;\n]/).map((n) => n.trim()).filter(Boolean).slice(0, 10).map((n) => ({ name: n.slice(0, 255), contact: "" })),
+});
+const nefColumns = (v: Values, userId: number) => {
+  const decided = ["approved", "preparation", "registration_open", "registration_closed", "in_progress", "reporting", "evaluation", "completed"].includes(v.status as string);
+  return { nefSubmittedAt: v.nefSubmittedAt ?? new Date(), nefSubmittedBy: userId, nefDecision: decided ? "accepted" : v.status === "rejected" ? "rejected" : null };
+};
+
 type Kind = {
   label: string;
   hint: string;
@@ -111,6 +122,8 @@ type Kind = {
   check?: (v: Values) => Promise<((v: Values) => { problem?: string; exists?: string; note?: string; update?: boolean })> | ((v: Values) => { problem?: string; exists?: string; note?: string; update?: boolean });
   table?: MySqlTable;
   toRow?: (v: Values, userId: number) => Record<string, unknown>;
+  /** What an "update" row changes in the record it was matched to (v.id). */
+  toUpdate?: (v: Values, userId: number) => Record<string, unknown>;
   /** For lists that are not kept in a table. */
   save?: (rows: Values[]) => void;
   /** What a row is called in the preview. */
@@ -311,15 +324,38 @@ export const KINDS = {
   },
   nef: {
     label: "NEF",
-    hint: "Each row becomes a submitted NEF, ready for a decision, unless it has another status.",
-    fields: [title("Activity title", "Blood pressure camp", ["activityname", "activity"]), { ...description, required: true }, ...activityFields, { key: "status", label: "Status", type: ACTIVITY_STATUS, example: "Approved" }, { key: "nefSubmittedAt", label: "Submitted on", type: "date", example: "20/02/2026", also: ["timestamp", "submissiondate", "submitted"] }],
+    hint: "Each row becomes a submitted NEF, ready for a decision, unless it has another status. When an activity with this title and date is already in the portal, the NEF is added to it.",
+    fields: [
+      title("Activity title", "Blood pressure camp", ["activityname", "activity"]), { ...description, required: true },
+      { key: "objectives", label: "Objectives", type: "long", example: "Check 100 people", also: ["smartobjectives", "goal"] },
+      { key: "coordinators", label: "Coordinators", type: "long", example: "Ayesha Khan; Bilal Ahmed", also: ["activitycoordinators", "coordinator"] },
+      ...activityFields,
+      { key: "reference", label: "Old activity ID", type: "text", example: "PH12(25-26)", also: ["activityid", "reference"] },
+      { key: "status", label: "Status", type: ACTIVITY_STATUS, example: "Approved" }, { key: "nefSubmittedAt", label: "Submitted on", type: "date", example: "20/02/2026", also: ["timestamp", "submissiondate", "submitted"] },
+    ],
     key: titleKey,
-    existing: () => byTitleAndDate(activities),
-    check: () => checkActivity,
+    existing: async () => ({ find: () => undefined }),
+    check: async () => {
+      const db = getDb();
+      const all = db ? await db.select({ id: activities.id, title: activities.title, startDate: activities.startDate, sent: activities.nefSubmittedAt, description: activities.description, budget: activities.budget, metadata: activities.metadata }).from(activities) : [];
+      const at = new Map(all.map((a) => [titleKey({ title: a.title, startDate: a.startDate }), a]));
+      return (v) => {
+        const first = checkActivity(v), there = at.get(titleKey(v));
+        if (first.problem || !there) return first;
+        if (there.sent) return { exists: "This activity already has its NEF; not changed" };
+        v.id = there.id;
+        v.before = JSON.stringify({ description: there.description, budget: there.budget, metadata: there.metadata });
+        return { update: true, note: "The NEF is added to the activity that is already in the portal" };
+      };
+    },
     table: activities,
     toRow: (v, userId) => {
-      const decided = ["approved", "preparation", "registration_open", "registration_closed", "in_progress", "reporting", "evaluation", "completed"].includes(v.status as string);
-      return { ...activityRow(v, userId), type: "activity", category: "nef", status: v.status ?? "submitted", nefSubmittedAt: v.nefSubmittedAt ?? new Date(), nefSubmittedBy: userId, nefDecision: decided ? "accepted" : v.status === "rejected" ? "rejected" : null };
+      const { metadata, ...row } = activityRow(v, userId);
+      return { ...row, metadata: { ...metadata, nef: importedNef(v) }, type: "activity", category: "nef", status: v.status ?? "submitted", ...nefColumns(v, userId) };
+    },
+    toUpdate: (v, userId) => {
+      const before = JSON.parse(String(v.before)) as { description: string | null; budget: number | null; metadata: object | null };
+      return { description: before.description || v.description, budget: before.budget ?? v.budget, metadata: { ...(before.metadata ?? {}), nef: importedNef(v) }, ...nefColumns({ ...v, status: "completed" }, userId) };
     },
   },
   nrf: {
@@ -327,7 +363,7 @@ export const KINDS = {
     hint: "Each report is joined to its activity by title, so import the NEF or activity first.",
     fields: [
       title("Activity title", "Blood pressure camp", ["activityname", "activity"]),
-      { ...start(), label: "Activity date" },
+      { ...start(), type: "day or month", label: "Activity date" },
       { key: "summary", label: "Summary", type: "long", required: true, example: "120 people were checked", also: ["description", "report", "details"] },
       { key: "participants", label: "Participants", type: "number", example: "120", also: ["numberofparticipants", "actualparticipants"] },
       { key: "outcomes", label: "Outcomes", type: "long", example: "18 people referred", also: ["results"] },
@@ -343,14 +379,15 @@ export const KINDS = {
     existing: async () => ({ find: () => undefined }),
     check: async () => {
       const db = getDb();
-      const all = db ? await db.select({ id: activities.id, title: activities.title, startDate: activities.startDate }).from(activities) : [];
+      const all = db ? await db.select({ id: activities.id, title: activities.title, startDate: activities.startDate, nef: activities.nefSubmittedAt }).from(activities) : [];
       const reports = db ? await db.select({ activityId: activityReports.activityId, type: activityReports.reportType }).from(activityReports) : [];
       const reported = new Set(reports.filter((r) => r.type === "nrf").map((r) => r.activityId));
       return (v) => {
-        const found = all.filter((a) => norm(a.title) === norm(v.title) && (!v.startDate || day(a.startDate) === day(v.startDate)));
+        const same = all.filter((a) => norm(a.title) === norm(v.title) && (!v.startDate || day(a.startDate) === day(v.startDate)));
+        const proposed = same.filter((a) => a.nef), found = same.length > 1 && proposed.length === 1 ? proposed : same;
         if (!found.length) return { problem: "No activity in the portal has this title and date" };
         if (found.length > 1) return { problem: "Several activities have this title; add the activity date" };
-        if (reported.has(found[0].id)) return { problem: "This activity already has an NRF" };
+        if (reported.has(found[0].id)) return { exists: "This activity already has its NRF; not changed" };
         reported.add(found[0].id);
         v.activityId = found[0].id;
         return {};
@@ -361,7 +398,7 @@ export const KINDS = {
       const { summary, participants, outcomes, impact, feedback, challenges, recommendations, budgetActual } = v;
       return {
         activityId: v.activityId, reportType: "nrf", submittedBy: userId, submittedAt: v.submittedAt ?? new Date(), status: v.status ?? "submitted",
-        content: Object.fromEntries(Object.entries({ summary, participants, outcomes, impact, feedback, challenges, recommendations, budgetActual }).filter(([, x]) => x !== null)),
+        content: Object.fromEntries(Object.entries({ summary, participants, outcomes, impact, feedback, challenges, recommendations, budgetActual, imported: true }).filter(([, x]) => x !== null)),
       };
     },
   },
@@ -512,9 +549,11 @@ export async function runBulkImport(id: KindId, input: string, by: { id: number 
   const db = getDb();
   if (kind.table) {
     if (!db) return { error: "The database is not available.", saved: 0, skipped: 0 };
-    const rows = plan.ready.map((v) => kind.toRow!(v, by.id));
+    const updates = kind.toUpdate ? plan.ready.filter((v) => v.id) : [];
+    const rows = plan.ready.filter((v) => !updates.includes(v)).map((v) => kind.toRow!(v, by.id));
     await db.transaction(async (tx) => {
       for (let i = 0; i < rows.length; i += 200) await tx.insert(kind.table!).values(rows.slice(i, i + 200));
+      for (const v of updates) await tx.update(kind.table!).set(kind.toUpdate!(v, by.id)).where(eq((kind.table as typeof activities).id, v.id as number));
     });
   } else {
     kind.save!(plan.ready);

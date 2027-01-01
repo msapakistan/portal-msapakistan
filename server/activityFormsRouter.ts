@@ -20,7 +20,7 @@ import { sendNotice } from "./services/memberNoticeService";
 type User = NonNullable<ReturnType<typeof accounts.findUserById>>;
 type Activity = typeof activities.$inferSelect;
 type Report = typeof activityReports.$inferSelect;
-type Content = { summary?: string; participants?: number | null; outcomes?: string; impact?: string; feedback?: string; challenges?: string; recommendations?: string; budgetActual?: number | null; files?: Array<{ key: string; name: string }>; note?: string | null; approvedBy?: string };
+type Content = { summary?: string; participants?: number | null; outcomes?: string; impact?: string; feedback?: string; challenges?: string; recommendations?: string; budgetActual?: number | null; files?: Array<{ key: string; name: string }>; note?: string | null; approvedBy?: string; imported?: boolean };
 
 const fail = (code: "BAD_REQUEST" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT", message: string) => new TRPCError({ code, message });
 const id = z.number().int().positive();
@@ -72,6 +72,11 @@ async function activityFor(u: User, activityId: number): Promise<Activity> {
   return a;
 }
 
+const ended = (a: Activity) => (dayOf(a.endDate ?? a.startDate) ?? "9999") <= today();
+/** Activities imported from before the portal are not asked for a report once half a year has passed. */
+const dueReport = (a: Activity) => (REPORTABLE as readonly string[]).includes(a.status) && ended(a)
+  && !((a.metadata as { imported?: boolean } | null)?.imported && daysBetween(dayOf(a.endDate ?? a.startDate)!, today()) > 180);
+
 const common = (a: Activity) => ({
   id: a.id, title: a.title, level: a.activityLevel, committee: a.standingCommittee, councils: activityDetails(a.metadata).localCouncils,
   startDate: dayOf(a.startDate), endDate: dayOf(a.endDate ?? a.startDate), term: letterTermFor(a.startDate ?? a.nefSubmittedAt ?? a.createdAt).name,
@@ -104,9 +109,9 @@ export const nefRouter = router({
         const sent = pakistanDay(a.nefSubmittedAt!), stage = nefStage(a.status), n = nefDetails(a.metadata);
         return {
           ...common(a), stage, description: a.description ?? "", venue: a.venue ?? "", city: a.city ?? "", mode: a.mode ?? "in_person" as const, maxParticipants: a.maxParticipants, sdgs: activityDetails(a.metadata).sdgs,
-          budget: a.budget, details: n, sent, by: (a.nefSubmittedBy && accounts.findUserById(a.nefSubmittedBy)?.name) || null, note: a.nefDecisionNotes ?? "", decidedOn: a.nefDecisionAt ? pakistanDay(a.nefDecisionAt) : null,
+          budget: a.budget, details: n, sent, by: n?.reference !== undefined ? null : (a.nefSubmittedBy && accounts.findUserById(a.nefSubmittedBy)?.name) || null, note: a.nefDecisionNotes ?? "", decidedOn: a.nefDecisionAt ? pakistanDay(a.nefDecisionAt) : null,
           answerBy: new Date(Date.parse(sent) + NEF_DAYS * 86_400_000).toISOString().slice(0, 10), noticeDays: a.startDate ? daysBetween(sent, dayOf(a.startDate)!) : null,
-          report: held.has(a.id) ? nrfStage(held.get(a.id)!) : stage === "approved" && a.status !== "completed" && (dayOf(a.endDate ?? a.startDate) ?? "9999") <= today() ? "due" as const : null,
+          report: held.has(a.id) ? nrfStage(held.get(a.id)!) : dueReport(a) ? "due" as const : null,
           may: {
             edit: hasAccess(me, "nef", "edit") && (stage === "submitted" || stage === "changes") && (a.nefSubmittedBy === me.id || ownCouncil(me) !== undefined || decides(me)),
             decide: stage === "submitted" && decides(me), budget: stage === "submitted" && a.budget ? budgetRole(me, n) : null, budgetReady: budgetReady(a),
@@ -165,7 +170,7 @@ export const nefRouter = router({
   }),
 });
 
-const mayReport = (me: User, a: Activity) => hasAccess(me, "nrf", "edit") && (REPORTABLE as readonly string[]).includes(a.status) && (dayOf(a.endDate ?? a.startDate) ?? "9999") <= today();
+const mayReport = (me: User, a: Activity) => hasAccess(me, "nrf", "edit") && (REPORTABLE as readonly string[]).includes(a.status) && ended(a);
 
 export const nrfRouter = router({
   list: procedure("nrf", "view").query(async ({ ctx: { me } }) => {
@@ -173,12 +178,12 @@ export const nrfRouter = router({
     const held = (await reports()).filter((r) => byId.has(r.activityId)), reported = new Set(held.map((r) => r.activityId));
     return {
       mayReview: decides(me) && hasAccess(me, "nrf", "edit"), mayReport: hasAccess(me, "nrf", "edit"),
-      due: all.filter((a) => !reported.has(a.id) && (REPORTABLE as readonly string[]).includes(a.status) && (dayOf(a.endDate ?? a.startDate) ?? "9999") <= today())
+      due: all.filter((a) => !reported.has(a.id) && dueReport(a))
         .sort((a, b) => Number(b.endDate ?? b.startDate) - Number(a.endDate ?? a.startDate)).map((a) => ({ ...common(a), hasNef: Boolean(a.nefSubmittedAt) })),
       reports: held.map((r) => {
         const a = byId.get(r.activityId)!, c = (r.content ?? {}) as Content, stage = nrfStage(r.status ?? "draft");
         return {
-          ...common(a), reportId: r.id, stage, hasNef: Boolean(a.nefSubmittedAt), sent: r.submittedAt ? pakistanDay(r.submittedAt) : null, by: (r.submittedBy && accounts.findUserById(r.submittedBy)?.name) || null,
+          ...common(a), reportId: r.id, stage, hasNef: Boolean(a.nefSubmittedAt), sent: r.submittedAt ? pakistanDay(r.submittedAt) : null, by: c.imported ? null : (r.submittedBy && accounts.findUserById(r.submittedBy)?.name) || null,
           late: reportedLate(a), budget: a.budget, certificates: Boolean(a.certificateIssued),
           content: { summary: c.summary ?? "", participants: c.participants ?? null, outcomes: c.outcomes ?? "", impact: c.impact ?? "", feedback: c.feedback ?? "", challenges: c.challenges ?? "", recommendations: c.recommendations ?? "", budgetActual: c.budgetActual ?? null, files: c.files ?? [] },
           note: c.note ?? "", approvedBy: c.approvedBy ?? null,
@@ -243,7 +248,7 @@ export async function formsWaiting(user: { id: number }): Promise<Array<{ key: s
     const held = new Map((await reports()).map((r) => [r.activityId, r.status]));
     if (decides(me)) out.push({ key: "nrf", label: "NRFs to review", count: Array.from(held.values()).filter((s) => s === "submitted").length, detail: "Certificates can follow once approved", path: "/admin/nrf?stage=submitted" });
     if (own) {
-      const all = (await database().select().from(activities).limit(10_000)).filter((a) => sees(me, a) && mayReport(me, a));
+      const all = (await database().select().from(activities).limit(10_000)).filter((a) => sees(me, a) && dueReport(a));
       out.push({ key: "nrf-due", label: "Activities to report", count: all.filter((a) => !held.has(a.id) || held.get(a.id) === "draft").length, detail: "Held, but without an approved NRF", path: "/admin/nrf?stage=due" });
     }
   }

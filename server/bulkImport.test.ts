@@ -3,7 +3,7 @@ import { DEFAULT_COUNCILS, matchCouncil, MEMBERSHIP_ID_FORMAT } from "@shared/lo
 import { ACCOUNT_TYPES, OFFICIAL_POSITIONS, POSITION_COLUMN_VALUES } from "@shared/officialPositions";
 import { users } from "../drizzle/schema";
 import * as accounts from "./services/memberAccountService";
-import { describeKinds, KIND_IDS, planBulkImport, runBulkImport } from "./services/bulkImport";
+import { describeKinds, KIND_IDS, KINDS, planBulkImport, runBulkImport } from "./services/bulkImport";
 import { councilFor, listCouncils, membershipIdIssuer, resetLocalCouncilsForTests, saveCouncil } from "./services/localCouncilService";
 import { planMemberImport } from "./services/memberImport";
 
@@ -138,4 +138,11 @@ it("shows a readable message when an ID is written wrongly", async () => {
   const { appRouter } = await import("./routers");
   const caller = appRouter.createCaller({ user: { id: 1, role: "superadmin", name: "S", email: "s@example.com" }, req: { headers: {} }, res: {} } as any);
   await expect(caller.admin.members.directory.changeMembershipId({ userId: 1, membershipId: "F2-47" })).rejects.toThrow(/Write the membership ID like MSAP-F2-0000\/2026/);
+});
+
+it("adds a past NEF to the activity that is already in the portal and keeps what is there", () => {
+  const row = { id: 7, title: "Camp", description: "From the NEF", objectives: "Check 100 people", coordinators: "Made Up One; Made Up Two", reference: "PH01(25-26)", budget: 500, nefSubmittedAt: new Date("2026-01-02"), before: JSON.stringify({ description: "From the website", budget: null, metadata: { sdgs: [3] } }) };
+  const set = (KINDS.nef as unknown as { toUpdate: (v: object, by: number) => Record<string, any> }).toUpdate(row, 1);
+  expect(set).toMatchObject({ description: "From the website", budget: 500, nefDecision: "accepted", nefSubmittedBy: 1, metadata: { sdgs: [3], nef: { objectives: "Check 100 people", reference: "PH01(25-26)", coordinators: [{ name: "Made Up One", contact: "" }, { name: "Made Up Two", contact: "" }] } } });
+  expect(set).not.toHaveProperty("status");
 });
