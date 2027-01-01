@@ -86,6 +86,10 @@ export const letterDesignSchema = z.object({
   colours: each(LETTER_COLOURS, colour),
   parts: each(LETTER_PARTS, z.boolean()),
   fonts: each(LETTER_FONTS, asset),
+  /** The seal at the bottom right: a faint mark in the paper, or golden. */
+  sealStyle: z.enum(["gold", "faint"]).default("faint"),
+  /** Your own picture instead of the golden seal (on the ribbon, and at the bottom when golden). */
+  sealImage: asset.default(null),
   /** A full-page picture that replaces the drawn page, ribbon and lines. */
   background: asset,
 });
@@ -93,7 +97,7 @@ export type LetterDesign = z.infer<typeof letterDesignSchema>;
 
 /** Every picture and font a design uses. */
 export function letterAssetIds(d: LetterDesign): string[] {
-  return [d.background, ...Object.values(d.fonts), ...d.officials.flatMap((o) => [o.signature, o.stamp])].filter(
+  return [d.background, d.sealImage, ...Object.values(d.fonts), ...d.officials.flatMap((o) => [o.signature, o.stamp])].filter(
     (id): id is string => Boolean(id)
   );
 }
@@ -152,6 +156,8 @@ export const DEFAULT_LETTER_DESIGN: LetterDesign = {
   },
   parts: { logo: true, bismillah: true, ribbon: true, watermark: true, lines: true, nameLine: false, seal: true, qr: true },
   fonts: { text: null, italic: null, bold: null, heading: null, script: null },
+  sealStyle: "faint",
+  sealImage: null,
   background: null,
 };
 

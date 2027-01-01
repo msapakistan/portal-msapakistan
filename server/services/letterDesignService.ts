@@ -27,7 +27,11 @@ let assets: Record<string, Asset> = {};
 const save = registerSnapshotStore(
   "letter-design",
   () => state,
-  (saved: Partial<State>) => { state = { ...initial(), ...saved }; }
+  (saved: Partial<State>) => {
+    state = { ...initial(), ...saved };
+    // Designs saved before these two settings existed.
+    state.versions = state.versions.map((v) => ({ ...v, design: { ...v.design, sealStyle: v.design.sealStyle ?? "faint", sealImage: v.design.sealImage ?? null } }));
+  }
 );
 // Apart from the designs, so changing a word doesn't rewrite every picture.
 const saveAssets = registerSnapshotStore(
@@ -149,6 +153,7 @@ export function importLetterDesign(file: { design: LetterDesign; assets: Record<
   return {
     ...design,
     background: take(design.background, "image"),
+    sealImage: take(design.sealImage, "image"),
     fonts: {
       text: take(design.fonts.text, "font"),
       italic: take(design.fonts.italic, "font"),

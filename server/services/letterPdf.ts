@@ -162,6 +162,9 @@ export async function renderLetterPdf(design: LetterDesign, card: MemberCardData
     EMBLEM_PATHS.forEach(paint);
     doc.restore();
   };
+  const sealPicture = letterAssetBuffer(design.sealImage) ?? path.join(MSAP_ASSETS_DIR, "golden-seal.png");
+  const goldSeal = (cx: number, cy: number, r: number) =>
+    doc.image(sealPicture, cx - r, cy - r, { fit: [2 * r, 2 * r], align: "center", valign: "center" });
   if (background) {
     doc.image(background, 0, 0, { width: PAGE_W, height: PAGE_H });
   } else {
@@ -188,15 +191,7 @@ export async function renderLetterPdf(design: LetterDesign, card: MemberCardData
     for (let y = -45; y < 330; y += 6.35) doc.moveTo(423.5, y).lineTo(521.3, y + 50.5).stroke();
     doc.restore();
     const cx = 472.4, cy = 265.7;
-    const gold = (x0: number, y0: number, x1: number, y1: number) =>
-      doc.linearGradient(x0, y0, x1, y1).stop(0, "#B88D35").stop(0.55, "#FBE59A").stop(1, "#CFA766");
-    doc.circle(cx, cy, 41.6).fill(gold(cx - 41, cy - 10, cx + 41, cy + 10));
-    doc.circle(cx, cy, 37.5).fill(gold(cx + 37, cy + 12, cx - 37, cy - 12));
-    doc.circle(cx, cy, 35.2).fill(doc.linearGradient(cx - 21, cy + 35, cx + 21, cy - 35).stop(0, "#0E131A").stop(1, "#39434D"));
-    const medal = EMBLEM_BOX;
-    emblem(cx - 25, cy - 25, 50, (d) =>
-      doc.path(d).fill(gold(medal.x, medal.y + medal.h, medal.x + medal.w, medal.y))
-    );
+    goldSeal(cx, cy, 41.6);
   }
   if (design.sideText) {
     // The band writes the term as 2026/27.
@@ -363,7 +358,9 @@ export async function renderLetterPdf(design: LetterDesign, card: MemberCardData
     row(fill(o.email), 766, fonts.text, 6.2);
   });
 
-  if (seal) {
+  if (seal && design.sealStyle === "gold") {
+    goldSeal(472.3, 726, 33);
+  } else if (seal) {
     const cx = 472.3, cy = 722, r = 34;
     doc.save().opacity(0.09);
     doc.circle(cx, cy, r).lineWidth(0.6).strokeColor("#000000").stroke();

@@ -86,6 +86,19 @@ describe("membership letter design", () => {
     await expect(caller.addAsset({ kind: "font", dataUrl: "data:font/ttf;base64,AAAA" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 
+  it("prints the golden seal, or your own, and opens design files made before it", async () => {
+    const pictures = async (patch: Partial<LetterDesign>) =>
+      ((await renderLetterPdf(design(patch), sampleLetterMember())).pdf.toString("latin1").match(/\/Subtype \/Image/g) ?? []).length;
+    const noRibbon = { ...DEFAULT_LETTER_DESIGN.parts, ribbon: false };
+    expect(await pictures({ parts: noRibbon, sealStyle: "gold" })).toBeGreaterThan(await pictures({ parts: noRibbon, sealStyle: "faint" }));
+    const caller = as("superadmin");
+    const { id } = await caller.addAsset({ kind: "image", dataUrl: PNG });
+    const file = await caller.exportFile(design({ sealImage: id }));
+    expect(Object.keys(file.assets)).toEqual([id]);
+    const { sealStyle, sealImage, ...old } = design();
+    await expect(caller.importFile({ ...file, design: old, assets: {} })).resolves.toMatchObject({ sealStyle, sealImage });
+  });
+
   it("shrinks long text to one page and says when it can't", async () => {
     const more = (n: number) => design({ terms: Array.from({ length: 8 }, () => ({ title: "Clause:", body: "More words here. ".repeat(n) })) });
     await expect(renderLetterPdf(more(9), sampleLetterMember())).resolves.toMatchObject({ fits: true });

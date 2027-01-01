@@ -14,6 +14,7 @@ import {
   type LetterFont,
 } from "@shared/letterDesign";
 import { canEditLetter } from "@shared/letterAccess";
+import goldenSeal from "@/assets/msap/golden-seal.png";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { AccessDenied } from "@/components/AccessDenied";
 import LetterPreview from "@/components/LetterPreview";
@@ -493,6 +494,14 @@ function DesignPanels({ draft, set, store }: { draft: LetterDesign; set: (patch:
       toast.error(messageOf(e));
     }
   };
+  const pickSeal = async (file: File) => {
+    try {
+      const id = await store("image", await shrinkImage(file, 800, "image/png"));
+      if (id) set({ sealImage: id });
+    } catch (e) {
+      toast.error(messageOf(e));
+    }
+  };
   const pickFont = async (key: LetterFont, file: File | undefined) => {
     if (!file) return;
     const id = await store("font", await readDataUrl(file));
@@ -519,6 +528,23 @@ function DesignPanels({ draft, set, store }: { draft: LetterDesign; set: (patch:
             </label>
           ))}
         </div>
+      </Panel>
+      <Panel title="Golden seal" hint="Shown on the ribbon at the top right.">
+        <div className="flex items-center gap-4">
+          <div className="flex h-20 w-20 shrink-0 items-center justify-center">
+            {draft.sealImage ? <AssetImage id={draft.sealImage} alt="Your seal" /> : <img src={goldenSeal} alt="Golden MSA Pakistan seal" className="max-h-20" />}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <PicturePicker label="Change seal" onPick={pickSeal} />
+            {draft.sealImage && <Button type="button" size="sm" variant="ghost" onClick={() => set({ sealImage: null })}>Use the golden seal</Button>}
+          </div>
+        </div>
+        <Field label="Seal at the bottom" hint="Shown when there are one or two officials.">
+          <select value={draft.sealStyle} onChange={(e) => set({ sealStyle: e.target.value as LetterDesign["sealStyle"] })} className="h-9 w-full rounded-md border border-input bg-white px-2 text-sm">
+            <option value="faint">Faint seal in the paper</option>
+            <option value="gold">Golden seal here too</option>
+          </select>
+        </Field>
       </Panel>
       <Panel
         title="A completely new page design"
