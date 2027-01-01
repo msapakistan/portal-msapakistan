@@ -22,6 +22,13 @@ const save = registerSnapshotStore(
   () => state,
   (saved: Partial<State>) => {
     state = { ...initial(), ...saved };
+    // The first list gave code A6 to two councils. The President kept it for
+    // AUMDC and gave AVMC the free A8 (Jan 1 2027).
+    const { councils } = state;
+    const code = (short: string) => councils.find((c) => c.short === short)?.code;
+    if (code("AUMDC") === "A6" && code("AVMC") === "A6" && !councils.some((c) => c.code === "A8")) {
+      state.councils = councils.map((c) => (c.short === "AVMC" ? { ...c, code: "A8" } : c));
+    }
   }
 );
 

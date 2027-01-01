@@ -17,6 +17,7 @@ describe("local councils and membership IDs", () => {
       expect(councilFor(c.institute)?.institute).toBe(c.institute);
       expect(councilFor(`MSA-Pakistan ${c.short} LC`)?.institute).toBe(c.institute);
     }
+    expect(new Set(DEFAULT_COUNCILS.map((c) => c.code)).size).toBe(70);
     const two = [{ institute: "North College", short: "NC", code: "N1", aliases: ["City"] }, { institute: "South College", short: "SC", code: "S1", aliases: ["City"] }];
     expect(matchCouncil("city", two)).toBeNull();
     expect(matchCouncil("north college, lahore", two)?.code).toBe("N1");
@@ -57,7 +58,14 @@ describe("member list from the workflow sheet", () => {
 
   it("reads its headings, fills the council and only gives IDs when asked", () => {
     const strict = planMemberImport(sheet, () => undefined, { councilFor });
-    expect(strict.rows.map((r) => r.outcome)).toEqual(["create", "problem", "problem", "problem"]);
+    // An approved member without an ID is added with the ID left blank; a pending one is not.
+    expect(strict.rows.map((r) => r.outcome)).toEqual(["create", "create", "problem", "create"]);
+    expect(strict.rows[1]).toMatchObject({ member: { membershipId: "" }, notes: [expect.stringMatching(/No ID yet/)] });
+    const added = accounts.createImportedMembers(strict.rows.filter((r) => r.outcome === "create").map((r) => r.member));
+    expect(added).toHaveLength(3);
+    expect(accounts.findUserById(added[1])).toMatchObject({ membershipId: null, membershipStatus: "Active" });
+    expect(accounts.changeMembershipId(added[1], "MSAP-Z5-0001/2026")).toBe("changed");
+    expect(accounts.findUserByIdentity("MSAP-Z5-0001/2026")?.email).toBe("b@example.com");
     expect(strict.rows[0].member).toMatchObject({ name: "Member A", yearOfStudy: "2nd year", graduationYear: 2029, localCouncil: `MSA-Pakistan ${DEFAULT_COUNCILS[0].short} LC` });
     expect(strict.rows[0].member.joinDate?.toISOString().slice(0, 10)).toBe("2025-10-02");
 

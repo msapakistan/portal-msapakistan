@@ -1822,6 +1822,9 @@ export const appRouter = router({
           })
         )
         .mutation(async ({ ctx, input }) => {
+          if (input.decision === "approve" && !memberAccounts.findUserById(input.userId)?.membershipId) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "This member has no membership ID yet. Add it in the Members Directory first, because it is printed on the card." });
+          }
           const card = await memberAccounts.reviewCardSignature(
             input.userId,
             input.decision,

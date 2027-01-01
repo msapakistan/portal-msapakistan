@@ -97,6 +97,7 @@ export function parseTable(text: string): string[][] {
   return rows;
 }
 
+const APPROVED = /^(active|approved)$/i;
 const EMAIL = /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>".]{2,}$/;
 
 const text = (value: string | undefined, max = 255): string | null => value?.trim().slice(0, max) || null;
@@ -215,13 +216,17 @@ export function planMemberImport(input: string, findAccount: AccountLookup, opti
     if (/^other\b/i.test(member.institution ?? "") && text(value.otherInstitution)) member.institution = text(value.otherInstitution);
     const council = options.councilFor?.(member.localCouncil, member.institution) ?? null;
     if (council && !member.localCouncil) member.localCouncil = councilName(council);
-    if (!member.membershipId && !nextId) problems.push("Membership ID is missing");
+    if (!member.membershipId && !nextId) {
+      // Without an ID, only the sheet's own word that the person was accepted counts.
+      if (APPROVED.test(value.status?.trim() ?? "")) notes.push("No ID yet; add it later in the Members Directory");
+      else if (!value.status?.trim()) problems.push("Membership ID is missing");
+    }
     else if (!member.membershipId && !council) problems.push("No membership ID, and no local council in the list matches the institute");
     if (!member.name) problems.push("Name is missing");
     if (!member.email) problems.push("Email is missing");
     else if (!EMAIL.test(member.email)) problems.push("Email is not valid");
     const status = value.status?.trim();
-    if (status && !/^(active|approved)$/i.test(status)) problems.push(`Status is "${status.slice(0, 40)}", not Active`);
+    if (status && !APPROVED.test(status)) problems.push(`Status is "${status.slice(0, 40)}", not Active`);
 
     const id = member.membershipId.toLowerCase();
     const firstId = id ? seenIds.get(id) : undefined;

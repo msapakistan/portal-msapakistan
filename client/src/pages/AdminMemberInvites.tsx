@@ -158,7 +158,7 @@ export default function AdminMemberInvites() {
             </div>
           </div>
           <CardDescription>
-            {importEnabled ? <>Choose your Excel or CSV file, or paste the cells with their heading row. Membership ID, name and email are required. Importing sends no emails.</> : "Turn this on when you want to add a member list, and off again when you are done."}
+            {importEnabled ? <>Choose your Excel or CSV file, or paste the cells with their heading row. Name and email are required. Approved members without an ID are added with the ID left blank. Importing sends no emails.</> : "Turn this on when you want to add a member list, and off again when you are done."}
           </CardDescription>
         </CardHeader>
         {importEnabled && <CardContent className="space-y-4">

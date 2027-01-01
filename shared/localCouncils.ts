@@ -76,7 +76,7 @@ const LIST: Array<[institute: string, short: string, code: string, aliases: stri
   ["Amna Inayat Medical College, Sheikhupura", "AIMCS", "A9", []],
   ["Aziz Fatima Medical and Dental College", "AFMDC", "A2", ["afmdc", "aziz fatima", "aziz fatima faisalabad"]],
   ["Azra Naheed Medical College Lahore", "ANMC", "A5", []],
-  ["Avicenna Medical College, Lahore", "AVMC", "A6", ["avmc"]],
+  ["Avicenna Medical College, Lahore", "AVMC", "A8", ["avmc"]],
   ["Bacha Khan Medical College Mardan", "BKMC", "B2", []],
   ["Bahria University Health Sciences Campus", "BUHSC", "B1", ["buhsc", "bahria karachi", "bahria university health", "bahria university medical", "buhs"]],
   ["Bakhtawar Amin Medical and Dental College, Multan", "BAMDC", "B5", []],

@@ -1496,11 +1496,12 @@ export function changeMembershipId(userId: number, membershipId: string): "chang
 export function createImportedMembers(members: ImportedMember[]): number[] {
   const ids: number[] = [];
   for (const m of members) {
-    if (findUserByIdentity(m.membershipId) || findUserByIdentity(m.email)) continue;
+    if ((m.membershipId && findUserByIdentity(m.membershipId)) || findUserByIdentity(m.email)) continue;
     const { joinDate, ...fields } = m;
     const created = upsertUser({
       ...fields,
-      openId: newMemberOpenId(m.membershipId),
+      membershipId: m.membershipId || null,
+      openId: m.membershipId ? newMemberOpenId(m.membershipId) : `member:new:${randomBytes(8).toString("hex")}`,
       degree: m.discipline,
       membershipStatus: "Active",
       loginMethod: "member-password",

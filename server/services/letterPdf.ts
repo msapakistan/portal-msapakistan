@@ -383,6 +383,9 @@ export async function generateMembershipLetterPdf(card: MemberCardData): Promise
   if (card.status !== "Active") {
     throw new LetterUnavailableError("The membership letter is available once membership is active.");
   }
+  if (!card.membershipId) {
+    throw new LetterUnavailableError("Your membership letter will be ready once the National Office gives you a membership ID.");
+  }
   if (!design) return generateTemplateMembershipLetterPdf(card);
   return (await renderLetterPdf(design, card)).pdf;
 }
