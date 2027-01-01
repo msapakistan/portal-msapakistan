@@ -1,6 +1,7 @@
 import { getDb } from "../db";
 import { emailQueue } from "../../drizzle/schema";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
+import { automaticEmails } from "./testPhase";
 import nodemailer, { type Transporter } from "nodemailer";
 import { getBranding, getEmailBranding } from "../config/branding";
 import { childLogger } from "../_core/logger";
@@ -196,11 +197,15 @@ export async function queueEmail(
 /** Alias for backward compatibility. */
 export const processPendingEmails = processEmailQueue;
 
+const AUTOMATIC_TYPES = ["MEMBERSHIP_SUSPEND", "MEMBERSHIP_TERMINATE", "MEMBERSHIP_REINSTATE"];
+
 export async function processEmailQueue(): Promise<void> {
   const db = getDb();
   if (!db) return;
 
   try {
+    // Messages the portal made by itself are dropped in the test phase, not kept for later.
+    if (!automaticEmails()) await db.update(emailQueue).set({ status: "Permanent Failure" }).where(and(eq(emailQueue.status, "Pending"), inArray(emailQueue.emailType, AUTOMATIC_TYPES)));
     const rows = await db
       .select()
       .from(emailQueue)

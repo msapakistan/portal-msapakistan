@@ -36,6 +36,8 @@ type State = {
   /** Why sending stopped by itself, if it did. */
   stopped: string | null;
   sent: Record<string, { sentAt: string; emailId: number | null }>;
+  /** Members chosen for the test phase. Null until the first choice: then it is everyone who was given access before. */
+  testers: number[] | null;
 };
 
 const initial = (): State => ({
@@ -46,6 +48,7 @@ const initial = (): State => ({
   queue: [],
   stopped: null,
   sent: {},
+  testers: null,
 });
 
 let state = initial();
@@ -73,10 +76,28 @@ export function updateInvitationSettings(change: Partial<InvitationSettings>): I
   if (state.testPhase) {
     state.applicationsOpen = false;
     // Going back to testing must not keep sending to everyone.
-    state.queue = [];
+    state.queue = state.queue.filter(isTester);
   }
   save();
   return getInvitationSettings();
+}
+
+const testers = (): number[] => state.testers ?? accounts.listMembersForBulkEdit().map((r) => r.id).filter((i) => hasBeenInvited(accounts.findUserById(i)!));
+export function isTester(userId: number): boolean {
+  if (state.testers) return state.testers.includes(userId);
+  const user = accounts.findUserById(userId);
+  return Boolean(user && hasBeenInvited(user));
+}
+/** In the test phase the members' directory shows only test members. Officials see everyone in their own list. */
+export const inDirectory = (userId: number): boolean => !state.testPhase || isTester(userId);
+/** Chooses or removes test members. Sends nothing, and takes nobody's access away. */
+export function setTesters(ids: number[], on: boolean): number {
+  const members = ids.filter((i) => { const u = accounts.findUserById(i); return u && (u.role ?? "user") === "user"; }), now = new Set(testers()), before = now.size;
+  for (const i of members) if (on) now.add(i); else now.delete(i);
+  state.testers = Array.from(now);
+  if (state.testPhase) state.queue = state.queue.filter((i) => now.has(i));
+  save();
+  return Math.abs(now.size - before);
 }
 
 /** What must be set up before a link can reach anyone. */
@@ -133,6 +154,7 @@ export async function listInvitations() {
   const emailIds = Object.values(state.sent).map(s => s.emailId).filter((id): id is number => Boolean(id));
   const failed = await failedEmailIds(emailIds);
   const waiting = new Set(state.queue);
+  const chosen = new Set(testers());
   const members = accounts
     .listMembersForBulkEdit()
     .map(row => accounts.findUserById(row.id)!)
@@ -144,6 +166,7 @@ export async function listInvitations() {
       localCouncil: u.localCouncil,
       status: statusOf(u, failed, waiting),
       sentAt: state.sent[u.id]?.sentAt ?? null,
+      tester: chosen.has(u.id),
     }));
   return {
     settings: getInvitationSettings(),
@@ -161,6 +184,7 @@ export async function sendInvitation(userId: number): Promise<{ emailId: number 
   if (!user || !canBeInvited(user)) return null;
   const issued = accounts.issueSetupToken(userId, INVITATION_LIFETIME_MS);
   if (!issued) return null;
+  if (state.testPhase && !isTester(userId)) setTesters([userId], true);
   const emailId = await queueMemberInvitationEmail({
     memberName: user.name || "Member",
     membershipId: user.membershipId || "",
@@ -179,19 +203,20 @@ export function createInvitationLink(userId: number): string | null {
   if (!user || !canBeInvited(user) || user.passwordHash) return null;
   const issued = accounts.issueSetupToken(userId, INVITATION_LIFETIME_MS);
   if (!issued) return null;
+  if (state.testPhase && !isTester(userId)) setTesters([userId], true);
   state.sent[userId] = { sentAt: new Date().toISOString(), emailId: null };
   save();
   return `${accounts.getPortalBaseUrl()}/set-password?token=${issued.rawToken}`;
 }
 
-/** Queue links for everyone who still needs one. */
-export async function startSending(audience: "not-invited" | "expired-or-failed"): Promise<number> {
-  if (state.testPhase) throw new Error("End the test phase before sending links to everyone.");
+/** Queue links for everyone who still needs one. In the test phase only for the test members. */
+export async function startSending(audience: "not-invited" | "expired-or-failed" | "testers"): Promise<number> {
+  if (state.testPhase && audience !== "testers") throw new Error("End the test phase before sending links to everyone.");
   const blockers = invitationBlockers();
   if (blockers.length) throw new Error(blockers.join(" "));
-  const wanted: InvitationStatus[] = audience === "not-invited" ? ["not-invited"] : ["expired", "failed"];
+  const wanted: InvitationStatus[] = audience === "testers" ? ["not-invited", "expired", "failed"] : audience === "not-invited" ? ["not-invited"] : ["expired", "failed"];
   const { members } = await listInvitations();
-  const added = members.filter(m => wanted.includes(m.status)).map(m => m.id);
+  const added = members.filter(m => wanted.includes(m.status) && (audience !== "testers" || m.tester)).map(m => m.id);
   state.queue = Array.from(new Set([...state.queue, ...added]));
   state.stopped = null;
   save();
@@ -221,7 +246,7 @@ async function lastInvitationsFailed(): Promise<boolean> {
 
 /** Called every minute. Sends the next few links while today's allowance lasts. */
 export async function sendNextInvitations(): Promise<number> {
-  if (!state.queue.length || state.testPhase || invitationBlockers().length) return 0;
+  if (!state.queue.length || invitationBlockers().length) return 0;
   if (await lastInvitationsFailed()) {
     log.error("The last 5 invitation emails failed; sending stopped");
     stopSending("The last 5 emails could not be delivered. Check the email settings, then send again.");

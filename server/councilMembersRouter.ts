@@ -13,6 +13,7 @@ import * as requests from "./services/memberEditRequestService";
 import * as delegations from "./services/ngaDelegationService";
 import { memberRecord, recordFile } from "./services/memberRecordService";
 import { sendNotice } from "./services/memberNoticeService";
+import { automaticEmails } from "./services/testPhase";
 
 type Viewer = Parameters<typeof isCouncilBoard>[0];
 type Member = NonNullable<ReturnType<typeof accounts.findUserById>>;
@@ -171,7 +172,7 @@ export const councilMembersRouter = router({
       const request = requests.addRequest({ userId: member.id, from: "council", council: ctx.council.institute, transfer: null, evidence: [], changes, reason: input.reason, requestedBy: by });
       if (!request) throw new TRPCError({ code: "CONFLICT", message: "This member already has a request waiting. Withdraw it first, or wait for the answer." });
       sendNotice(ctx.user, {
-        userIds: [member.id], email: true, title: "Please check a change to your details",
+        userIds: [member.id], email: automaticEmails(), title: "Please check a change to your details",
         body: `${by} asked to correct your membership record:\n\n${list(changes)}\n\nReason: ${input.reason}\n\nOpen Notices in the member portal to confirm or decline. Nothing changes until you confirm and the National Office approves.`,
       });
       void logAuditForUser(ctx.user, "member.edit_requested", { category: "member", entityType: "member", entityId: member.id, after: { request: request.id, changes } });

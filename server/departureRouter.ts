@@ -9,6 +9,7 @@ import { inOffice } from "@shared/registry";
 import { pakistanDay } from "@shared/letterTerms";
 import { acceptsApplications } from "@shared/opportunities";
 import { protectedProcedure, router } from "./_core/trpc";
+import { automaticEmails } from "./services/testPhase";
 import { logAuditForUser } from "./config/auditService";
 import { nameOf, positionOf, today } from "./registryRouter";
 import { endHolder } from "./services/councilVacancyService";
@@ -82,8 +83,8 @@ const log = (u: User, action: string, c: Departure, more: object = {}) =>
 /** In the portal for members, and by email for official accounts. */
 function tell(me: User, userIds: number[], title: string, body: string): void {
   const people = userIds.map((i) => accounts.findUserById(i)).filter((u): u is User => Boolean(u)), members = people.filter((u) => (u.role ?? "user") === "user");
-  if (members.length) sendNotice({ name: nameOf(me) }, { title, body, userIds: members.map((u) => u.id), email: true });
-  else for (const u of people) if (u.email) void sendOfficialMail({ from: { name: nameOf(me), email: me.email ?? null }, to: u.email, subject: title, text: body, link: null, file: null, heading: title }).catch(() => undefined);
+  if (members.length) sendNotice({ name: nameOf(me) }, { title, body, userIds: members.map((u) => u.id), email: automaticEmails() });
+  else if (automaticEmails()) for (const u of people) if (u.email) void sendOfficialMail({ from: { name: nameOf(me), email: me.email ?? null }, to: u.email, subject: title, text: body, link: null, file: null, heading: title }).catch(() => undefined);
 }
 
 /** Puts the end of the time in office into effect: the lists, the official account, the free position and the members' notice. */

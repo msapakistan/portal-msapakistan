@@ -9,6 +9,7 @@ import { MEMBERSHIP_ID_EXAMPLE, MEMBERSHIP_ID_FORMAT } from "@shared/localCounci
 import { pakistanDay } from "@shared/letterTerms";
 import { councilFor, councilName, membershipIdIssuer } from "./services/localCouncilService";
 import { letterTermFor } from "./services/letterDesignService";
+import { isTester } from "./services/memberInvitationService";
 import * as notices from "./services/memberNoticeService";
 
 const staff = officialModuleProcedure("members");
@@ -49,8 +50,9 @@ export async function applyMemberEdit(by: Parameters<typeof logAuditForUser>[0],
 }
 
 export const adminMemberDirectoryRouter = router({
-  list: staff.query(() =>
-    accounts.listMembersForBulkEdit().map((row) => {
+  list: staff.query(() => {
+    const testing = new Set(accounts.listMembersForBulkEdit().map((r) => r.id).filter(isTester));
+    return accounts.listMembersForBulkEdit().map((row) => {
       const user = accounts.findUserById(row.id)!;
       return {
         ...row,
@@ -58,9 +60,10 @@ export const adminMemberDirectoryRouter = router({
         access: user.passwordHash || user.loginMethod === "google" ? "joined" as const : user.setupTokenHash ? "invited" as const : "not-invited" as const,
         lastSignedIn: user.lastSignedIn ?? null,
         canEmail: notices.canEmailMember(user),
+        tester: testing.has(row.id),
       };
-    })
-  ),
+    });
+  }),
 
   get: staff.input(z.object({ userId })).query(async ({ input }) => {
     const user = memberOrThrow(input.userId);

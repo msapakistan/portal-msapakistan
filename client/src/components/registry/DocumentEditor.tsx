@@ -11,7 +11,7 @@ import { trpc } from "@/lib/trpc";
 import { LetterWriter } from "./LetterWriter";
 import { Field, PersonPick, primary, readPdf, selectClass, SignatureDialog, todayHere, type Home, type Person } from "./parts";
 
-const blank = (type: DocumentType, term: string): DocumentInput => ({ type, on: todayHere(), term, title: STARTING_TEXT[type].title, body: STARTING_TEXT[type].body, recipient: { name: "", detail: "", userId: null, email: "" }, mail: true, position: "", council: "", group: isService(type) ? "council" : null, partnerId: null, from: null, until: null, signerId: null });
+const blank = (type: DocumentType, term: string, mail: boolean): DocumentInput => ({ type, on: todayHere(), term, title: STARTING_TEXT[type].title, body: STARTING_TEXT[type].body, recipient: { name: "", detail: "", userId: null, email: "" }, mail, position: "", council: "", group: isService(type) ? "council" : null, partnerId: null, from: null, until: null, signerId: null });
 
 /** The end of the letter: who signs, with the signature and stamp when it is the person writing it. */
 function SignPlace({ own, mine, who, by, stamp, onStamp, onPen }: { own: { signature: string | null; stamp: string | null } | null; mine: boolean; who: { name: string; position: string } | null; by: string; stamp: boolean; onStamp: (on: boolean) => void; onPen: () => void }) {
@@ -48,7 +48,7 @@ const officeOf = (rule: (typeof DOCUMENT_TYPES)[DocumentType]["signs"], home: Ho
 /** Writes one document. With `signed`, adds one that already has its signatures, as a PDF. */
 export function DocumentEditor({ home, id, type, start, chosen, signed = false, mouOnly = false, partner, onClose, onSaved }: { home: Home; id: number | null; /** The kind a new document starts as. */ type?: DocumentInput["type"]; start?: DocumentInput; /** Signatories the super admin chose before. */ chosen?: Person[]; signed?: boolean; /** Opened from Partnerships. */ mouOnly?: boolean; /** Opened from this partner's page. */ partner?: { id: number; name: string }; onClose: () => void; onSaved: (id: number) => void }) {
   const utils = trpc.useUtils();
-  const [d, setD] = useState<DocumentInput>(() => { const b = start ?? blank(type && home.types.includes(type) ? type : home.types[0], home.term); return start || !partner ? b : { ...b, partnerId: partner.id, recipient: { ...b.recipient, name: partner.name, email: home.partners.find((p) => p.id === partner.id)?.email ?? "" } }; });
+  const [d, setD] = useState<DocumentInput>(() => { const b = start ?? blank(type && home.types.includes(type) ? type : home.types[0], home.term, !home.testPeriod); return start || !partner ? b : { ...b, partnerId: partner.id, recipient: { ...b.recipient, name: partner.name, email: home.partners.find((p) => p.id === partner.id)?.email ?? "" } }; });
   const [who, setWho] = useState<Person | null>(start?.recipient.userId ? { id: start.recipient.userId, name: start.recipient.name, position: "" } : null);
   const [signer, setSigner] = useState<Person | null>(start?.signerId ? { id: start.signerId, name: "The person chosen before", position: "" } : null);
   const [picked, setPicked] = useState<Person[]>(chosen ?? []), choosing = home.superAdmin && home.testPeriod && !signed;
@@ -176,7 +176,7 @@ export function BulkLetters({ home, onClose }: { home: Home; onClose: () => void
   const types = SERVICE_TYPES.filter((t) => home.types.includes(t));
   const [type, setType] = useState<DocumentType>(types[0]), [term, setTerm] = useState(home.term), [on, setOn] = useState(todayHere);
   const [title, setTitle] = useState<string>(STARTING_TEXT[types[0]].title), [body, setBody] = useState<string>(STARTING_TEXT[types[0]].body);
-  const [picked, setPicked] = useState<Person[]>([]), [mail, setMail] = useState(true), [signer, setSigner] = useState<Person | null>(null), [text, setText] = useState(""), [off, setOff] = useState<Set<string>>(new Set());
+  const [picked, setPicked] = useState<Person[]>([]), [mail, setMail] = useState(!home.testPeriod), [signer, setSigner] = useState<Person | null>(null), [text, setText] = useState(""), [off, setOff] = useState<Set<string>>(new Set());
   const list = trpc.registry.candidates.useQuery({ type, term }, { enabled: /^20\d{2}(-\d{2})?$/.test(term), retry: false });
   const make = trpc.registry.prepareMany.useMutation({ onSuccess: (r) => { toast.success(`${r.made} drafts prepared. Tick them in the register to send them for signing.`); void utils.registry.invalidate(); onClose(); }, onError: (e) => toast.error(e.message) });
   const all = (list.data ?? []).filter((p) => `${p.name} ${p.position} ${p.council}`.toLowerCase().includes(text.trim().toLowerCase())), chosen = all.filter((p) => !p.done && !off.has(p.key));

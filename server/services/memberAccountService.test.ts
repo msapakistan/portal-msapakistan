@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from "vitest";
+import { readTestPhaseFrom } from "./testPhase";
 import {
   clearMemoryEmailLog,
   getMemoryEmailLog,
@@ -383,7 +384,9 @@ describe("membership lifecycle (workflow-based, audited)", () => {
     expect(s.ok).toBe(false);
   });
 
-  it("approving a suspension applies status, locks the account and queues the email", async () => {
+  it("approving a suspension applies status, locks the account and queues the email after the test phase", async () => {
+    readTestPhaseFrom(() => false);
+    onTestFinished(() => readTestPhaseFrom(() => true));
     await syncApprovedMember(
       "MSAP-LIFE-0003",
       {},
@@ -427,6 +430,16 @@ describe("membership lifecycle (workflow-based, audited)", () => {
     expect(
       reviewed.case.timeline[reviewed.case.timeline.length - 1]?.action
     ).toBe("case.approved");
+  });
+
+  it("sends no email by itself in the test phase", async () => {
+    await syncApprovedMember("MSAP-LIFE-0009", {}, fakeLookup(approvedMember("MSAP-LIFE-0009", "life9@example.com")));
+    const opened = openLifecycleCase({ identifier: "MSAP-LIFE-0009", action: "suspend", reason: "Dues", requestedBy: asOfficial });
+    if (!opened.ok) throw new Error("not opened");
+    const before = getMemoryEmailLog().length, reviewed = reviewLifecycleCase(opened.case.id, "approve", asDecider, "Confirmed.");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(reviewed).toMatchObject({ ok: true, case: { status: "approved", notificationQueued: false } });
+    expect(getMemoryEmailLog()).toHaveLength(before);
   });
 
   it("terminates then reinstates through the same workflow", async () => {

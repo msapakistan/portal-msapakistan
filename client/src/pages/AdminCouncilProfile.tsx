@@ -113,7 +113,7 @@ function MemberSheet({ userId, onClose }: { userId: number | null; onClose: () =
   );
 }
 
-/** One member, to read. Changes are made in the Members Directory. */
+/** One member, to read. Changes are made under All Members. */
 function MemberDetails({ userId }: { userId: number }) {
   const { user } = useAuth();
   const utils = trpc.useUtils();

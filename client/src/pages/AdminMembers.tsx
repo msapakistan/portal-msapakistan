@@ -23,6 +23,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { hasFullAccess } from "@shared/officialPositions";
 import { Search, Send, UserPlus } from "lucide-react";
 
 // Members directory for the National Office: find a member, open and edit the
@@ -43,6 +44,7 @@ export default function AdminMembers() {
   const [programme, setProgramme] = useState("all");
   const [status, setStatus] = useState("all");
   const [access, setAccess] = useState("all");
+  const [testing, setTesting] = useState("all");
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   // The council page links to ?member=ID.
@@ -66,11 +68,17 @@ export default function AdminMembers() {
       (programme === "all" || r.discipline === programme) &&
       (status === "all" || r.membershipStatus === status) &&
       (access === "all" || r.access === access) &&
+      (testing === "all" || r.tester === (testing === "yes")) &&
       (!q || [r.name, r.membershipId, r.email, r.phone, r.institution, r.localCouncil].some((v) => String(v ?? "").toLowerCase().includes(q)))
     );
-  }, [rows, query, term, council, programme, status, access]);
+  }, [rows, query, term, council, programme, status, access, testing]);
   // A selection never includes members the filters hide, so nobody gets a notice unseen.
-  useEffect(() => { setPage(0); setSelected(new Set()); }, [query, term, council, programme, status, access]);
+  useEffect(() => { setPage(0); setSelected(new Set()); }, [query, term, council, programme, status, access, testing]);
+  const utils = trpc.useUtils(), phase = trpc.memberInvites.overview.useQuery(undefined, { enabled: allowed }).data?.settings.testPhase;
+  const setTesters = trpc.memberInvites.setTesters.useMutation({
+    onSuccess: (r, v) => { toast.success(v.on ? `${r.changed} added to the test members. No emails were sent.` : `${r.changed} removed from the test members.`); setSelected(new Set()); void utils.admin.members.directory.invalidate(); void utils.memberInvites.invalidate(); },
+    onError: (e) => toast.error(e.message),
+  });
 
   if (loading) return null;
   if (!allowed) return <AccessDenied />;
@@ -91,13 +99,14 @@ export default function AdminMembers() {
     ["Programme", programme, setProgramme, "All programmes", programmes.map((c) => [c, c])],
     ["Status", status, setStatus, "Any status", statuses.map((c) => [c, c])],
     ["Portal access", access, setAccess, "Any portal access", Object.entries(ACCESS).map(([k, v]) => [k, v.label])],
+    ...(phase ? [["Test phase", testing, setTesting, "Everyone", [["yes", "Test members only"], ["no", "Not test members"]]] as (typeof filters)[number]] : []),
   ];
 
   return (
     <div className="space-y-6 py-6">
       <PageHeader
-        title="Members Directory"
-        description="Find a member, see and edit their record, or send notices."
+        title="All Members"
+        description={phase ? "Every member, for officials only. In the test phase the members' directory shows only the test members." : "Find a member, see and edit their record, or send notices."}
         action={
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" asChild><Link href="/admin/member-invites"><UserPlus className="mr-1.5 h-4 w-4" aria-hidden /> Import and invite</Link></Button>
@@ -135,6 +144,14 @@ export default function AdminMembers() {
             </Select>
             <span className="text-sm text-[#5D7086]" role="status">{filtered.length} of {rows.length} members</span>
           </div>
+          {phase && hasFullAccess(user) && (
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#D9E4E1] bg-white p-3 text-sm text-[#1B355E]">
+              <span className="mr-auto"><strong>{rows.filter((r) => r.tester).length} test members.</strong> {selected.size ? `${chosen.length} selected.` : "Tick members in the list to add or remove them."}</span>
+              <Button size="sm" className="bg-[#138A73] text-white hover:bg-[#106E5B]" disabled={!selected.size || setTesters.isPending} onClick={() => setTesters.mutate({ userIds: chosen.map((r) => r.id), on: true })}>Add to test members</Button>
+              <Button size="sm" variant="outline" disabled={!selected.size || setTesters.isPending} onClick={() => setTesters.mutate({ userIds: chosen.map((r) => r.id), on: false })}>Remove from test members</Button>
+              <Button size="sm" variant="ghost" asChild><Link href="/admin/member-invites">Give them their sign-in links</Link></Button>
+            </div>
+          )}
           <Card className="overflow-hidden py-0">
             <Table>
               <TableHeader>
@@ -160,7 +177,7 @@ export default function AdminMembers() {
                     <TableCell className="whitespace-nowrap text-[#23344E]">{r.term ?? "—"}</TableCell>
                     <TableCell className="text-[#23344E]">{r.discipline ?? "—"}</TableCell>
                     <TableCell><Badge className={statusTone(r.membershipStatus)}>{r.membershipStatus ?? "Unknown"}</Badge></TableCell>
-                    <TableCell><Badge className={ACCESS[r.access].tone}>{ACCESS[r.access].label}</Badge></TableCell>
+                    <TableCell><Badge className={ACCESS[r.access].tone}>{ACCESS[r.access].label}</Badge>{phase && r.tester && <Badge className="ml-1 bg-violet-100 text-violet-900">Test member</Badge>}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>

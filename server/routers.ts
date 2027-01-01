@@ -4,7 +4,7 @@ import { childLogger } from "./_core/logger";
 import { memberInvitesRouter } from "./memberInvitesRouter";
 import { adminLetterRouter } from "./letterDesignRouter";
 import { adminMemberDirectoryRouter, memberOfficeNoticesRouter } from "./memberDirectoryRouter";
-import { getInvitationSettings, resendOwnLink } from "./services/memberInvitationService";
+import { getInvitationSettings, inDirectory, resendOwnLink } from "./services/memberInvitationService";
 import { COOKIE_NAME, UNAUTHED_ERR_MSG } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import {
@@ -932,7 +932,7 @@ export const appRouter = router({
         })
       )
       .query(async ({ input }) => {
-        return memberAccounts.listDirectoryMembers(input);
+        return memberAccounts.listDirectoryMembers({ ...input, only: inDirectory });
       }),
 
     searchMembers: protectedProcedure
@@ -944,13 +944,13 @@ export const appRouter = router({
         })
       )
       .query(async ({ input }) => {
-        return memberAccounts.listDirectoryMembers(input);
+        return memberAccounts.listDirectoryMembers({ ...input, only: inDirectory });
       }),
 
     getMemberProfile: protectedProcedure
       .input(z.object({ memberId: z.number() }))
       .query(async ({ input }) => {
-        return memberAccounts.getDirectoryMember(input.memberId);
+        return inDirectory(input.memberId) ? memberAccounts.getDirectoryMember(input.memberId) : null;
       }),
   }),
 

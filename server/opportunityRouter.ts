@@ -17,6 +17,7 @@ import { addHolder, currentTerm, holdersOf, removeHolder, vacancies } from "./se
 import * as accounts from "./services/memberAccountService";
 import { sendNotice } from "./services/memberNoticeService";
 import * as store from "./services/opportunityService";
+import { automaticEmails } from "./services/testPhase";
 
 const id = z.number().int().positive();
 type User = NonNullable<ReturnType<typeof accounts.findUserById>>;
@@ -181,7 +182,7 @@ export const adminOpportunityRouter = router({
       review: "Your application is under review.", interview: `You are invited to an interview on ${when}.${input.interview?.link ? ` Join here: ${input.interview.link}` : ""}`, noshow: "You did not attend your interview.",
       accepted: post ? `Congratulations. You were selected as ${COUNCIL_POSTS[post]} of your local council for ${o.term}.` : "Your application was accepted.", rejected: "You were not selected this time. Thank you for applying.",
     }[input.status];
-    sendNotice(ctx.user!, { userIds: [a.userId], email: input.status !== "review", title: `Your application: ${o.title}`.slice(0, 200), body: `${says}${input.note ? `\n\n${input.note}` : ""}` });
+    sendNotice(ctx.user!, { userIds: [a.userId], email: automaticEmails() && input.status !== "review", title: `Your application: ${o.title}`.slice(0, 200), body: `${says}${input.note ? `\n\n${input.note}` : ""}` });
     // One person holds one position, so their other council applications for the term end here.
     if (post) for (const other of store.applicationsOf(a.userId)) {
       if (other.id !== a.id && other.posts && isWaiting(other.status) && store.findOpportunity(other.opportunityId)?.term === o.term) store.moveApplication(other.id, "rejected", by, `Selected as ${COUNCIL_POSTS[post]}. One person holds one position.`);

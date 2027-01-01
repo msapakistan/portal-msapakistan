@@ -41,7 +41,7 @@ export const OFFICIAL_MENU: MenuGroup[] = [
   {
     label: "Members",
     items: [
-      { module: "members", label: "Members Directory", description: "Find, open and edit members, and send them notices", path: "/admin/members", icon: Contact },
+      { module: "members", label: "All Members", description: "Find, open and edit every member, choose test members and send notices", path: "/admin/members", icon: Contact },
       { module: null, label: "Our Members", description: "Your council's members, their records, cards, letters and certificates", path: "/admin/council-members", icon: Contact, show: isCouncilBoard },
       { module: "members", label: "Membership Applications", description: "Review and approve people applying to join", path: "/admin/membership-applications", icon: Users },
       { module: "cards", label: "Card Queue", description: "Approve member signatures and card re-issues", path: "/admin/cards", icon: IdCard },

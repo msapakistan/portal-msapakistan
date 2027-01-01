@@ -25,7 +25,7 @@ const TYPE_ABOUT: Record<string, string> = {
   [NGA_DELEGATE]: "The voting delegates each LC President names. They have this access until the assembly ends, and everything members have.",
   [PLENARY_VOTER]: "The one delegate who casts a council's vote in plenary sessions: its President, or the proxy they chose.",
 };
-const STATUS_ABOUT = "They have the same access as active members, except where you set something else here. A member's status is changed in the Members Directory.";
+const STATUS_ABOUT = "They have the same access as active members, except where you set something else here. A member's status is changed under All Members.";
 const isMemberType = (p: string) => (MEMBER_TYPES as readonly string[]).includes(p) || isStatusKey(p);
 const MEMBER_GROUPS = [
   { label: "Members, by status", keys: [MEMBER_POSITION, ...STATUS_TYPES.map(statusKey)] },

@@ -56,10 +56,10 @@ export default function AdminMemberInvites() {
   const [text, setText] = useState("");
   const [assignIds, setAssignIds] = useState(false);
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<"all" | Status>("all");
+  const [status, setStatus] = useState<"all" | "testers" | Status>("all");
   const [page, setPage] = useState(0);
   const [limitDraft, setLimitDraft] = useState<string | null>(null);
-  const [confirm, setConfirm] = useState<null | "end-test" | "not-invited" | "expired-or-failed">(null);
+  const [confirm, setConfirm] = useState<null | "end-test" | "not-invited" | "expired-or-failed" | "testers">(null);
 
   const refresh = () => utils.memberInvites.overview.invalidate();
   const onError = (e: { message: string }) => toast.error(e.message);
@@ -109,7 +109,7 @@ export default function AdminMemberInvites() {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return members.filter(m =>
-      (status === "all" || m.status === status) &&
+      (status === "all" || (status === "testers" ? m.tester : m.status === status)) &&
       (!q || [m.name, m.email, m.membershipId, m.localCouncil].some(v => String(v ?? "").toLowerCase().includes(q)))
     );
   }, [members, query, status]);
@@ -136,6 +136,7 @@ export default function AdminMemberInvites() {
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const current = Math.min(page, pages - 1);
   const retry = counts.expired + counts.failed;
+  const toTest = members.filter(m => m.tester && ["not-invited", "expired", "failed"].includes(m.status)).length, going = confirm === "testers" ? toTest : confirm === "not-invited" ? counts["not-invited"] : retry;
   const daysFor = (n: number) => Math.max(1, Math.ceil(n / dailyLimit));
 
   return (
@@ -199,7 +200,7 @@ export default function AdminMemberInvites() {
           <CardTitle className="text-[#1B355E]">{isSuperAdmin ? "2. " : ""}Send the links</CardTitle>
           <CardDescription>
             {testPhase
-              ? "Test phase is on, so the portal is invite-only. You can invite testers one by one in the list below, but not everyone at once."
+              ? "Test phase is on, so the portal is invite-only. Choose the test members on the All Members page, then give them their links here: by email, or copy a link and hand it over yourself. Nothing is sent until you press a button."
               : `Links go out a few at a time, up to ${dailyLimit} emails in 24 hours. Each link lasts 7 days.`}
           </CardDescription>
         </CardHeader>
@@ -220,6 +221,7 @@ export default function AdminMemberInvites() {
           {isSuperAdmin ? (
             <>
               <div className="flex flex-wrap gap-2">
+                {testPhase && <Button className="bg-[#138A73] text-white hover:bg-[#106E5B]" disabled={data.blockers.length > 0 || !toTest || start.isPending} onClick={() => setConfirm("testers")}><Mail className="mr-1 h-4 w-4" aria-hidden /> Email a link to the test members ({toTest})</Button>}
                 {testPhase && <Button variant="outline" onClick={() => setConfirm("end-test")}>End test phase</Button>}
                 <Button className="bg-[#138A73] text-white hover:bg-[#106E5B]" disabled={testPhase || data.blockers.length > 0 || !counts["not-invited"] || start.isPending} onClick={() => setConfirm("not-invited")}>
                   <Mail className="mr-1 h-4 w-4" aria-hidden /> Invite everyone not invited ({counts["not-invited"]})
@@ -269,6 +271,7 @@ export default function AdminMemberInvites() {
               <SelectTrigger className="h-9 w-48" aria-label="Filter by status"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All statuses</SelectItem>
+                <SelectItem value="testers">Test members</SelectItem>
                 {(Object.keys(STATUS) as Status[]).map(k => <SelectItem key={k} value={k}>{STATUS[k].label}</SelectItem>)}
               </SelectContent>
             </Select>
@@ -322,12 +325,12 @@ export default function AdminMemberInvites() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {confirm === "end-test" ? "End the test phase?" : confirm === "not-invited" ? `Email a link to ${counts["not-invited"]} member(s)?` : `Email a new link to ${retry} member(s)?`}
+              {confirm === "end-test" ? "End the test phase?" : confirm === "testers" || confirm === "not-invited" ? `Email a link to ${going} member(s)?` : `Email a new link to ${retry} member(s)?`}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {confirm === "end-test"
-                ? "The portal stops being invite-only: the public membership form opens, and imported members can ask for their own link. You can then invite every member at once. No emails are sent yet. Remove any made-up test members first."
-                : `This emails real people and sent emails can't be taken back. At ${dailyLimit} a day it takes about ${daysFor(confirm === "not-invited" ? counts["not-invited"] : retry)} day(s). You can stop it at any time.`}
+                ? "The portal stops being invite-only: the public membership form opens, and imported members can ask for their own link. You can then invite every member at once, officials sign for themselves, and the portal starts its usual emails. No emails are sent yet. Remove any made-up test members first."
+                : `This emails real people and sent emails can't be taken back. At ${dailyLimit} a day it takes about ${daysFor(going)} day(s). You can stop it at any time.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

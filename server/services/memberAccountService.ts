@@ -55,6 +55,7 @@ import {
   queuePasswordSetupEmail,
 } from "./emailService";
 import { childLogger } from "../_core/logger";
+import { automaticEmails } from "./testPhase";
 import { getTermDisplayString } from "../config/termService";
 import { letterTermFor, savedLetterDesign } from "./letterDesignService";
 
@@ -1109,7 +1110,7 @@ export function reviewLifecycleCase(
       },
     ];
     // Notify the member (best effort; queued until SMTP is configured).
-    void queueMembershipStatusEmail({
+    if (automaticEmails()) void queueMembershipStatusEmail({
       memberName: user.name || "MSAP Member",
       membershipId: user.membershipId || lifecycleCase.membershipId || "",
       recipientEmail: user.email || "",
@@ -1117,7 +1118,7 @@ export function reviewLifecycleCase(
       reason: lifecycleCase.reason,
       effectiveDate: now,
     });
-    lifecycleCase.notificationQueued = true;
+    lifecycleCase.notificationQueued = automaticEmails();
   } else {
     lifecycleCase.status = "rejected";
     lifecycleCase.decidedByName = decidedBy.name;
@@ -2699,12 +2700,13 @@ export function listDirectoryMembers(input: {
   query?: string;
   localCouncil?: string;
   limit?: number;
+  only?: (userId: number) => boolean;
 }): DirectoryMember[] {
   const q = input.query?.trim().toLowerCase() ?? "";
   const lc = input.localCouncil?.trim().toLowerCase() ?? "";
 
   return Array.from(usersById.values())
-    .filter((u) => u.membershipStatus === "Active")
+    .filter((u) => u.membershipStatus === "Active" && (!input.only || input.only(u.id)))
     .filter((u) => getMemberPrivacy(u.id).directoryVisible)
     .filter(
       (u) =>

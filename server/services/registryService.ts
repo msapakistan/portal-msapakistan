@@ -6,12 +6,17 @@ import { readEvidence, saveEvidence } from "./memberEditRequestService";
 import { letterTermFor } from "./letterDesignService";
 import { renderRegistryPdf } from "./registryPdf";
 import { registerSnapshotStore } from "./snapshotStore";
+import { readTestPhaseFrom } from "./testPhase";
 
 type Own = { signature: string; stamp: string | null; /** The person lets the super admin print them during the test period. */ lend?: boolean };
-type State = { nextId: number; documents: OfficialDocument[]; partners: Partner[]; table: IssuerTable; signatures: Record<number, Own>; counters: Record<string, number>; /** While it runs, the super admin may sign on behalf of officials. */ testPeriod: boolean };
-const initial = (): State => ({ nextId: 1, documents: [], partners: [], table: {}, signatures: {}, counters: {}, testPeriod: true });
+type State = { nextId: number; documents: OfficialDocument[]; partners: Partner[]; table: IssuerTable; signatures: Record<number, Own>; counters: Record<string, number>; /** While it runs, the super admin may sign on behalf of officials. */ testPeriod: boolean; /** Letters written while "email it" was ticked by default were untied from it once. */ mailIsAsked?: boolean };
+const initial = (): State => ({ nextId: 1, documents: [], partners: [], table: {}, signatures: {}, counters: {}, testPeriod: true, mailIsAsked: true });
 let state = initial();
-const save = registerSnapshotStore("official-documents", () => state, (saved: Partial<State>) => { state = { ...initial(), ...saved }; });
+const save = registerSnapshotStore("official-documents", () => state, (saved: Partial<State>) => {
+  state = { ...initial(), ...saved };
+  if (saved.documents && !saved.mailIsAsked) state.documents = state.documents.map((d) => (d.mail && (d.status === "draft" || d.status === "signing") ? { ...d, mail: false } : d));
+});
+readTestPhaseFrom(() => state.testPeriod);
 export function resetRegistryForTests(): void {
   state = initial();
 }

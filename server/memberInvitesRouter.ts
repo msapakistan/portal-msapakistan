@@ -6,6 +6,7 @@ import { logAuditForUser } from "./config/auditService";
 import * as accounts from "./services/memberAccountService";
 import * as invitations from "./services/memberInvitationService";
 import { councilFor, membershipIdIssuer } from "./services/localCouncilService";
+import { setTestPeriod } from "./services/registryService";
 import { planMemberImport } from "./services/memberImport";
 
 const listInput = z.object({
@@ -70,7 +71,7 @@ export const memberInvitesRouter = router({
     }),
 
   startSending: superAdminProcedure
-    .input(z.object({ audience: z.enum(["not-invited", "expired-or-failed"]) }))
+    .input(z.object({ audience: z.enum(["not-invited", "expired-or-failed", "testers"]) }))
     .mutation(async ({ ctx, input }) => {
       let added: number;
       try {
@@ -80,6 +81,15 @@ export const memberInvitesRouter = router({
       }
       void logAuditForUser(ctx.user!, "member.invitations_started", { category: "member", entityType: "member", after: { audience: input.audience, added } });
       return { added };
+    }),
+
+  /** Who takes part in the test phase. Sends nothing. */
+  setTesters: superAdminProcedure
+    .input(z.object({ userIds: z.array(z.number().int().positive()).min(1).max(5000), on: z.boolean() }))
+    .mutation(({ ctx, input }) => {
+      const changed = invitations.setTesters(input.userIds, input.on);
+      void logAuditForUser(ctx.user!, input.on ? "member.testers_added" : "member.testers_removed", { category: "member", entityType: "member", after: { changed, userIds: input.userIds } });
+      return { changed };
     }),
 
   stopSending: officialModuleProcedure("members").mutation(({ ctx }) => {
@@ -98,6 +108,8 @@ export const memberInvitesRouter = router({
     .mutation(({ ctx, input }) => {
       const before = invitations.getInvitationSettings();
       const after = invitations.updateInvitationSettings(input);
+      // One test phase: signing on behalf of officials and the silence of automatic emails end with it.
+      if (before.testPhase && !after.testPhase) setTestPeriod(false);
       void logAuditForUser(ctx.user!, "member.invitation_settings", { category: "admin", entityType: "configuration", before, after });
       return after;
     }),

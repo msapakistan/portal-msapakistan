@@ -52,4 +52,28 @@ describe("member access settings", () => {
     expect(await boss.updateSettings({ testPhase: true })).toMatchObject({ applicationsOpen: false });
     expect(mayEnter({ role: "user", passwordHash: null, setupTokenHash: null, loginMethod: null })).toBe(false);
   });
+
+  it("keeps the whole list for officials and shows members only the test members", async () => {
+    const boss = as("superadmin"), caller = (role: "user" | "superadmin") => appRouter.createCaller({ user: upsertUser({ openId: `t:${role}`, email: `${role}@example.com`, role, membershipStatus: "Active" }), req: { protocol: "https", headers: {}, socket: {} } as TrpcContext["req"], res: {} as TrpcContext["res"] });
+    await boss.updateSettings({ importEnabled: true });
+    await boss.runImport({ text: `${list.text}\nT-2,B Member,b@example.com` });
+    expect(queueInvitation).not.toHaveBeenCalled();
+    const all = await caller("superadmin").admin.members.directory.list(), a = all.find((m) => m.name === "A Member")!, b = all.find((m) => m.name === "B Member")!;
+    expect([a.tester, b.tester]).toEqual([false, false]);
+    const seen = async () => (await caller("user").directory.listMembers({})).map((m) => m.name);
+    expect(await seen()).not.toContain("A Member");
+    await expect(as("admin").setTesters({ userIds: [a.id], on: true })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(await boss.setTesters({ userIds: [a.id], on: true })).toEqual({ changed: 1 });
+    expect(await seen()).toContain("A Member");
+    expect(await seen()).not.toContain("B Member");
+    expect(await caller("user").directory.getMemberProfile({ memberId: b.id })).toBeNull();
+    expect(queueInvitation).not.toHaveBeenCalled();
+    // A link given by hand makes someone a test member.
+    await boss.createLink({ userId: b.id });
+    expect(await seen()).toContain("B Member");
+    await boss.setTesters({ userIds: [b.id], on: false });
+    expect(await seen()).not.toContain("B Member");
+    await boss.updateSettings({ testPhase: false });
+    expect(await seen()).toEqual(expect.arrayContaining(["A Member", "B Member"]));
+  });
 });
