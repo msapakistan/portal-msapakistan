@@ -35,26 +35,21 @@ type Style = "text" | "bold" | "accent";
 type Word = { parts: Array<{ t: string; style: Style }>; w: number };
 type FontSet = Record<LetterFont, string> & { slantItalic: boolean };
 
-/** Licensed fonts kept on the server; the bundled open fonts are the fallback. */
-const SERVER_FONTS: Record<LetterFont, string> = {
-  text: "AvenirLTStd-Roman.otf",
-  italic: "AvenirLTStd-Oblique.otf",
-  bold: "AvenirLTStd-Heavy.otf",
-  heading: "AvenirLTStd-Black.otf",
-  script: "ITCEDSCR.TTF",
-};
+/** Montserrat is the official font of letters; the member's name is in calligraphy. */
 const BUNDLED_FONTS: Record<LetterFont, string> = {
-  text: "NunitoSans-Medium.ttf",
-  italic: "NunitoSans-MediumItalic.ttf",
-  bold: "NunitoSans-ExtraBold.ttf",
-  heading: "NunitoSans-Black.ttf",
+  text: "Montserrat-Regular.ttf",
+  italic: "Montserrat-Italic.ttf",
+  bold: "Montserrat-Bold.ttf",
+  heading: "Montserrat-ExtraBold.ttf",
   script: "PinyonScript-Regular.ttf",
 };
+/** The licensed calligraphy, where the server has it. */
+const SERVER_SCRIPT = "ITCEDSCR.TTF";
 
 function registerFonts(doc: Doc, design: LetterDesign): FontSet {
   const own = (key: LetterFont): Buffer | string | null =>
     letterAssetBuffer(design.fonts[key]) ??
-    letterFontDirs().map((dir) => path.join(dir, SERVER_FONTS[key])).find((file) => fs.existsSync(file)) ??
+    (key === "script" ? letterFontDirs().map((dir) => path.join(dir, SERVER_SCRIPT)).find((file) => fs.existsSync(file)) : null) ??
     null;
   const register = (key: LetterFont, source: Buffer | string) => {
     doc.registerFont(`letter-${key}`, source);

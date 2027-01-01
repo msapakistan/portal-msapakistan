@@ -10,13 +10,13 @@ export const W = 595.28, H = 841.89, X = 62, WIDTH = W - 2 * X, TOP = 74, BOTTOM
 export const NAVY = "#1B355E", GREEN = "#106E5B", INK = "#23344E", SOFT = "#5D7086", RULE = "#C9D6D2";
 type Doc = InstanceType<typeof PDFDocument>;
 
-/** A new document with the fonts "text", "bold" and "head", and the logo on its first page. */
+/** A new document with the official font, Montserrat, as "text", "bold", "italic", "boldItalic" and "head", and the logo on its first page. */
 export function openLetterhead(title: string, subject: string): { doc: Doc; finished: Promise<Buffer>; room: (height: number) => void } {
   const doc = new PDFDocument({ size: [W, H], margins: { top: TOP, bottom: 0, left: X, right: X }, bufferPages: true, info: { Title: title, Author: "MSA-Pakistan", Subject: subject } });
   const chunks: Buffer[] = [];
   const finished = new Promise<Buffer>((resolve, reject) => { doc.on("data", (b: Buffer) => chunks.push(b)); doc.on("end", () => resolve(Buffer.concat(chunks))); doc.on("error", reject); });
-  for (const [key, file, plain] of [["text", "NunitoSans-Medium", "Helvetica"], ["bold", "NunitoSans-ExtraBold", "Helvetica-Bold"], ["head", "NunitoSans-Black", "Helvetica-Bold"]]) {
-    const found = path.join(MSAP_ASSETS_DIR, "letter-fonts", `${file}.ttf`);
+  for (const [key, file, plain] of [["text", "Regular", "Helvetica"], ["bold", "Bold", "Helvetica-Bold"], ["italic", "Italic", "Helvetica-Oblique"], ["boldItalic", "BoldItalic", "Helvetica-BoldOblique"], ["head", "ExtraBold", "Helvetica-Bold"]]) {
+    const found = path.join(MSAP_ASSETS_DIR, "letter-fonts", `Montserrat-${file}.ttf`);
     doc.registerFont(key, fs.existsSync(found) ? found : plain);
   }
   const room = (height: number) => { if (doc.y + height > BOTTOM) { doc.addPage(); doc.y = TOP; } };
@@ -52,17 +52,17 @@ export function closeLetterhead(doc: Doc, footer: string | null, watermark: stri
   doc.end();
 }
 
-const SIZE = 10.8, GAP = 3.2;
+const SIZE = 10.2, GAP = 3.2;
 /** The text of a letter, word by word, so that every style can share a line and a long paragraph can go on to the next page. */
 export function drawLetterText(doc: Doc, body: string, room: (height: number) => void): void {
   const lines = readLetter(body);
-  const font = (bold: boolean, heading: boolean) => doc.font(heading ? "head" : bold ? "bold" : "text").fontSize(heading ? 13 : SIZE);
+  const font = (bold: boolean, heading: boolean, italic = false) => doc.font(italic ? (bold || heading ? "boldItalic" : "italic") : heading ? "head" : bold ? "bold" : "text").fontSize(heading ? 13 : SIZE);
   type Word = { text: string; width: number; bold: boolean; italic: boolean; underline: boolean };
   const layOut = (l: Line, width: number): Word[][] => {
     const rows: Word[][] = [[]];
     let used = 0;
     for (const s of l.spans) for (const text of s.text.split(/(\s+)/).filter(Boolean)) {
-      font(s.bold, l.kind === "heading");
+      font(s.bold, l.kind === "heading", s.italic);
       const space = /^\s+$/.test(text);
       // A word longer than the line, like a web address, is cut.
       const pieces = !space && doc.widthOfString(text) > width ? Array.from(text) : [text];
@@ -100,7 +100,7 @@ export function drawLetterText(doc: Doc, body: string, room: (height: number) =>
       if (!r && l.kind === "bullet") doc.circle(X + 9, y + SIZE * 0.68, 1.7).fill(GREEN);
       if (!r && l.kind === "number") font(false, false).fillColor(INK).text(l.mark, X, y, { lineBreak: false });
       for (const w of row) {
-        font(w.bold, heading).fillColor(heading ? NAVY : INK).text(w.text, x, y, { lineBreak: false, oblique: w.italic });
+        font(w.bold, heading, w.italic).fillColor(heading ? NAVY : INK).text(w.text, x, y, { lineBreak: false });
         if (w.underline) doc.moveTo(x, y + SIZE * 1.18).lineTo(x + w.width, y + SIZE * 1.18).lineWidth(0.6).strokeColor(INK).stroke();
         x += w.width;
       }

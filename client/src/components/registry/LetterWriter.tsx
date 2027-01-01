@@ -3,8 +3,13 @@ import { AlignCenter, AlignLeft, AlignRight, Bold, Heading2, Italic, List, ListO
 import { showPartialDate } from "@shared/councilProfile";
 import { BISMILLAH_BOX, BISMILLAH_PATHS, LOGO_BOX, LOGO_PATHS } from "@shared/letterArt";
 import { joinSpans, readLetter, writeLine, type Align, type Line, type Span } from "@shared/letterText";
-import bold from "@/assets/msap/letter-fonts/NunitoSans-ExtraBold.ttf?url";
-import medium from "@/assets/msap/letter-fonts/NunitoSans-Medium.ttf?url";
+import bold from "@/assets/msap/letter-fonts/Montserrat-Bold.ttf?url";
+import boldItalic from "@/assets/msap/letter-fonts/Montserrat-BoldItalic.ttf?url";
+import italic from "@/assets/msap/letter-fonts/Montserrat-Italic.ttf?url";
+import regular from "@/assets/msap/letter-fonts/Montserrat-Regular.ttf?url";
+
+/** Montserrat, the official font of letters, as in the PDF. */
+const FACES = ([[regular, 400, "normal"], [italic, 400, "italic"], [bold, 700, "normal"], [boldItalic, 700, "italic"]] as const).map(([url, weight, style]) => `@font-face{font-family:"MSAP Letter";src:url(${url});font-weight:${weight};font-style:${style};font-display:swap}`).join("");
 
 const escape = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const inline = (spans: Span[]) => spans.map((s) => [s.bold && "b", s.italic && "i", s.underline && "u"].filter(Boolean).reduce((html, t) => `<${t}>${html}</${t}>`, escape(s.text))).join("");
@@ -72,7 +77,7 @@ export function LetterWriter({ value, onChange, title, to, detail, on, number, h
   };
   return (
     <div className="min-w-0 overflow-hidden rounded-xl border border-[#D9E4E1] bg-white">
-      <style>{`@font-face{font-family:"MSAP Letter";src:url(${medium});font-weight:400;font-display:swap}@font-face{font-family:"MSAP Letter";src:url(${bold});font-weight:700;font-display:swap}`}</style>
+      <style>{FACES}</style>
       <div role="toolbar" aria-label="Text tools" className="sticky top-0 z-10 flex flex-wrap gap-1 border-b border-[#D9E4E1] bg-[#F3F8F6] p-2">{TOOLS.map(([c, name, Icon]) => <button key={c} type="button" title={name} aria-label={name} aria-pressed={active[c] ?? undefined} className={`grid h-9 w-9 place-items-center rounded-md text-[#1B355E] hover:bg-white focus-visible:outline-2 focus-visible:outline-[#138A73] ${active[c] ? "bg-white shadow-sm ring-1 ring-[#138A73]" : ""}`} onMouseDown={(e) => e.preventDefault()} onClick={() => run(c)}><Icon className="h-4 w-4" aria-hidden /></button>)}</div>
       <div style={{ fontFamily: '"MSAP Letter", sans-serif' }} className="text-[#23344E]">
         <div className="h-2 bg-gradient-to-r from-[#1B355E] to-[#138A73]" />
