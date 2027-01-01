@@ -597,7 +597,7 @@ export async function approveMembershipApplication(
 
     // Create the user account
     const user = memberAccounts.upsertUser({
-      openId: `member:${membershipId}`,
+      openId: memberAccounts.newMemberOpenId(membershipId),
       email: app.email.toLowerCase(),
       name: app.fullName,
       cnic: app.cnic,

@@ -44,6 +44,8 @@ export default function AdminMembers() {
 
   const rows = useMemo(() => [...(list.data ?? [])].sort((a, b) => (a.name ?? "").localeCompare(b.name ?? "")), [list.data]);
   const councils = useMemo(() => uniq(rows.map((r) => r.localCouncil)), [rows]);
+  const councilList = trpc.admin.councils.list.useQuery(undefined, { enabled: allowed });
+  const councilNames = useMemo(() => uniq([...councils, ...(councilList.data ?? []).map((c) => c.name)]), [councils, councilList.data]);
   const programmes = useMemo(() => uniq(rows.map((r) => r.discipline)), [rows]);
   const statuses = useMemo(() => uniq(rows.map((r) => r.membershipStatus)), [rows]);
   const filtered = useMemo(() => {
@@ -156,7 +158,7 @@ export default function AdminMembers() {
         </TabsContent>
         <TabsContent value="notices"><SentNotices /></TabsContent>
       </Tabs>
-      <MemberProfileSheet member={rows.find((r) => r.id === openId) ?? null} councils={councils} onClose={() => setOpenId(null)} onNotice={(m: DirectoryRow) => setRecipients([m])} />
+      <MemberProfileSheet member={rows.find((r) => r.id === openId) ?? null} councils={councilNames} onClose={() => setOpenId(null)} onNotice={(m: DirectoryRow) => setRecipients([m])} />
       <SendNoticeDialog recipients={recipients} onClose={() => setRecipients(null)} onSent={() => setSelected(new Set())} />
     </div>
   );

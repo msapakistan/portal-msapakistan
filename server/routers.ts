@@ -28,6 +28,8 @@ import { reportConcernRouter, safeguardingCasesRouter } from "./safeguardingRout
 import { TRPCError } from "@trpc/server";
 import * as db from "./db";
 import { sdk } from "./_core/sdk";
+import { MEMBERSHIP_ID_EXAMPLE, MEMBERSHIP_ID_FORMAT } from "@shared/localCouncils";
+import { bulkImportRouter, councilsRouter } from "./bulkImportRouter";
 import { ENV } from "./_core/env";
 import { buildAuthorizeUrl } from "./_core/officialOAuth";
 import { submitMembershipApplication } from "./services/googleSheetsService";
@@ -1495,6 +1497,11 @@ export const appRouter = router({
         )
         .mutation(({ input }) => {
           const { userId, ...fields } = input;
+          const now = memberAccounts.findUserById(userId);
+          const problem = now && (fields.active ?? now.active !== false)
+            ? memberAccounts.localPositionProblem(fields.position ?? now.officialPosition, fields.localCouncil === undefined ? now.localCouncil : fields.localCouncil, userId)
+            : null;
+          if (problem) throw new TRPCError({ code: "BAD_REQUEST", message: problem });
           const updated = memberAccounts.updateOfficial(userId, fields);
           if (!updated) {
             throw new TRPCError({
@@ -1686,7 +1693,8 @@ export const appRouter = router({
         .input(
           z.object({
             applicationId: z.number().int().positive(),
-            membershipId: z.string().min(2).max(50),
+            membershipId: z.string().trim().toUpperCase()
+              .regex(MEMBERSHIP_ID_FORMAT, `Write the membership ID like ${MEMBERSHIP_ID_EXAMPLE}.`),
             notes: z.string().max(1000).optional(),
           })
         )
@@ -2740,6 +2748,8 @@ export const appRouter = router({
     safeguarding: safeguardingCasesRouter,
 
     // ── Import/Export (§138) ──────────────────────────────────────────
+    bulkImport: bulkImportRouter,
+    councils: councilsRouter,
     importExport: router({
       imports: officialModuleProcedure("config").input(z.object({ type: z.string().optional(), status: z.string().optional(), limit: z.number().optional() }).optional()).query(async ({ input }) => {
         const { importEngine } = await import("./config/importExportEngine");

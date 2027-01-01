@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { MEMBERSHIP_ID_EXAMPLE } from "@shared/localCouncils";
 import CardMediaEditor from "./CardMediaEditor";
 import { Crop, Mail, Pencil, Scale, Send } from "lucide-react";
 
@@ -170,9 +171,12 @@ function EditForm({ member, councils, onDone, onSaved }: { member: DirectoryRow;
   const isSuperAdmin = user?.role === "superadmin";
   const [draft, setDraft] = useState<Record<string, string>>(() => Object.fromEntries(FIELDS.map((f) => [f.key, String(member[f.key] ?? "")])));
   const [email, setEmail] = useState(member.email ?? "");
+  const [membershipId, setMembershipId] = useState(member.membershipId ?? "");
+  const suggested = trpc.admin.members.directory.nextMembershipId.useQuery({ localCouncil: draft.localCouncil, institution: draft.institution }, { retry: false });
+  const changeId = trpc.admin.members.directory.changeMembershipId.useMutation();
   const update = trpc.admin.members.directory.update.useMutation();
   const changeEmail = trpc.admin.members.directory.changeEmail.useMutation();
-  const saving = update.isPending || changeEmail.isPending;
+  const saving = update.isPending || changeEmail.isPending || changeId.isPending;
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -185,11 +189,14 @@ function EditForm({ member, councils, onDone, onSaved }: { member: DirectoryRow;
     }
     const newEmail = email.trim().toLowerCase();
     const emailChanged = isSuperAdmin && newEmail !== (member.email ?? "").toLowerCase();
+    const newId = membershipId.trim().toUpperCase();
+    const idChanged = newId !== (member.membershipId ?? "");
     try {
-      // The email first: it is the part that can be refused.
+      // The ID and email first: they are the parts that can be refused.
+      const e0 = idChanged ? await changeId.mutateAsync({ userId: member.id, membershipId: newId }) : null;
       const e1 = emailChanged ? await changeEmail.mutateAsync({ userId: member.id, email: newEmail }) : null;
       const r = Object.keys(fields).length ? await update.mutateAsync({ userId: member.id, fields }) : null;
-      toast.success(e1 || r?.changed ? "Saved." : "Nothing was changed.");
+      toast.success(e0 || e1 || r?.changed ? "Saved." : "Nothing was changed.");
       if (e1?.linkCancelled) toast.message("The setup link sent to the old address no longer works. Send a new one.");
       if (r?.reissue) toast.message("The issued card shows the old details until the re-issue is approved in the Card Queue.");
       onDone();
@@ -203,6 +210,16 @@ function EditForm({ member, councils, onDone, onSaved }: { member: DirectoryRow;
   return (
     <form onSubmit={save} className="space-y-3 border-t border-[#E3ECE9] pt-4">
       <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-1 sm:col-span-2">
+          <Label htmlFor="member-id">Membership ID</Label>
+          <Input id="member-id" value={membershipId} maxLength={50} required={Boolean(member.membershipId)} className="font-mono" placeholder={MEMBERSHIP_ID_EXAMPLE} onChange={(e) => setMembershipId(e.target.value)} />
+          <p className="text-xs text-[#5D7086]">
+            Written like {MEMBERSHIP_ID_EXAMPLE}: council code, number, year.
+            {suggested.data?.membershipId && suggested.data.membershipId !== membershipId && (
+              <> Next free ID for {suggested.data.council}: <button type="button" className="font-semibold text-[#106E5B] underline" onClick={() => setMembershipId(suggested.data!.membershipId!)}>{suggested.data.membershipId}</button></>
+            )}
+          </p>
+        </div>
         {FIELDS.map((f) => {
           const options = f.key === "localCouncil" ? councils : "options" in f ? f.options : null;
           return (
@@ -221,7 +238,7 @@ function EditForm({ member, councils, onDone, onSaved }: { member: DirectoryRow;
           <p className="text-xs text-[#5D7086]">{isSuperAdmin ? "The member signs in with this address and receives password links there." : "Members sign in with this address, so only the super admin can change it."}</p>
         </div>
       </div>
-      <p className="text-xs text-[#5D7086]">The membership ID can&apos;t be changed here because the card&apos;s QR code depends on it. Every change is recorded in the audit log.</p>
+      <p className="text-xs text-[#5D7086]">A new membership ID shows on the card and letter at once, and QR codes already printed keep working. Every change is recorded in the audit log.</p>
       <div className="flex justify-end gap-2">
         <Button type="button" variant="outline" onClick={onDone} disabled={saving}>Cancel</Button>
         <Button type="submit" className="bg-[#138A73] text-white hover:bg-[#106E5B]" disabled={saving}>{saving ? "Saving…" : "Save changes"}</Button>

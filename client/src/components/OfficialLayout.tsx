@@ -84,15 +84,15 @@ type NavItem = {
 };
 
 /**
- * Technical settings pages: shown only to the super admin (President's
- * decision, 2026-12-24). Other officials never see them in the sidebar, and
+ * Technical settings pages: shown only to the super admin and the IT
+ * Manager (President's decisions, 2026-12-24 and 2027-01-01). Other officials never see them in the sidebar, and
  * opening one directly shows a short explanation instead of the page.
  */
 export const SUPER_ADMIN_ONLY_PATHS = new Set([
   "/admin/workflows",
   "/admin/forms",
   "/admin/notifications",
-  "/admin/import-export",
+  "/admin/bulk-import",
   "/admin/analytics",
   "/admin/feature-flags",
   "/admin/i18n",
@@ -113,6 +113,12 @@ export const SUPER_ADMIN_ONLY_PATHS = new Set([
   "/admin/saas",
 ]);
 
+/** The IT Manager runs the technical pages, but not who may do what. */
+const NOT_FOR_IT = new Set(["/admin/module-permissions", "/admin/bulk-import", "/admin/impersonation"]);
+const mayOpenTechnical = (user: { role?: string | null; officialPosition?: string | null }, path: string) =>
+  user.role === "superadmin" || !SUPER_ADMIN_ONLY_PATHS.has(path) ||
+  (user.officialPosition === "it-manager" && !NOT_FOR_IT.has(path));
+
 type NavGroup = {
   label: string;
   items: NavItem[];
@@ -127,6 +133,7 @@ const NAV_GROUPS: NavGroup[] = [
       { module: "cards", label: "Card Queue", path: "/admin/cards", icon: IdCard },
       { module: null, label: "Membership Letter", path: "/admin/letter", icon: FileText, show: canEditLetter },
       { module: "members", label: "Members Directory", path: "/admin/members", icon: Contact },
+      { module: "members", label: "Local Councils", path: "/admin/councils", icon: Building },
       { module: "members", label: "Membership Applications", path: "/admin/membership-applications", icon: Users },
     ],
   },
@@ -164,7 +171,7 @@ const NAV_GROUPS: NavGroup[] = [
       { module: "config", label: "Workflows", path: "/admin/workflows", icon: GitBranch },
       { module: "config", label: "Forms Builder", path: "/admin/forms", icon: FileTextIcon },
       { module: "config", label: "Notifications", path: "/admin/notifications", icon: Bell },
-      { module: "config", label: "Import / Export", path: "/admin/import-export", icon: ClipboardList },
+      { module: null, label: "Bulk Import", path: "/admin/bulk-import", icon: ClipboardList, show: (u) => u?.role === "superadmin" },
       { module: "config", label: "Analytics", path: "/admin/analytics", icon: BarChart3 },
       { module: "config", label: "Feature Flags", path: "/admin/feature-flags", icon: ToggleRight },
       { module: "config", label: "I18n / Localization", path: "/admin/i18n", icon: Languages },
@@ -244,7 +251,7 @@ export default function OfficialLayout({
         items: group.items.filter(
           (item) =>
             (user.role === "superadmin" && item.path === "/admin/module-permissions") ||
-            ((user.role === "superadmin" || !SUPER_ADMIN_ONLY_PATHS.has(item.path)) &&
+            (mayOpenTechnical(user, item.path) &&
               (!item.module || moduleAccess.isModuleEnabled(item.module)) &&
               (!item.module || canAccessModule(user, item.module)) &&
               (!item.show || item.show(user)))
@@ -550,7 +557,7 @@ export default function OfficialLayout({
                 ended. Contact the Super Admin to renew.
               </div>
             )}
-          {user && user.role !== "superadmin" && SUPER_ADMIN_ONLY_PATHS.has(location.split("?")[0]) ? (
+          {user && !mayOpenTechnical(user, location.split("?")[0]) ? (
             <div className="mx-auto max-w-3xl py-16 text-center" role="status">
               <h1 className="text-xl font-semibold text-[#1B355E]">Super admin only</h1>
               <p className="mt-2 text-sm text-[#66788D]">

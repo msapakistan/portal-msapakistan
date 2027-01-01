@@ -5,18 +5,24 @@ import { moduleEditProcedure, officialModuleProcedure, publicProcedure, router, 
 import { logAuditForUser } from "./config/auditService";
 import * as accounts from "./services/memberAccountService";
 import * as invitations from "./services/memberInvitationService";
+import { councilFor, membershipIdIssuer } from "./services/localCouncilService";
 import { planMemberImport } from "./services/memberImport";
 
-const listInput = z.object({ text: z.string().min(1).max(5_000_000) });
+const listInput = z.object({
+  text: z.string().min(1).max(5_000_000),
+  /** Give members without an ID the next free one of their council. */
+  assignIds: z.boolean().default(false),
+});
 /** Importing is the super admin's job, and only while they have it switched on. */
-const importProcedure = superAdminProcedure.use(({ next }) => {
+export const importProcedure = superAdminProcedure.use(({ next }) => {
   if (!invitations.getInvitationSettings().importEnabled) {
     throw new TRPCError({ code: "FORBIDDEN", message: "Member import is switched off." });
   }
   return next();
 });
 
-const plan = (text: string) => planMemberImport(text, accounts.findUserByIdentity);
+const plan = ({ text, assignIds }: z.infer<typeof listInput>) =>
+  planMemberImport(text, accounts.findUserByIdentity, { councilFor, issuer: assignIds ? membershipIdIssuer : undefined });
 
 export const memberInvitesRouter = router({
   /** For the public pages: is the membership form open? */
@@ -24,11 +30,11 @@ export const memberInvitesRouter = router({
 
   overview: officialModuleProcedure("members").query(() => invitations.listInvitations()),
 
-  previewImport: importProcedure.input(listInput).mutation(({ input }) => plan(input.text)),
+  previewImport: importProcedure.input(listInput).mutation(({ input }) => plan(input)),
 
   /** Creates the accounts. Sends nothing. */
   runImport: importProcedure.input(listInput).mutation(({ ctx, input }) => {
-    const checked = plan(input.text);
+    const checked = plan(input);
     if (checked.error) throw new TRPCError({ code: "BAD_REQUEST", message: checked.error });
     const members = checked.rows.filter(r => r.outcome === "create").map(r => r.member);
     const ids = accounts.createImportedMembers(members);

@@ -27,6 +27,13 @@ import type {
   User,
 } from "../../drizzle/schema";
 import { createHmac, randomBytes, timingSafeEqual } from "crypto";
+import {
+  isLocalPosition,
+  OFFICIAL_POSITION_LABELS,
+  OFFICIAL_POSITIONS,
+  POSITION_MODULE_MAP,
+  type OfficialPosition,
+} from "@shared/officialPositions";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -54,6 +61,9 @@ const log = childLogger("MemberAccount");
 // ============================================================================
 // Types
 // ============================================================================
+
+export { OFFICIAL_POSITIONS, OFFICIAL_POSITION_LABELS };
+export type { OfficialPosition };
 
 type StoredUser = User;
 type StoredDocument = Document;
@@ -396,40 +406,6 @@ export function recordLastSignIn(userId: number) {
 // the super admin can also open any module for any official so work can be
 // delegated when someone is absent.
 
-/** Positions an official account can hold — per bylaws §9.1 */
-export const OFFICIAL_POSITIONS = [
-  // Executive Board (§9.1.1) — 9 positions
-  "president",
-  "vpi",
-  "vpe",
-  "vpa",
-  "vpcb",
-  "vpm",
-  "vpf",
-  "vpprc",
-  // Supervising Council (§9.3)
-  "supco",
-  // Team of Officials (§9.1.4) — 7 positions
-  "npo",
-  "norp",
-  "nora",
-  "nome",
-  "nore",
-  "neo",
-  "nowa",
-  // LC/CI positions
-  "lc-president",
-  "lc-vpa",
-  "lc-vpf",
-  "lc-secretary",
-  "ci-coordinator",
-  // Legacy
-  "admin",
-  "superadmin",
-  "official",
-] as const;
-export type OfficialPosition = (typeof OFFICIAL_POSITIONS)[number];
-
 /**
  * Module keys the super admin can grant to any official. The key "officials"
  * (the management page itself) is reserved for the super admin and can never
@@ -442,35 +418,22 @@ export const OFFICIAL_MODULES = [
   "interviews",
   "lifecycle",
   "members",
+  "dashboard",
+  "activities",
+  "events",
+  "elections",
+  "finance",
+  "documents",
+  "communications",
+  "plenary",
+  "nef-nrf",
+  "modules",
+  "governance",
+  "governance-config",
+  "cards",
+  "audit",
 ] as const;
 export type OfficialModule = (typeof OFFICIAL_MODULES)[number];
-
-export const OFFICIAL_POSITION_LABELS: Record<OfficialPosition, string> = {
-  president: "National President",
-  vpi: "Vice-President for Internal Affairs",
-  vpe: "Vice-President for External Affairs",
-  vpa: "Vice-President for Activities",
-  vpcb: "Vice-President for Capacity Building",
-  vpm: "Vice-President for Members (Secretary General)",
-  vpf: "Vice-President for Finances",
-  vpprc: "Vice-President for Public Relations & Communication",
-  supco: "Supervising Council Member",
-  npo: "National Public Health Officer (SCOPH)",
-  norp: "National Officer on Human Rights & Peace (SCORP)",
-  nora: "National Officer for Sexual and Reproductive Health & Rights, including HIV & AIDS (SCORA)",
-  nome: "National Officer on Medical Education (SCOME)",
-  nore: "National Officer on Research Exchange (SCORE)",
-  neo: "National Exchange Officer (SCOPE)",
-  nowa: "National Officer for Social Welfare & Advocacy (SCOWA)",
-  "lc-president": "Local Council President",
-  "lc-vpa": "Local VPA",
-  "lc-vpf": "Local VPF",
-  "lc-secretary": "Local Secretary",
-  "ci-coordinator": "Coordinator Institute Coordinator",
-  admin: "Admin",
-  superadmin: "Super Admin",
-  official: "Official",
-};
 
 export const OFFICIAL_MODULE_LABELS: Record<string, string> = {
   dashboard: "Dashboard",
@@ -507,26 +470,6 @@ export function isOfficialRole(role: string | null | undefined): boolean {
  * official module; officials only see exactly what the super admin granted
  * them via moduleAccess.
  */
-/** Position → module mapping per bylaws §11.5, §11.8, §11.9, §12.1 */
-const POSITION_MODULE_MAP: Record<string, string[]> = {
-  president: ["dashboard", "activities", "events", "elections", "finance", "documents", "communications", "plenary", "nef-nrf", "config", "modules", "governance", "governance-config", "lifecycle", "cards", "audit"],
-  vpa: ["activities", "nef-nrf", "events"],
-  vpf: ["finance"],
-  vpprc: ["communications", "documents"],
-  vpi: ["lifecycle", "officials", "governance"],
-  vpe: ["communications"],
-  vpcb: ["activities"],
-  vpm: ["documents", "governance", "members"],
-  supco: ["dashboard", "activities", "events", "elections", "finance", "documents", "communications", "plenary", "nef-nrf", "config", "modules", "governance", "governance-config", "lifecycle", "cards", "audit"],
-  npo: ["activities"], // SCOPH
-  norp: ["activities"], // SCORP
-  nora: ["activities"], // SCORA
-  nome: ["activities"], // SCOME
-  nore: ["activities"], // SCORE
-  neo: ["activities"], // SCOPE
-  nowa: ["activities"], // SCOWA
-};
-
 export function canAccessModule(
   user: Pick<StoredUser, "role" | "moduleAccess" | "officialPosition" | "termEnd"> | null | undefined,
   module: string
@@ -541,6 +484,8 @@ export function canAccessModule(
       canAccessSingleModule(user, "cards")
     );
   }
+  // The NEF/NRF API checks "nef"; positions and grants say "nef-nrf".
+  if (module === "nef") module = "nef-nrf";
   return canAccessSingleModule(user, module);
 }
 
@@ -637,6 +582,16 @@ export type CreateOfficialResult =
     }
   | { ok: false; error: string };
 
+/** Why this LC position can't be given: each council has one person per position. */
+export function localPositionProblem(position: string | null | undefined, localCouncil: string | null | undefined, exceptId?: number): string | null {
+  if (!isLocalPosition(position)) return null;
+  if (!localCouncil?.trim()) return "Choose the local council for this position.";
+  const holder = Array.from(usersById.values()).find(
+    (u) => u.id !== exceptId && u.active !== false && isOfficialRole(u.role) && u.officialPosition === position && keyOf(u.localCouncil ?? "") === keyOf(localCouncil)
+  );
+  return holder ? `${holder.name || holder.email} already holds this position in ${localCouncil.trim()}. Disable that account first.` : null;
+}
+
 /**
  * Provision an official account. Only the super admin may call this (enforced
  * in the router). An existing account with the same email is re-provisioned
@@ -649,6 +604,8 @@ export function createOfficial(
   const email = input.email.trim().toLowerCase();
   if (!email) return { ok: false, error: "Email is required." };
   const existing = findUserByIdentity(email);
+  const taken = localPositionProblem(input.position, input.localCouncil, existing?.id);
+  if (taken) return { ok: false, error: taken };
   if (existing && existing.role === "user") {
     return {
       ok: false,
@@ -670,7 +627,7 @@ export function createOfficial(
   const base = {
     email,
     name: input.name.trim(),
-    role: input.role ?? "official",
+    role: input.position === "admin" ? "admin" as const : input.role ?? "official",
     officialPosition: input.position,
     domain: input.domain?.trim() || null,
     localCouncil: input.localCouncil?.trim() || null,
@@ -719,6 +676,9 @@ export function updateOfficial(
     ...user,
     name: fields.name?.trim() || user.name,
     officialPosition: fields.position ?? user.officialPosition,
+    // Administrator is an account type of its own, so moving in or out of it changes the role.
+    role: !fields.position || fields.position === user.officialPosition || user.role === "superadmin" ? user.role
+      : fields.position === "admin" ? "admin" : user.officialPosition === "admin" ? "official" : user.role,
     domain:
       fields.domain === undefined ? user.domain : fields.domain?.trim() || null,
     localCouncil:
@@ -1491,6 +1451,16 @@ export function changeMemberEmail(
   indexUser({ ...user, email, setupTokenHash: null, setupTokenExpiresAt: null, updatedAt: new Date() });
   persistStore();
   return linkCancelled && !user.passwordHash ? "changed-link-cancelled" : "changed";
+}
+
+/** How many members each local council has, by council name in lower case. */
+export function countMembersByCouncil(): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const u of Array.from(usersById.values())) {
+    if ((u.role ?? "user") !== "user" || !u.localCouncil) continue;
+    counts.set(keyOf(u.localCouncil), (counts.get(keyOf(u.localCouncil)) ?? 0) + 1);
+  }
+  return counts;
 }
 
 export function allMembershipIds(): string[] {

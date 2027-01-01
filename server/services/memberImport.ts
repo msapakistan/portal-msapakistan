@@ -5,9 +5,10 @@
  * Nothing here writes: the same check runs for the preview and again when the
  * import is confirmed.
  */
+import { councilName, type LocalCouncilEntry } from "@shared/localCouncils";
 
 export type ImportField =
-  | "membershipId" | "name" | "email" | "personalEmail" | "phone" | "institution"
+  | "membershipId" | "otherInstitution" | "name" | "email" | "personalEmail" | "phone" | "institution"
   | "localCouncil" | "discipline" | "yearOfStudy" | "graduationYear" | "joinDate" | "status";
 
 export type ImportedMember = {
@@ -42,18 +43,19 @@ export type ImportPlan = {
 export const MAX_IMPORT_ROWS = 5_000;
 
 const HEADINGS: Record<ImportField, string[]> = {
-  membershipId: ["membershipid", "memberid", "membershipno", "membershipnumber", "memberno", "msapid", "id"],
+  membershipId: ["membershipid", "memberid", "membershipno", "membershipnumber", "memberno", "msapid", "memid", "id"],
+  otherInstitution: ["ifyouselectedotherpleasespecifynameofyourinstitute", "otherinstitute"],
   name: ["name", "fullname", "membername", "studentname"],
   email: ["email", "emailaddress", "emailid", "registeredemail", "universityemail"],
   personalEmail: ["personalemail", "personalemailaddress", "alternateemail"],
   phone: ["phone", "phonenumber", "contact", "contactnumber", "contactno", "mobile", "mobilenumber", "whatsapp", "whatsappnumber"],
-  institution: ["institution", "institute", "college", "university", "medicalcollege", "collegename", "institutename"],
-  localCouncil: ["localcouncil", "council", "lc", "localcouncilname"],
-  discipline: ["discipline", "courseofstudy", "course", "degree", "program", "programme"],
-  yearOfStudy: ["yearofstudy", "year", "currentyear", "studyyear"],
-  graduationYear: ["graduationyear", "graduation", "graduationdate", "yearofgraduation", "expectedgraduation", "expectedgraduationyear"],
-  joinDate: ["joined", "joindate", "joiningdate", "dateofjoining", "membershipstartdate", "startdate", "membersince"],
-  status: ["status", "membershipstatus"],
+  institution: ["institution", "institute", "college", "university", "medicalcollege", "collegename", "institutename", "nameofcurrentinstitute"],
+  localCouncil: ["localcouncil", "council", "lc", "localcouncilname", "lcname"],
+  discipline: ["discipline", "courseofstudy", "course", "degree", "program", "programme", "courseofstudylevelofpractice"],
+  yearOfStudy: ["yearofstudy", "year", "currentyear", "studyyear", "classyear"],
+  graduationYear: ["graduationyear", "graduation", "graduationdate", "yearofgraduation", "expectedgraduation", "expectedgraduationyear", "yeargrad"],
+  joinDate: ["joined", "joindate", "joiningdate", "dateofjoining", "membershipstartdate", "startdate", "membersince", "timestamp"],
+  status: ["status", "membershipstatus", "presstatus", "presidentstatus"],
 };
 
 function fieldFor(heading: string): ImportField | null {
@@ -120,13 +122,21 @@ function readGraduationYear(raw: string | undefined, notes: string[]): number | 
   return null;
 }
 
+export function parseDate(raw: string | undefined): Date | null {
+  return readDate(raw, []);
+}
+
 /** Accepts 2025-03-31 and day-first 31/03/2025. */
 function readDate(raw: string | undefined, notes: string[]): Date | null {
   const value = raw?.trim();
   if (!value) return null;
   const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(value);
   const dayFirst = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})/.exec(value);
-  const [y, m, d] = iso
+  // Apps Script writes dates like "Thu Oct 02 2025 21:21:11 GMT+0500".
+  const named = /^[A-Za-z]{3} ([A-Za-z]{3}) (\d{1,2}) (\d{4})\b/.exec(value);
+  const [y, m, d] = named
+    ? [Number(named[3]), "janfebmaraprmayjunjulaugsepoctnovdec".indexOf(named[1].toLowerCase()) / 3 + 1, Number(named[2])]
+    : iso
     ? [iso[1], iso[2], iso[3]].map(Number)
     : dayFirst
       ? [dayFirst[3], dayFirst[2], dayFirst[1]].map(Number)
@@ -139,8 +149,15 @@ function readDate(raw: string | undefined, notes: string[]): Date | null {
 
 export type AccountLookup = (identifier: string) => { membershipId: string | null; email: string | null } | undefined;
 
+export type ImportOptions = {
+  /** Fills in an empty local council from the institute. */
+  councilFor?: (...texts: Array<string | null | undefined>) => LocalCouncilEntry | null;
+  /** Given the IDs in the list, hands out new ones to rows that have none. Omit to require an ID on every row. */
+  issuer?: (taken: string[]) => (code: string, year?: number) => string;
+};
+
 /** Read the list and decide what happens to each row. */
-export function planMemberImport(input: string, findAccount: AccountLookup): ImportPlan {
+export function planMemberImport(input: string, findAccount: AccountLookup, options: ImportOptions = {}): ImportPlan {
   const table = parseTable(input);
   const headingIndex = table.findIndex(r => r.some(Boolean));
   if (headingIndex < 0) return { error: "The list is empty.", columns: [], rows: [] };
@@ -153,7 +170,7 @@ export function planMemberImport(input: string, findAccount: AccountLookup): Imp
     return { heading, field };
   });
   const missing = [
-    !used.has("membershipId") && "Membership ID",
+    !used.has("membershipId") && !options.issuer && "Membership ID",
     !used.has("name") && "Name",
     !used.has("email") && !used.has("personalEmail") && "Email",
   ].filter(Boolean);
@@ -173,6 +190,8 @@ export function planMemberImport(input: string, findAccount: AccountLookup): Imp
     return { error: `The list has ${body.length} rows. Import at most ${MAX_IMPORT_ROWS} at a time.`, columns, rows: [] };
   }
 
+  const idColumn = columns.findIndex(c => c.field === "membershipId");
+  const nextId = options.issuer?.(body.map(r => r.cells[idColumn] ?? "").filter(Boolean));
   const seenIds = new Map<string, number>();
   const seenEmails = new Map<string, number>();
   const rows = body.map(({ cells, row }): ImportRow => {
@@ -193,7 +212,11 @@ export function planMemberImport(input: string, findAccount: AccountLookup): Imp
       joinDate: readDate(value.joinDate, notes),
     };
 
-    if (!member.membershipId) problems.push("Membership ID is missing");
+    if (/^other\b/i.test(member.institution ?? "") && text(value.otherInstitution)) member.institution = text(value.otherInstitution);
+    const council = options.councilFor?.(member.localCouncil, member.institution) ?? null;
+    if (council && !member.localCouncil) member.localCouncil = councilName(council);
+    if (!member.membershipId && !nextId) problems.push("Membership ID is missing");
+    else if (!member.membershipId && !council) problems.push("No membership ID, and no local council in the list matches the institute");
     if (!member.name) problems.push("Name is missing");
     if (!member.email) problems.push("Email is missing");
     else if (!EMAIL.test(member.email)) problems.push("Email is not valid");
@@ -209,8 +232,14 @@ export function planMemberImport(input: string, findAccount: AccountLookup): Imp
     else if (member.email) seenEmails.set(member.email, row);
 
     const byId = id ? findAccount(member.membershipId) : undefined;
-    if (!firstId && byId) return { row, outcome: "exists", notes: ["Already has an account; not changed"], member };
-    if (member.email && findAccount(member.email)) problems.push("Email is already used by another account");
+    const byEmail = member.email ? findAccount(member.email) : undefined;
+    if (!firstId && (byId || (!id && byEmail))) return { row, outcome: "exists", notes: ["Already has an account; not changed"], member };
+    if (byEmail) problems.push("Email is already used by another account");
+    // Last, so that rows left out don't use up a number.
+    if (!problems.length && !member.membershipId && nextId && council) {
+      member.membershipId = nextId(council.code, member.joinDate?.getUTCFullYear());
+      notes.push(`Gets the new ID ${member.membershipId}`);
+    }
 
     return { row, outcome: problems.length ? "problem" : "create", notes: [...problems, ...notes], member };
   });

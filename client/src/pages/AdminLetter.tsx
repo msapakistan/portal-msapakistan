@@ -541,7 +541,7 @@ function DesignPanels({ draft, set, store }: { draft: LetterDesign; set: (patch:
         </div>
         <Field label="Seal at the bottom" hint="Shown when there are one or two officials.">
           <select value={draft.sealStyle} onChange={(e) => set({ sealStyle: e.target.value as LetterDesign["sealStyle"] })} className="h-9 w-full rounded-md border border-input bg-white px-2 text-sm">
-            <option value="faint">Faint seal in the paper</option>
+            <option value="faint">Grey seal in the paper</option>
             <option value="gold">Golden seal here too</option>
           </select>
         </Field>

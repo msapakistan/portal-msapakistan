@@ -18,6 +18,9 @@ import {
 } from "@/components/ui/alert-dialog";
 import { AlertTriangle, Copy, Download, Mail, Search, Upload } from "lucide-react";
 import { toast } from "sonner";
+import { MEMBERSHIP_ID_EXAMPLE } from "@shared/localCouncils";
+import { SpreadsheetInput } from "@/components/SpreadsheetInput";
+import { downloadCsv } from "@/lib/readSpreadsheet";
 
 // Import existing members, then send each one a link to choose a password.
 // Importing never sends anything; see server/services/memberInvitationService.ts.
@@ -33,21 +36,13 @@ const STATUS = {
 } as const;
 type Status = keyof typeof STATUS;
 
-const TEMPLATE =
-  "Membership ID,Full name,Email,Phone,Institution,Local council,Discipline,Year of study,Graduation year,Join date\r\n" +
-  "MSAP-0001,Example Member,member@example.com,03001234567,Example Medical College,Example Local Council,MBBS,3rd Year,2028,31/03/2025\r\n";
+const EXAMPLE = [
+  ["Membership ID", "Full name", "Email", "Phone", "Institution", "Local council", "Discipline", "Year of study", "Graduation year", "Join date"],
+  [MEMBERSHIP_ID_EXAMPLE, "Example Member", "member@example.com", "03001234567", "Example Medical College", "Example Local Council", "MBBS", "3rd Year", "2028", "31/03/2026"],
+];
 
 const PAGE_SIZE = 50;
 const MAX_LISTED = 100;
-
-function downloadTemplate() {
-  const url = URL.createObjectURL(new Blob([TEMPLATE], { type: "text/csv" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "member-list-template.csv";
-  a.click();
-  URL.revokeObjectURL(url);
-}
 
 export default function AdminMemberInvites() {
   const { user, loading } = useAuth();
@@ -60,6 +55,7 @@ export default function AdminMemberInvites() {
   });
 
   const [text, setText] = useState("");
+  const [assignIds, setAssignIds] = useState(false);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<"all" | Status>("all");
   const [page, setPage] = useState(0);
@@ -143,19 +139,6 @@ export default function AdminMemberInvites() {
   const retry = counts.expired + counts.failed;
   const daysFor = (n: number) => Math.max(1, Math.ceil(n / dailyLimit));
 
-  const readFile = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    if (/\.xlsx?$/i.test(file.name)) {
-      toast.error("Save the sheet as CSV first, or copy the cells and paste them below.");
-      return;
-    }
-    const content = await file.text();
-    setText(content);
-    preview.mutate({ text: content });
-  };
-
   return (
     <div className="space-y-6 py-6">
       <div>
@@ -175,31 +158,19 @@ export default function AdminMemberInvites() {
             </div>
           </div>
           <CardDescription>
-            {importEnabled ? <>Copy the cells from Excel or Google Sheets, including the heading row, and paste them here. Membership ID, name and email are required. Importing sends no emails.</> : "Turn this on when you want to add a member list, and off again when you are done."}
+            {importEnabled ? <>Choose your Excel or CSV file, or paste the cells with their heading row. Membership ID, name and email are required. Importing sends no emails.</> : "Turn this on when you want to add a member list, and off again when you are done."}
           </CardDescription>
         </CardHeader>
         {importEnabled && <CardContent className="space-y-4">
-          <Textarea
-            aria-label="Member list"
-            value={text}
-            onChange={e => { setText(e.target.value); preview.reset(); }}
-            placeholder="Paste the member list here"
-            className="max-h-60 min-h-32 font-mono text-xs"
-          />
-          <div className="flex flex-wrap gap-2">
-            <Button className="bg-[#138A73] text-white hover:bg-[#106E5B]" disabled={!text.trim() || preview.isPending} onClick={() => preview.mutate({ text })}>
-              {preview.isPending ? "Checking…" : "Check list"}
-            </Button>
-            <Button variant="outline" asChild>
-              <label className="cursor-pointer">
-                <Upload className="mr-1 h-4 w-4" aria-hidden /> Choose CSV file
-                <input type="file" accept=".csv,.tsv,.txt,.xlsx,.xls" className="sr-only" onChange={readFile} />
-              </label>
-            </Button>
-            <Button variant="ghost" onClick={downloadTemplate}>
+          <div className="flex items-start gap-2 text-sm text-[#1B355E]">
+            <input id="assign-ids" type="checkbox" className="mt-1 accent-[#106E5B]" checked={assignIds} onChange={e => { setAssignIds(e.target.checked); preview.reset(); }} />
+            <label htmlFor="assign-ids">Give members without an ID the next free one of their council. <span className="text-[#5D7086]">The year comes from the join date. Use this only for a list of accepted members.</span></label>
+          </div>
+          <SpreadsheetInput label="Member list" text={text} checking={preview.isPending} onText={t => { setText(t); preview.reset(); }} onCheck={t => preview.mutate({ text: t, assignIds })}>
+            <Button type="button" variant="ghost" onClick={() => downloadCsv("member-list-example.csv", EXAMPLE)}>
               <Download className="mr-1 h-4 w-4" aria-hidden /> Example file
             </Button>
-          </div>
+          </SpreadsheetInput>
 
           {plan?.error && <p role="alert" className="text-sm text-red-700">{plan.error}</p>}
           {plan && !plan.error && (
@@ -219,7 +190,7 @@ export default function AdminMemberInvites() {
                   {problems.length + withNotes.length > MAX_LISTED && <li>and {problems.length + withNotes.length - MAX_LISTED} more</li>}
                 </ul>
               )}
-              <Button className="bg-[#138A73] text-white hover:bg-[#106E5B]" disabled={!toCreate || runImport.isPending} onClick={() => runImport.mutate({ text })}>
+              <Button className="bg-[#138A73] text-white hover:bg-[#106E5B]" disabled={!toCreate || runImport.isPending} onClick={() => runImport.mutate({ text, assignIds })}>
                 {runImport.isPending ? "Creating accounts…" : `Create ${toCreate} account(s)`}
               </Button>
               {problems.length > 0 && <p className="text-[#5D7086]">Rows with a problem are left out. Fix them in your sheet and import again; existing accounts are not changed.</p>}

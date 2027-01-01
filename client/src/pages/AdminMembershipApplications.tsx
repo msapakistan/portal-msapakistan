@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { CheckCircle2, ExternalLink, Loader2, Search, UserRound, XCircle } from "lucide-react";
+import { MEMBERSHIP_ID_EXAMPLE } from "@shared/localCouncils";
 import { trpc } from "@/lib/trpc";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,7 +24,7 @@ export default function AdminMembershipApplications() {
   const approve = trpc.admin.membershipApplications.approve.useMutation({
     onSuccess: async () => {
       toast.success("Application verified. The account setup email has been queued.");
-      await utils.admin.membershipApplications.list.invalidate();
+      await Promise.all([utils.admin.membershipApplications.list.invalidate(), utils.admin.members.directory.nextMembershipId.invalidate()]);
     },
     onError: (error) => toast.error(error.message),
   });
@@ -40,7 +41,7 @@ export default function AdminMembershipApplications() {
   const submitApproval = (event: FormEvent<HTMLFormElement>, applicationId: number) => {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
-    const membershipId = String(formData.get("membershipId") || "").trim();
+    const membershipId = String(formData.get("membershipId") || "").trim().toUpperCase();
     const notes = String(formData.get("notes") || "").trim();
     if (!membershipId) {
       toast.error("Enter a membership ID before verifying this application.");
@@ -163,7 +164,7 @@ export default function AdminMembershipApplications() {
                 </div>
 
                 <form className="grid gap-3 rounded-xl border border-[#D9E4E1] bg-[#F7FAF9] p-4 md:grid-cols-[1fr_1fr_auto]" onSubmit={(event) => submitApproval(event, application.id)}>
-                  <Input name="membershipId" required maxLength={50} placeholder="Assign membership ID" aria-label={`Membership ID for ${application.fullName}`} />
+                  <MembershipIdInput name={application.fullName} council={application.recruitmentLocalCouncil ?? null} institute={application.institute} />
                   <Input name="notes" maxLength={1000} placeholder="Verification notes (optional)" aria-label={`Verification notes for ${application.fullName}`} />
                   <Button type="submit" disabled={approve.isPending} className="bg-[#106E5B] text-white hover:bg-[#0B594A]">
                     {approve.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}
@@ -189,6 +190,18 @@ export default function AdminMembershipApplications() {
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Starts with the council's next free ID, which the reviewer can change. */
+function MembershipIdInput({ name, council, institute }: { name: string; council: string | null; institute: string }) {
+  const next = trpc.admin.members.directory.nextMembershipId.useQuery({ localCouncil: council, institution: institute }, { retry: false });
+  const [typed, setTyped] = useState<string | null>(null);
+  return (
+    <div className="space-y-1">
+      <Input name="membershipId" required maxLength={50} value={typed ?? next.data?.membershipId ?? ""} onChange={(e) => setTyped(e.target.value)} placeholder={MEMBERSHIP_ID_EXAMPLE} aria-label={`Membership ID for ${name}`} />
+      {next.data && !next.data.council && <p className="text-xs text-[#5D7086]">No council in the list matches this institute, so type the ID.</p>}
     </div>
   );
 }

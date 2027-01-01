@@ -4,7 +4,6 @@ import { isSuperAdmin } from "@/_core/access";
 import {
   OFFICIAL_MODULES,
   OFFICIAL_MODULE_LABELS,
-  OFFICIAL_POSITIONS,
   OFFICIAL_POSITION_LABELS,
 } from "@/_core/access";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -15,7 +14,9 @@ import { Badge } from "@/components/ui/badge";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -33,6 +34,8 @@ import {
 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { useLocation } from "wouter";
+import { ACCOUNT_TYPES, accountTypeOf, isLocalPosition, POSITION_MODULE_MAP, type OfficialPosition } from "@shared/officialPositions";
+import { Link } from "wouter";
 import { AccessDenied } from "@/components/AccessDenied";
 
 type Official = {
@@ -109,10 +112,12 @@ export default function OfficialsManagement() {
   const [showCreate, setShowCreate] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [position, setPosition] = useState<string>(OFFICIAL_POSITIONS[0]);
+  const [position, setPosition] = useState<string>(ACCOUNT_TYPES[0].positions[0]);
   const [domain, setDomain] = useState("");
   const [localCouncil, setLocalCouncil] = useState("");
-  const [role, setRole] = useState<"official" | "admin">("official");
+  const [typeId, setTypeId] = useState(ACCOUNT_TYPES[0].id);
+  const accountType = ACCOUNT_TYPES.find((t) => t.id === typeId);
+  const councils = trpc.admin.councils.list.useQuery(undefined, { enabled: isSuperAdmin(user?.role) });
   const [modules, setModules] = useState<string[]>([]);
   const [createdLink, setCreatedLink] = useState<string | null>(null);
 
@@ -155,11 +160,10 @@ export default function OfficialsManagement() {
     createOfficial.mutate({
       name: name.trim(),
       email: email.trim(),
-      position: position as (typeof OFFICIAL_POSITIONS)[number],
+      position: position as OfficialPosition,
       domain: domain.trim() || undefined,
-      localCouncil: localCouncil.trim() || undefined,
-      role,
-      moduleAccess: modules,
+      localCouncil: isLocalPosition(position) ? localCouncil : undefined,
+      moduleAccess: position === "admin" ? [] : modules,
     });
   };
 
@@ -216,10 +220,9 @@ export default function OfficialsManagement() {
             Officials Management
           </h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-white/80">
-            Provision official accounts (SUPCO, National President, Vice
-            Presidents, Local Council Presidents) and open the modules each one
-            can use. There is no self sign-up — access is granted here, and it
-            is always revocable.
+            Add accounts for local councils, the National Team, EB, TO, SupCo, the
+            IT Manager and administrators, and open the modules each one can use.
+            Your own Super Administrator account stays above all of them.
           </p>
         </div>
       </div>
@@ -260,30 +263,37 @@ export default function OfficialsManagement() {
                 <Input id="off-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="official@msapakistan.org" className="h-10" />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="officials-management-position" className="text-xs font-bold text-[#1B355E]">Position</Label>
-                <Select value={position} onValueChange={setPosition}>
-                  <SelectTrigger id="officials-management-position" className="h-10">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {OFFICIAL_POSITIONS.map((p) => (
-                      <SelectItem key={p} value={p}>{OFFICIAL_POSITION_LABELS[p]}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1.5">
                 <Label htmlFor="officials-management-account-type" className="text-xs font-bold text-[#1B355E]">Account type</Label>
-                <Select value={role} onValueChange={(v) => setRole(v as "official" | "admin")}>
-                  <SelectTrigger id="officials-management-account-type" className="h-10">
+                <Select value={typeId} onValueChange={(v) => { setTypeId(v); setPosition(ACCOUNT_TYPES.find((t) => t.id === v)?.positions[0] ?? ""); setDomain(""); }}>
+                  <SelectTrigger id="officials-management-account-type" className="h-10 w-full">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="official">Official (granted modules)</SelectItem>
-                    <SelectItem value="admin">Admin (all modules)</SelectItem>
+                    <SelectItem value="member">General Member</SelectItem>
+                    {ACCOUNT_TYPES.map((t) => <SelectItem key={t.id} value={t.id}>{t.label}</SelectItem>)}
                   </SelectContent>
                 </Select>
+                {accountType && <p className="text-xs text-[#5D7086]">{accountType.hint}</p>}
               </div>
+              {accountType && accountType.positions.length > 1 && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="officials-management-position" className="text-xs font-bold text-[#1B355E]">Position</Label>
+                  <Select value={position} onValueChange={setPosition}>
+                    <SelectTrigger id="officials-management-position" className="h-10 w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {accountType.positions.map((p) => <SelectItem key={p} value={p}>{OFFICIAL_POSITION_LABELS[p]}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+              {position === "national-team" && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="off-team" className="text-xs font-bold text-[#1B355E]">Role in the team</Label>
+                  <Input id="off-team" value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="e.g. Publications Director" className="h-10" />
+                </div>
+              )}
               {["vpi", "vpe", "vpa", "vpcb", "vpm", "vpf", "vpprc"].includes(position) && (
                 <div className="space-y-1.5">
                   <Label htmlFor="off-domain" className="text-xs font-bold text-[#1B355E]">Domain</Label>
@@ -307,17 +317,22 @@ export default function OfficialsManagement() {
                   </Select>
                 </div>
               )}
-              {position === "lc-president" && (
+              {isLocalPosition(position) && (
                 <div className="space-y-1.5">
-                  <Label htmlFor="off-council" className="text-xs font-bold text-[#1B355E]">Local Council</Label>
-                  <Input id="off-council" value={localCouncil} onChange={(e) => setLocalCouncil(e.target.value)} placeholder="MSA-Pakistan KEMU LC" className="h-10" />
+                  <Label htmlFor="off-council" className="text-xs font-bold text-[#1B355E]">Local council</Label>
+                  <CouncilSelect id="off-council" value={localCouncil} onChange={setLocalCouncil} councils={councils.data ?? []} />
                 </div>
               )}
             </div>
 
-            <div>
+            {typeId === "member" && (
+              <p className="rounded-xl border border-[#BBD8CF] bg-[#E7F4F0] p-4 text-sm text-[#0B4E40]">
+                Members are not added here, because each one needs a membership ID. Add them in <Link href="/admin/member-invites" className="font-semibold underline">Import &amp; Invite Members</Link>, or approve their form in <Link href="/admin/membership-applications" className="font-semibold underline">Membership Applications</Link>.
+              </p>
+            )}
+            {accountType && position !== "admin" && <div>
               <p className="mb-2 text-xs font-bold uppercase tracking-wider text-[#5D7086]">
-                Modules to open for this official
+                Extra modules to open for this official
               </p>
               <div className="flex flex-wrap gap-2">
                 {OFFICIAL_MODULES.map((m) => (
@@ -339,7 +354,7 @@ export default function OfficialsManagement() {
                   </label>
                 ))}
               </div>
-            </div>
+            </div>}
 
             {createdLink && (
               <div className="rounded-xl border border-[#BBD8CF] bg-[#E7F4F0] p-4">
@@ -370,7 +385,7 @@ export default function OfficialsManagement() {
             <div className="flex gap-3">
               <Button
                 type="submit"
-                disabled={createOfficial.isPending}
+                disabled={createOfficial.isPending || !accountType || (isLocalPosition(position) && !localCouncil)}
                 className="h-10 bg-[#1B355E] px-5 text-white transition-colors hover:bg-[#294A78] disabled:opacity-60"
               >
                 {createOfficial.isPending ? (
@@ -420,6 +435,7 @@ export default function OfficialsManagement() {
             {items.map((official) => (
               <OfficialRow
                 key={official.id}
+                councils={councils.data ?? []}
                 official={official}
                 open={openRow === official.id}
                 onToggle={() => setOpenRow(openRow === official.id ? null : official.id)}
@@ -441,6 +457,7 @@ export default function OfficialsManagement() {
 }
 
 function OfficialRow({
+  councils,
   official,
   open,
   onToggle,
@@ -451,6 +468,7 @@ function OfficialRow({
   resetLink,
   busy,
 }: {
+  councils: { name: string }[];
   official: Official;
   open: boolean;
   onToggle: () => void;
@@ -464,7 +482,7 @@ function OfficialRow({
   // The super admin is above all positions: only the name and password apply.
   const isSuper = official.role === "superadmin";
   const [nameDraft, setNameDraft] = useState(official.name ?? "");
-  const [positionDraft, setPositionDraft] = useState(official.officialPosition ?? OFFICIAL_POSITIONS[0]);
+  const [positionDraft, setPositionDraft] = useState(official.officialPosition ?? "national-team");
   const [domainDraft, setDomainDraft] = useState(official.domain ?? "");
   const [councilDraft, setCouncilDraft] = useState(official.localCouncil ?? "");
   const [moduleDraft, setModuleDraft] = useState<string[]>(
@@ -493,12 +511,13 @@ function OfficialRow({
                   {official.officialPosition
                     ? OFFICIAL_POSITION_LABELS[official.officialPosition]
                     : "Official"}
+                  {accountTypeOf(official.officialPosition) && !["supco", "admin", "it-manager"].includes(official.officialPosition!) ? `, ${accountTypeOf(official.officialPosition)!.label}` : ""}
                 </Badge>
               )}
               {isSuper && (
                 <Badge className="border-0 bg-[#0E2547] text-[10px] text-white">Super Admin</Badge>
               )}
-              {official.role === "admin" && (
+              {official.role === "admin" && official.officialPosition !== "admin" && (
                 <Badge className="border-0 bg-[#7A5C1E] text-[10px] text-white">Admin</Badge>
               )}
               <span
@@ -526,7 +545,7 @@ function OfficialRow({
                 </span>
               ) : official.moduleAccess.length === 0 ? (
                 <span className="text-[10px] font-semibold text-[#B9C6D0]">
-                  No modules opened
+                  {official.role === "admin" || POSITION_MODULE_MAP[official.officialPosition ?? ""] ? "No extra modules opened" : "No modules opened"}
                 </span>
               ) : (
                 official.moduleAccess.map((m) => (
@@ -577,8 +596,11 @@ function OfficialRow({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {OFFICIAL_POSITIONS.map((p) => (
-                    <SelectItem key={p} value={p}>{OFFICIAL_POSITION_LABELS[p]}</SelectItem>
+                  {ACCOUNT_TYPES.map((t) => (
+                    <SelectGroup key={t.id}>
+                      <SelectLabel>{t.label}</SelectLabel>
+                      {t.positions.map((p) => <SelectItem key={p} value={p}>{OFFICIAL_POSITION_LABELS[p]}</SelectItem>)}
+                    </SelectGroup>
                   ))}
                 </SelectContent>
               </Select>
@@ -594,12 +616,7 @@ function OfficialRow({
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="officials-management-local-council" className="text-xs font-bold text-[#1B355E]">Local Council</Label>
-              <Input id="officials-management-local-council"
-                value={councilDraft}
-                onChange={(e) => setCouncilDraft(e.target.value)}
-                placeholder="Optional"
-                className="h-10"
-              />
+              <CouncilSelect id="officials-management-local-council" value={councilDraft} onChange={setCouncilDraft} councils={councils} />
             </div>
             </>)}
           </div>
@@ -672,7 +689,7 @@ function OfficialRow({
               onClick={() =>
                 onUpdate(isSuper ? { name: nameDraft.trim() || undefined } : {
                   name: nameDraft.trim() || undefined,
-                  position: positionDraft as (typeof OFFICIAL_POSITIONS)[number],
+                  position: positionDraft as OfficialPosition,
                   domain: domainDraft.trim() || null,
                   localCouncil: councilDraft.trim() || null,
                 })
@@ -716,5 +733,17 @@ function OfficialRow({
         </div>
       )}
     </div>
+  );
+}
+
+/** Keeps a council that is no longer in the list, so saving doesn't lose it. */
+function CouncilSelect({ id, value, onChange, councils }: { id: string; value: string; onChange: (v: string) => void; councils: { name: string }[] }) {
+  const names = councils.map((c) => c.name);
+  if (value && !names.includes(value)) names.push(value);
+  return (
+    <select id={id} value={value} onChange={(e) => onChange(e.target.value)} className="h-10 w-full rounded-md border border-input bg-white px-3 text-sm">
+      <option value="">Choose a council</option>
+      {names.sort((a, b) => a.localeCompare(b)).map((n) => <option key={n} value={n}>{n}</option>)}
+    </select>
   );
 }

@@ -6,6 +6,7 @@ import {
 } from '@shared/const';
 import { initTRPC, TRPCError } from "@trpc/server";
 import superjson from "superjson";
+import { ZodError } from "zod";
 import { canAccessModule, isOfficialRole } from "../services/memberAccountService";
 import { checkRateLimit, rateLimitKey } from "./rateLimit";
 import { checkPermission } from "../config/rbac";
@@ -24,7 +25,9 @@ const t = initTRPC.context<TrpcContext>().create({
   errorFormatter: ({ shape, error }) => ({
     ...shape,
     message:
-      error instanceof TRPCError ? error.message : "Internal server error.",
+      error.cause instanceof ZodError
+        ? Array.from(new Set(error.cause.issues.map(i => i.message))).join(" ")
+        : error instanceof TRPCError ? error.message : "Internal server error.",
   }),
 });
 
@@ -85,6 +88,7 @@ const MODULE_PROCEDURE_PREFIXES: Record<string, string> = {
   cvMaker: "members",
   card: "members",
   "admin.members": "members",
+  "admin.councils": "members",
   "admin.membershipApplications": "members",
   "admin.card": "members",
   "admin.lifecycle": "members",
@@ -151,6 +155,8 @@ export function moduleForProcedurePath(path: string): string | null {
     (root === "admin" && child === "safeguarding") ||
     // The super admin must be able to read errors whatever is switched off.
     (root === "admin" && child === "errorLog") ||
+    // Super admin only, with its own on/off switch.
+    (root === "admin" && child === "bulkImport") ||
     // Members can always download their letter, so it must stay editable.
     (root === "admin" && child === "letter")
   ) {

@@ -90,7 +90,9 @@ describe("membership letter design", () => {
     const pictures = async (patch: Partial<LetterDesign>) =>
       ((await renderLetterPdf(design(patch), sampleLetterMember())).pdf.toString("latin1").match(/\/Subtype \/Image/g) ?? []).length;
     const noRibbon = { ...DEFAULT_LETTER_DESIGN.parts, ribbon: false };
-    expect(await pictures({ parts: noRibbon, sealStyle: "gold" })).toBeGreaterThan(await pictures({ parts: noRibbon, sealStyle: "faint" }));
+    const noSeal = await pictures({ parts: { ...noRibbon, seal: false } });
+    expect(await pictures({ parts: noRibbon, sealStyle: "gold" })).toBeGreaterThan(noSeal);
+    expect(await pictures({ parts: noRibbon, sealStyle: "faint" })).toBeGreaterThan(noSeal);
     const caller = as("superadmin");
     const { id } = await caller.addAsset({ kind: "image", dataUrl: PNG });
     const file = await caller.exportFile(design({ sealImage: id }));

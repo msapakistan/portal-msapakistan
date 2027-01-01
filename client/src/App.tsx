@@ -68,7 +68,8 @@ import MemberNotices from "./pages/MemberNotices";
 import AdminMembers from "./pages/AdminMembers";
 import AdminInventory from "./pages/AdminInventory";
 import AdminTravel from "./pages/AdminTravel";
-import AdminImportExport from "./pages/AdminImportExport";
+import AdminBulkImport from "./pages/AdminBulkImport";
+import AdminCouncils from "./pages/AdminCouncils";
 import AdminAnalytics from "./pages/AdminAnalytics";
 import AdminNga from "./pages/AdminNga";
 import AdminInstitutions from "./pages/AdminInstitutions";
@@ -438,9 +439,14 @@ function Router() {
           <AdminTravel />
         </OfficialLayout>
       </Route>
-      <Route path={"/admin/import-export"}>
+      <Route path={"/admin/councils"}>
         <OfficialLayout>
-          <AdminImportExport />
+          <AdminCouncils />
+        </OfficialLayout>
+      </Route>
+      <Route path={"/admin/bulk-import"}>
+        <OfficialLayout>
+          <AdminBulkImport />
         </OfficialLayout>
       </Route>
       <Route path={"/admin/analytics"}>

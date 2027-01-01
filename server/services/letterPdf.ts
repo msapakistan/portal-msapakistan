@@ -361,25 +361,8 @@ export async function renderLetterPdf(design: LetterDesign, card: MemberCardData
   if (seal && design.sealStyle === "gold") {
     goldSeal(472.3, 726, 33);
   } else if (seal) {
-    const cx = 472.3, cy = 722, r = 34;
-    doc.save().opacity(0.09);
-    doc.circle(cx, cy, r).lineWidth(0.6).strokeColor("#000000").stroke();
-    doc.circle(cx, cy, r * 0.735).lineWidth(0.6).stroke();
-    emblem(cx - 18, cy - 18, 36, (d) => doc.path(d).fill("#000000"));
-    const ring = (await getOrgFullName()).toUpperCase();
-    const size = 5.2, spacing = 0.5;
-    const total = widthOf(ring, fonts.text, size) + spacing * ring.length;
-    const baseline = r * 0.815;
-    let turn = -total / baseline / 2;
-    for (const ch of ring) {
-      const w = widthOf(ch, fonts.text, size);
-      turn += w / 2 / baseline;
-      doc.save().translate(cx, cy).rotate((turn * 180) / Math.PI);
-      put(ch, -w / 2, -baseline, fonts.text, size, "#000000");
-      doc.restore();
-      turn += (w / 2 + spacing) / baseline;
-    }
-    doc.restore();
+    // The artwork is already a light, see-through grey.
+    doc.image(path.join(MSAP_ASSETS_DIR, "bottom-seal.png"), 472.3 - 35, 724 - 35, { width: 70 });
   }
 
   if (design.footer) {

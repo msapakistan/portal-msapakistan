@@ -19,6 +19,7 @@ import {
   portalSnapshots,
 } from "../../drizzle/schema";
 import type { MemberStoreSnapshot } from "./memberAccountService";
+import { POSITION_COLUMN_VALUES, type OfficialPosition } from "@shared/officialPositions";
 import { childLogger } from "../_core/logger";
 
 const log = childLogger("MemberStoreDb");
@@ -28,7 +29,12 @@ const SETTINGS_ROW = "member-settings";
 type Settings = Pick<
   MemberStoreSnapshot,
   "nextUserId" | "nextDocId" | "nextCvEntryId" | "presidentSignatureUrl" | "privacy" | "cardValidity"
->;
+> & {
+  /** Positions the users table has no value for, by user id. */
+  positions?: Record<string, OfficialPosition>;
+};
+
+const inColumn = (position: unknown) => position == null || (POSITION_COLUMN_VALUES as readonly unknown[]).includes(position);
 
 type Row = Record<string, any>;
 type TableSpec = {
@@ -45,7 +51,8 @@ const TABLES: TableSpec[] = [
     table: users,
     key: "id",
     // cnic and membershipId are unique: "" would collide, NULL does not.
-    rows: s => s.users.map(u => ({ ...u, cnic: u.cnic || null, membershipId: u.membershipId || null })),
+    rows: s => s.users.map(u => ({ ...u, cnic: u.cnic || null, membershipId: u.membershipId || null,
+      officialPosition: inColumn(u.officialPosition) ? u.officialPosition : "official" })),
   },
   { name: "documents", table: documents, key: "id", rows: s => s.docs },
   { name: "cv_entries", table: cvEntries, key: "id", rows: s => s.cvEntries },
@@ -73,6 +80,7 @@ const settingsOf = (s: MemberStoreSnapshot): Settings => ({
   presidentSignatureUrl: s.presidentSignatureUrl,
   privacy: s.privacy,
   cardValidity: s.cardValidity,
+  positions: Object.fromEntries(s.users.flatMap(u => (inColumn(u.officialPosition) ? [] : [[u.id, u.officialPosition!]]))),
 });
 
 /**
@@ -92,6 +100,7 @@ export async function loadMemberStoreFromDb(): Promise<MemberStoreSnapshot | nul
     db.select().from(portalSnapshots).where(eq(portalSnapshots.name, SETTINGS_ROW)),
   ]);
   const settings: Partial<Settings> = settingsRows[0] ? JSON.parse(settingsRows[0].data) : {};
+  const { positions = {}, ...rest } = settings;
   const snapshot = {
     version: 1,
     savedAt: new Date().toISOString(),
@@ -99,8 +108,8 @@ export async function loadMemberStoreFromDb(): Promise<MemberStoreSnapshot | nul
     nextDocId: 1,
     nextCvEntryId: 1,
     presidentSignatureUrl: null,
-    ...settings,
-    users: userRows,
+    ...rest,
+    users: userRows.map(u => (u.officialPosition === "official" && positions[u.id] ? { ...u, officialPosition: positions[u.id] } : u)),
     docs,
     cvEntries: cv,
     lifecycleCases: cases,

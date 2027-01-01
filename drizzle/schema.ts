@@ -10,6 +10,7 @@ import {
   mysqlTable,
   index,
 } from "drizzle-orm/mysql-core";
+import type { OfficialPosition } from "../shared/officialPositions";
 import { json } from "./json";
 
 /**
@@ -84,7 +85,7 @@ export const users = mysqlTable(
       "admin",
       "superadmin",
       "official",
-    ]),
+    ]).$type<OfficialPosition>(),
     domain: varchar("domain", { length: 100 }),
     // Modules the super admin has opened for this official (empty for members).
     moduleAccess: json("moduleAccess").$type<string[]>(),

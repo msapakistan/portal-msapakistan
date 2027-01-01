@@ -167,7 +167,7 @@ export default function OfficialHome() {
               : "You have access to the modules below. Need more? Ask the Super Admin to open them for you."}
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
-            {user?.officialPosition === "lc-president" && user?.localCouncil && (
+            {user?.officialPosition?.startsWith("lc-") && user?.localCouncil && (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3 py-1 text-xs font-semibold backdrop-blur">
                 <Users className="h-3.5 w-3.5" /> {user.localCouncil}
               </span>

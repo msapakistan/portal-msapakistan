@@ -36,6 +36,7 @@ import {
   type MembershipTermination,
   type InsertMembershipTermination,
 } from "../../drizzle/schema.proxy_oath_termination";
+import { councilFor, membershipIdIssuer } from "../services/localCouncilService";
 import { logAuditEvent } from "./auditService";
 import { getConfig, getConfigNumber } from "./configService";
 import { getCurrentGovernanceVersion, getCurrentTermName } from "./termService";
@@ -311,14 +312,9 @@ export async function approveMembership(
   if (application.status === "approved") return { success: false, error: "Already approved" };
 
   // ── GENERATE MEMBERSHIP ID ────────────────────────────────────
-  const prefix = await getConfig("membership.prefix", "MSAP");
-  const termName = await getCurrentTermName();
-  const [countResult] = await db
-    .select({ count: sql<number>`count(*)` })
-    .from(users)
-    .where(eq(users.membershipStatus, "Active"));
-  const nextNum = (countResult?.count ?? 0) + 1;
-  const membershipId = `${prefix}-${termName}-${String(nextNum).padStart(4, "0")}`;
+  const council = councilFor(application.recruitmentLocalCouncil, application.institute);
+  if (!council) return { success: false, error: "No local council matches this institute, so no membership ID can be made." };
+  const membershipId = membershipIdIssuer()(council.code);
 
   // ── CREATE USER ACCOUNT ───────────────────────────────────────
   const openId = `msap-${application.cnic}-${Date.now()}`;

@@ -14,35 +14,7 @@
  *                the power to provision/delegate any official
  */
 
-/** Positions — per bylaws §9.1 */
-export const OFFICIAL_POSITIONS = [
-  // Executive Board (§9.1.1)
-  "president",
-  "vpi",
-  "vpe",
-  "vpa",
-  "vpcb",
-  "vpm",
-  "vpf",
-  "vpprc",
-  // Supervising Council (§9.3)
-  "supco",
-  // Team of Officials (§9.1.4) — seven positions
-  "npo",
-  "norp",
-  "nora",
-  "nome",
-  "nore",
-  "neo",
-  "nowa",
-  // LC/CI positions
-  "lc-president",
-  "lc-vpa",
-  "lc-vpf",
-  "lc-secretary",
-  "ci-coordinator",
-] as const;
-export type OfficialPosition = (typeof OFFICIAL_POSITIONS)[number];
+import { OFFICIAL_POSITION_LABELS as POSITION_LABELS, POSITION_MODULE_MAP } from "@shared/officialPositions";
 
 /** Module keys grantable to officials. "officials" is super-admin reserved. */
 export const OFFICIAL_MODULES = [
@@ -66,30 +38,7 @@ export const OFFICIAL_MODULES = [
 ] as const;
 export type OfficialModule = (typeof OFFICIAL_MODULES)[number];
 
-/** Human-readable position labels — per bylaws §9.1, §11.5-11.9, §12.1 */
-export const OFFICIAL_POSITION_LABELS: Record<string, string> = {
-  president: "National President",
-  vpi: "Vice-President for Internal Affairs",
-  vpe: "Vice-President for External Affairs",
-  vpa: "Vice-President for Activities",
-  vpcb: "Vice-President for Capacity Building",
-  vpm: "Vice-President for Members (Secretary General)",
-  vpf: "Vice-President for Finances",
-  vpprc: "Vice-President for Public Relations & Communication",
-  supco: "Supervising Council Member",
-  npo: "National Public Health Officer (SCOPH)",
-  norp: "National Officer on Human Rights & Peace (SCORP)",
-  nora: "National Officer for Sexual and Reproductive Health & Rights, including HIV & AIDS (SCORA)",
-  nome: "National Officer on Medical Education (SCOME)",
-  nore: "National Officer on Research Exchange (SCORE)",
-  neo: "National Exchange Officer (SCOPE)",
-  nowa: "National Officer for Social Welfare & Advocacy (SCOWA)",
-  "lc-president": "Local Council President",
-  "lc-vpa": "Local VPA",
-  "lc-vpf": "Local VPF",
-  "lc-secretary": "Local Secretary",
-  "ci-coordinator": "Coordinator Institute Coordinator",
-};
+export const OFFICIAL_POSITION_LABELS: Record<string, string> = POSITION_LABELS;
 
 export const OFFICIAL_MODULE_LABELS: Record<string, string> = {
   dashboard: "Dashboard",
@@ -158,29 +107,6 @@ function hasTermExpired(user: PortalUserLike): boolean {
   const end = new Date(user.termEnd);
   return !isNaN(end.getTime()) && end.getTime() < Date.now();
 }
-
-/**
- * Position → module mapping per bylaws §11.5, §11.8, §11.9, §12.1.
- * Mirrors POSITION_MODULE_MAP in memberAccountService.ts.
- */
-const POSITION_MODULE_MAP: Record<string, string[]> = {
-  president: ["dashboard", "activities", "events", "elections", "finance", "documents", "communications", "plenary", "nef-nrf", "config", "modules", "governance", "governance-config", "lifecycle", "cards", "audit"],
-  vpa: ["activities", "nef-nrf", "events"],
-  vpf: ["finance"],
-  vpprc: ["communications", "documents"],
-  vpi: ["lifecycle", "officials", "governance"],
-  vpe: ["communications"],
-  vpcb: ["activities"],
-  vpm: ["documents", "governance", "members"],
-  supco: ["dashboard", "activities", "events", "elections", "finance", "documents", "communications", "plenary", "nef-nrf", "config", "modules", "governance", "governance-config", "lifecycle", "cards", "audit"],
-  npo: ["activities"], // SCOPH
-  norp: ["activities"], // SCORP
-  nora: ["activities"], // SCORA
-  nome: ["activities"], // SCOME
-  nore: ["activities"], // SCORE
-  neo: ["activities"], // SCOPE
-  nowa: ["activities"], // SCOWA
-};
 
 /**
  * Whether a user may open an official module. Mirrors the server rule:

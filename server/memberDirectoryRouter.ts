@@ -4,6 +4,8 @@ import { z } from "zod";
 import { officialModuleProcedure, protectedProcedure, router, superAdminProcedure } from "./_core/trpc";
 import { logAuditForUser } from "./config/auditService";
 import * as accounts from "./services/memberAccountService";
+import { MEMBERSHIP_ID_EXAMPLE, MEMBERSHIP_ID_FORMAT } from "@shared/localCouncils";
+import { councilFor, councilName, membershipIdIssuer } from "./services/localCouncilService";
 import * as notices from "./services/memberNoticeService";
 
 const staff = officialModuleProcedure("members");
@@ -96,6 +98,34 @@ export const adminMemberDirectoryRouter = router({
         category: "member", entityType: "member", entityId: input.userId, before: { email: before }, after: { email: input.email },
       });
       return { linkCancelled: result === "changed-link-cancelled" };
+    }),
+
+  /** The next free ID for a member's council, or null when no council matches. */
+  nextMembershipId: staff
+    .input(z.object({ localCouncil: z.string().max(255).nullable(), institution: z.string().max(500).nullable() }))
+    .query(({ input }) => {
+      const council = councilFor(input.localCouncil, input.institution);
+      return { council: council && councilName(council), membershipId: council && membershipIdIssuer()(council.code) };
+    }),
+
+  changeMembershipId: staff
+    .input(
+      z.object({
+        userId,
+        membershipId: z.string().trim().toUpperCase()
+          .regex(MEMBERSHIP_ID_FORMAT, `Write the membership ID like ${MEMBERSHIP_ID_EXAMPLE}.`),
+      })
+    )
+    .mutation(({ ctx, input }) => {
+      const before = memberOrThrow(input.userId).membershipId;
+      const result = accounts.changeMembershipId(input.userId, input.membershipId);
+      if (result === "taken") throw new TRPCError({ code: "CONFLICT", message: "Another member already has this membership ID." });
+      if (result === "changed") {
+        void logAuditForUser(ctx.user!, "member.membership_id_changed", {
+          category: "member", entityType: "member", entityId: input.userId, before: { membershipId: before }, after: { membershipId: input.membershipId },
+        });
+      }
+      return { changed: result === "changed" };
     }),
 
   sendNotice: staff
