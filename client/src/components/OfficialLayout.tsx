@@ -138,6 +138,7 @@ const NAV_GROUPS: NavGroup[] = [
       { module: "dashboard", label: "Dashboard", path: "/admin/dashboard", icon: BarChart3 },
       { module: "cards", label: "Card Queue", path: "/admin/cards", icon: IdCard },
       { module: null, label: "Membership Letter", path: "/admin/letter", icon: FileText, show: canEditLetter },
+      { module: null, label: "Letters and MOUs", path: "/admin/registry", icon: ScrollText },
       { module: "members", label: "Members Directory", path: "/admin/members", icon: Contact },
       { module: null, label: "Our Members", path: "/admin/council-members", icon: Contact, show: isCouncilBoard },
       { module: null, label: "Assembly Delegation", path: "/admin/delegation", icon: Vote, show: isCouncilBoard },

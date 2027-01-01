@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { certificateList, zip, type ExportEntry } from "./certificateExport";
-import { certificateNumber, certificateRole, certificateRowId, certificateSentence, DEFAULT_WORDING, type CertificateDesign } from "../shared/certificates";
+import { certificateNumber, certificateRole, certificateRowId, certificateSentence, DEFAULT_WORDING, signersOf, type CertificateDesign } from "../shared/certificates";
 import type { OfficialPosition } from "../shared/officialPositions";
 import type { TrpcContext } from "./_core/context";
 import { moduleForProcedurePath } from "./_core/trpc";
@@ -77,14 +77,14 @@ describe("certificate export", () => {
     certificate: { number: certificateNumber(id, "participant", "SCOPH", 2026), token: "secret-token", name, issuedAt: "2026-05-01T20:00:00Z", issuedBy: "x", cancelledAt, emailedAt: null },
   }) as unknown as ExportEntry;
 
-  it("lists what the website shows, without codes, and is safe to open in a spreadsheet", () => {
-    const text = certificateList([entry(1, '=HYPERLINK("x")'), entry(2, "Ayesha, Khan", "2026-06-01T00:00:00Z")]);
+  it("lists what the website's import takes, without codes or cancelled ones, and is safe to open in a spreadsheet", () => {
+    const text = certificateList([entry(1, '=HYPERLINK("x")'), entry(2, "Cancelled Person", "2026-06-01T00:00:00Z"), entry(3, "Ayesha, Khan")]);
     const [head, first, second] = text.slice(1).split("\r\n");
-    expect(head).toContain('"Reference Number"');
+    expect(head).toBe('"ref_no","doc_type","holder_name","title","local_council","issue_date","expiry_date","issuing_officer"');
     expect(first).toContain(`"'=HYPERLINK(""x"")"`);
     expect(first).toContain('"2026-05-02"');
     expect(second).toContain('"Ayesha, Khan"');
-    expect(second).toContain('"Revoked"');
+    expect(text).not.toContain("Cancelled Person");
     expect(text).not.toContain("secret-token");
   });
 
@@ -96,5 +96,15 @@ describe("certificate export", () => {
     // The end record points at the directory, and the directory at each file.
     const end = all.subarray(-22), at = end.readUInt32LE(16);
     expect([end.readUInt32LE(0), end.readUInt16LE(10), all.readUInt32LE(at), all.readUInt32LE(all.readUInt32LE(at + 42))]).toEqual([0x06054b50, 2, 0x02014b50, 0x04034b50]);
+  });
+});
+
+describe("who signs certificates", () => {
+  it("takes the President and VPA, and the next VPM for the NGA", () => {
+    const sign = (name: string) => ({ name, title: "", signature: null, stamp: null });
+    const design = { signatories: [sign("President"), sign("VPA")], nga: null } as unknown as CertificateDesign;
+    expect(signersOf(design, false).map((s) => s.name)).toEqual(["President", "VPA"]);
+    expect(signersOf(design, true)).toEqual([]);
+    expect(signersOf({ ...design, nga: sign("Next VPM") }, true).map((s) => s.name)).toEqual(["Next VPM"]);
   });
 });

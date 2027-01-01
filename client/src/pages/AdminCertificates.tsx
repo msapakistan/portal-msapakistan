@@ -96,7 +96,7 @@ function Page({ data: d, mayEdit }: { data: Data; mayEdit: boolean }) {
       {!d.term.ready && <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">The {d.term.name} certificate has no signatures yet. {d.mayDesign ? "Add them under Design and signatures." : "The super admin or the National President adds them."} You can already list the people.</p>}
       {d.activity.status !== "completed" && <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Mark this activity as completed before you issue certificates.</p>}
 
-      {mayEdit && <Lead key={JSON.stringify(d.lead)} activityId={activityId} lead={d.lead} onSaved={refresh} />}
+      {mayEdit && d.lead && <Lead key={JSON.stringify(d.lead)} activityId={activityId} lead={d.lead} onSaved={refresh} />}
 
       <div className="flex flex-wrap items-center gap-3">
         <select aria-label="Show" className={selectClass} value={filter} onChange={(e) => { setFilter(e.target.value as CertificateRole | ""); setPicked(new Set()); }}>

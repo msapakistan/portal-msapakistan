@@ -69,6 +69,8 @@ const AdminSafeguarding = lazy(() => import("./pages/AdminSafeguarding"));
 const AdminFeedback = lazy(() => import("./pages/AdminFeedback"));
 const AdminHelpdesk = lazy(() => import("./pages/AdminHelpdesk"));
 const MemberGuide = lazy(() => import("./pages/MemberGuide"));
+const OfficialLetters = lazy(() => import("./pages/OfficialLetters"));
+const AdminRegistry = lazy(() => import("./pages/AdminRegistry"));
 const MemberHelp = lazy(() => import("./pages/MemberHelp"));
 const MemberReportConcern = lazy(() => import("./pages/MemberReportConcern"));
 const MemberFeedback = lazy(() => import("./pages/MemberFeedback"));
@@ -256,6 +258,11 @@ function Router() {
           <MemberGuide />
         </MemberLayout>
       </Route>
+      <Route path={"/official-letters"}>
+        <MemberLayout>
+          <OfficialLetters />
+        </MemberLayout>
+      </Route>
       <Route path={"/help"}>
         <MemberLayout>
           <MemberHelp />
@@ -370,6 +377,11 @@ function Router() {
       <Route path={"/admin/certificate-design"}>
         <OfficialLayout>
           <AdminCertificateDesign />
+        </OfficialLayout>
+      </Route>
+      <Route path={"/admin/registry"}>
+        <OfficialLayout>
+          <AdminRegistry />
         </OfficialLayout>
       </Route>
       <Route path={"/admin/opportunities"}>

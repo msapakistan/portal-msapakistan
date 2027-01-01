@@ -74,11 +74,11 @@ describe("activities", () => {
     expect(plan.rows.map((r) => r.outcome)).toEqual(["create", "create", "problem", "problem", "problem"]);
     expect(plan.rows[0].notes.join()).toContain("Nowhere");
     const saved = row({ title: "Camp", startDate: new Date("2023-05-01"), localCouncil: `${A.institute}; ${B.short}`, sdgs: ["3", "SDG 5"], monthOnly: 1 });
-    expect(activityDetails(saved.metadata)).toEqual({ localCouncils: [A.name, B.name], sdgs: [3, 5], monthOnly: true });
+    expect(activityDetails(saved.metadata)).toEqual({ localCouncils: [A.name, B.name], sdgs: [3, 5], monthOnly: true, nga: false });
   });
 
   it("reads the first imports, which kept one council", () => {
-    expect(activityDetails({ localCouncil: "MSA-Pakistan X LC" })).toEqual({ localCouncils: ["MSA-Pakistan X LC"], sdgs: [], monthOnly: false });
+    expect(activityDetails({ localCouncil: "MSA-Pakistan X LC" })).toEqual({ localCouncils: ["MSA-Pakistan X LC"], sdgs: [], monthOnly: false, nga: false });
     expect(activityDetails(null).localCouncils).toEqual([]);
   });
 

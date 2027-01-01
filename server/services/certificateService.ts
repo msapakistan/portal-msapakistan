@@ -6,9 +6,10 @@
 import { randomBytes, timingSafeEqual } from "crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import {
-  certificateNumber, certificateRole, certificateRowId, certificateSentence, DEFAULT_WORDING,
+  certificateNumber, certificateRole, certificateRowId, certificateSentence, DEFAULT_WORDING, signersOf,
   type CertificateDesign, type CertificateRole, type IssuedCertificate, type ParticipantDetails, type Signatory,
 } from "@shared/certificates";
+import { activityDetails } from "@shared/activities";
 import type { LetterTerm } from "@shared/letterTerms";
 import { activities, activityParticipants } from "../../drizzle/schema.modules";
 import { getDb } from "../db";
@@ -31,6 +32,8 @@ export function resetCertificatesForTests(): void {
 export type ActivityRecord = typeof activities.$inferSelect;
 export type ParticipantRow = typeof activityParticipants.$inferSelect;
 export const detailsOf = (row: Pick<ParticipantRow, "metadata">): ParticipantDetails => (row.metadata && typeof row.metadata === "object" ? (row.metadata as ParticipantDetails) : {});
+/** True once the officials who sign this activity's certificates are saved for its term. */
+export const hasSigners = (a: ActivityRecord): boolean => signersOf(certificateDesign(termOfActivity(a).id), activityDetails(a.metadata).nga).length > 0;
 export const isIssued = (row: Pick<ParticipantRow, "metadata">): boolean => {
   const c = detailsOf(row).certificate;
   return Boolean(c && !c.cancelledAt);
@@ -40,7 +43,7 @@ export const isIssued = (row: Pick<ParticipantRow, "metadata">): boolean => {
 export const termOfActivity = (a: Pick<ActivityRecord, "startDate" | "endDate" | "createdAt">): LetterTerm => letterTermFor(a.endDate ?? a.startDate ?? a.createdAt);
 export const certificateDesign = (termId: number): CertificateDesign | null => state.designs[termId] ?? null;
 
-const picturesOf = (d: CertificateDesign | null): string[] => (d ? [d.background, ...d.signatories.flatMap((s) => [s.signature, s.stamp])] : []).filter((p): p is string => Boolean(p));
+const picturesOf = (d: CertificateDesign | null): string[] => (d ? [d.background, ...[...d.signatories, ...(d.nga ? [d.nga] : [])].flatMap((s) => [s.signature, s.stamp])] : []).filter((p): p is string => Boolean(p));
 /** One extra signatory an activity may have, such as its lead. */
 export const leadOf = (a: Pick<ActivityRecord, "metadata">): Signatory | null => (a.metadata as { certificateLead?: Signatory } | null)?.certificateLead ?? null;
 
@@ -62,6 +65,7 @@ export async function saveCertificateDesign(termId: number, input: CertificateDe
     ...input,
     background: await take(input.background),
     signatories: await Promise.all(input.signatories.map(async (s) => ({ ...s, signature: await take(s.signature), stamp: await take(s.stamp) }))),
+    nga: input.nga ? { ...input.nga, signature: await take(input.nga.signature), stamp: await take(input.nga.stamp) } : null,
   }));
   state = { designs: { ...state.designs, [termId]: design } };
   save();
@@ -120,7 +124,8 @@ export const certificateUrl = (c: IssuedCertificate, inline = true): string => `
 export async function drawCertificate(activity: ActivityRecord, row: ParticipantRow): Promise<Buffer> {
   const term = termOfActivity(activity);
   const design = certificateDesign(term.id);
-  if (!design) throw new CertificateError(`The ${term.name} certificate has no signatures yet.`);
+  const signers = signersOf(design, activityDetails(activity.metadata).nga);
+  if (!design || !signers.length) throw new CertificateError(`The ${term.name} certificate has no signatures yet.`);
   const issued = detailsOf(row).certificate;
   const live = issued && !issued.cancelledAt ? issued : null;
   const wording = design.wording[certificateRole(row.role)];
@@ -132,7 +137,7 @@ export async function drawCertificate(activity: ActivityRecord, row: Participant
     name: live?.name ?? nameOfRow(row),
     wording, sentence: certificateSentence(activity, wording.opening), committee: activity.standingCommittee,
     issuedOn: live ? new Date(live.issuedAt) : new Date(),
-    signatories: await withPictures([...(lead ? [lead] : []), ...design.signatories].slice(0, 3)),
+    signatories: await withPictures([...(lead ? [lead] : []), ...signers].slice(0, 3)),
     background: await bytes(design.background),
   });
 }

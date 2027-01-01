@@ -18,6 +18,7 @@ export default function VerifyCard() {
   const membershipId = params.get("m") || "";
   const token = params.get("t") || "";
   const number = params.get("c") || "";
+  const letter = params.get("d") || "";
 
   const verification = trpc.card.verify.useQuery(
     { membershipId, token },
@@ -25,6 +26,7 @@ export default function VerifyCard() {
   );
 
   if (token !== "sample" && number) return <VerifyCertificate number={number} token={token || undefined} />;
+  if (token !== "sample" && letter) return <VerifyLetter number={letter} token={token} />;
   if (!membershipId && !token) return <AskNumber />;
 
   if (token !== "sample" && (!membershipId || !token)) {
@@ -171,6 +173,25 @@ function VerifyCertificate({ number, token }: { number: string; token?: string }
       {ok && !token && <p className="mt-3 text-sm text-[#5D7086]">Compare the name, activity and date with the certificate you have.</p>}
       {!d?.valid && !token && !error && <Button asChild variant="outline" className="mt-5"><Link href="/verify">Try another number</Link></Button>}
       {d?.valid && d.url && <Button asChild className="mt-5 bg-[#138A73] text-white hover:bg-[#106E5B]"><a href={d.url.replace("&inline=1", "")}>Download the certificate</a></Button>}
+    </Shell>
+  );
+}
+
+/** An official letter or MOU, opened from the QR code on it. */
+function VerifyLetter({ number, token }: { number: string; token: string }) {
+  const { data: d, error, isLoading } = trpc.registry.verify.useQuery({ number, token }, { retry: false, enabled: Boolean(token) });
+  if (isLoading) return <Shell note="Document verification"><Loader2 className="mx-auto h-8 w-8 animate-spin text-[#106E5B]" /><h1 className="mt-5 text-2xl font-extrabold text-[#1B355E]">Checking the document…</h1></Shell>;
+  const ok = d?.valid && !d.cancelled, day = (s: string) => new Date(s).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  return (
+    <Shell note="Document verification">
+      <div className="flex justify-center"><ResultIcon tone={ok ? "ok" : "error"}>{ok ? <CheckCircle2 className="h-10 w-10" /> : <ShieldX className="h-10 w-10" />}</ResultIcon></div>
+      <h1 className="mt-5 text-2xl font-extrabold tracking-tight text-[#1B355E]">{error ? "We could not check this right now" : !d?.valid ? "This document could not be verified" : d.cancelled ? "This document has been cancelled" : "This document is genuine"}</h1>
+      {d?.valid ? (
+        <dl className="mt-5 space-y-3 rounded-2xl border border-[#D9E4E1] bg-white p-5 text-left text-sm">
+          {[["Document", d.kind], ["Subject", d.title], ["For", d.name], ["Number", d.number], ["Date", day(d.on)], ["Valid until", d.until && day(d.until)], ["Signed by", d.signers.join("; ")]].filter(([, v]) => v).map(([k, v]) => <div key={k}><dt className="text-xs text-[#5D7086]">{k}</dt><dd className="break-words font-semibold text-[#1B355E]">{v}</dd></div>)}
+        </dl>
+      ) : <p className="mt-3 text-sm text-[#5D7086]">{error ? error.message : "The number and code don't match a document issued by MSA-Pakistan. Scan the QR code again, or ask for the original."}</p>}
+      {ok && <p className="mt-3 text-sm text-[#5D7086]">Compare these details with the document you have.</p>}
     </Shell>
   );
 }

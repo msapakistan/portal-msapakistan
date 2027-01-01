@@ -29,13 +29,13 @@ const dateFor = (day: string | null, before?: Date | null): Date | null =>
   day === null ? null : before?.toISOString().slice(0, 10) === day ? before : new Date(`${day}T00:00:00Z`);
 
 export function activityColumns(input: ActivityInput, before?: { startDate: Date | null; endDate: Date | null; metadata: unknown }) {
-  const { localCouncils, sdgs, monthOnly, startDate, endDate, ...columns } = input;
+  const { localCouncils, sdgs, monthOnly, nga, startDate, endDate, ...columns } = input;
   const { localCouncil: _old, ...kept } = (before?.metadata ?? {}) as Record<string, unknown>;
   return {
     ...columns,
     startDate: dateFor(startDate, before?.startDate),
     endDate: dateFor(endDate, before?.endDate),
-    metadata: { ...kept, localCouncils, sdgs, monthOnly },
+    metadata: { ...kept, localCouncils, sdgs, monthOnly, nga },
   };
 }
 

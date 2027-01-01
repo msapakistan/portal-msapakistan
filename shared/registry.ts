@@ -1,0 +1,141 @@
+/** Official letters and MOUs: who may issue which kind, who signs it, and what the register keeps. */
+import { z } from "zod";
+import { accountTypeOf, hasFullAccess, type OfficialPosition } from "./officialPositions";
+
+/**
+ * own: the official who issues it. chair: the Chairperson of the Plenary.
+ * vpm: the sitting VPM. nextVpm: the VPM of the term after the one the letter is about.
+ * mou: the National President and the VPE, both needed.
+ */
+export type SignRule = "own" | "chair" | "vpm" | "nextVpm" | "mou";
+export const DOCUMENT_TYPES = {
+  appreciation: { label: "Letter of appreciation", code: "LOA", signs: "own" },
+  thanks: { label: "Letter of thanks", code: "LOT", signs: "own" },
+  proposal: { label: "Proposal", code: "PROP", signs: "own" },
+  circular: { label: "Circular or notification", code: "NOTI", signs: "own" },
+  letter: { label: "Other official letter", code: "LTR", signs: "own" },
+  elected: { label: "Appointment letter, elected officials", code: "APPT", signs: "chair" },
+  appointment: { label: "Appointment letter, selected officials", code: "APPT", signs: "vpm" },
+  completion: { label: "Term completion letter", code: "TCL", signs: "nextVpm" },
+  mou: { label: "Memorandum of understanding", code: "MOU", signs: "mou" },
+} as const satisfies Record<string, { label: string; code: string; signs: SignRule }>;
+export type DocumentType = keyof typeof DOCUMENT_TYPES;
+export const DOCUMENT_TYPE_IDS = Object.keys(DOCUMENT_TYPES) as [DocumentType, ...DocumentType[]];
+export const documentType = z.enum(DOCUMENT_TYPE_IDS);
+export const SIGNED_BY: Record<SignRule, string> = {
+  own: "The official who issues it", chair: "Chairperson of the Plenary", vpm: "Current Vice President for Members", nextVpm: "Vice President for Members of the next term", mou: "National President and Vice President for External Affairs, both needed",
+};
+/** Letters about a person's service, which can be made from the lists of officials. */
+export const SERVICE_TYPES: DocumentType[] = ["elected", "appointment", "completion"];
+export const isService = (t: DocumentType): boolean => SERVICE_TYPES.includes(t);
+
+/** Positions the permission table has a row for. */
+export const ISSUER_POSITIONS: OfficialPosition[] = ["president", "vpi", "vpe", "vpa", "vpcb", "vpm", "vpf", "vpprc", "npo", "norp", "nora", "nome", "nore", "neo", "nowa", "supco", "national-team", "ci-coordinator", "lc-president", "lc-vpi", "lc-vpe", "lc-vpa", "lc-vpcb", "lc-vpm", "lc-vpf", "lc-vpprc", "lc-lpo", "lc-lorp", "lc-lora", "lc-lome", "lc-lore", "lc-leo", "lc-lowa"];
+const LETTERS: DocumentType[] = ["appreciation", "thanks", "proposal", "circular", "letter"];
+/** Until the President or super admin changes the table. */
+export function startingTypes(position: string): DocumentType[] {
+  if (position === "president") return DOCUMENT_TYPE_IDS.slice();
+  if (position === "vpe") return [...LETTERS, "mou"];
+  if (position === "vpm") return [...LETTERS, "elected", "appointment", "completion"];
+  const group = accountTypeOf(position)?.id;
+  if (group === "national-eb") return LETTERS;
+  return group === "national-to" || group === "supco" ? ["appreciation", "thanks", "letter"] : [];
+}
+export type IssuerTable = Partial<Record<string, DocumentType[]>>;
+type Person = { role?: string | null; officialPosition?: string | null; active?: boolean | null; termEnd?: string | Date | null } | null | undefined;
+export const inOffice = (u: Person): boolean => Boolean(u && u.active !== false && (u.role === "official" || u.role === "admin") && !(u.termEnd && new Date(u.termEnd).getTime() < Date.now()));
+export function typesFor(user: Person, table: IssuerTable): DocumentType[] {
+  if (hasFullAccess(user)) return DOCUMENT_TYPE_IDS.slice();
+  if (!inOffice(user) || !user!.officialPosition) return [];
+  return table[user!.officialPosition] ?? startingTypes(user!.officialPosition);
+}
+/** The President, the Supervising Council and the VPM (Secretary General) see the whole register. */
+export const seesAll = (user: Person): boolean => hasFullAccess(user) || (inOffice(user) && (user!.officialPosition === "supco" || user!.officialPosition === "vpm"));
+
+const text = (max: number) => z.string().trim().max(max);
+const day = z.string().regex(/^(19|20)\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, "Choose the date");
+const id = z.number().int().positive();
+export const term = z.string().trim().regex(/^20\d{2}(-\d{2})?$/, "Write the term like 2026-27");
+export const GROUPS = { eb: "National Executive Board and Team of Officials", team: "National Team", council: "Local council" } as const;
+export type ServiceGroup = keyof typeof GROUPS;
+
+const fields = {
+  type: documentType,
+  /** The date printed on it. */
+  on: day,
+  term,
+  /** Subject line; for an MOU, what it is about. */
+  title: text(200).min(3, "Enter a subject"),
+  recipient: z.object({ name: text(190).min(1, "Enter who it is for"), detail: text(300), userId: id.nullable() }),
+  position: text(150),
+  council: text(120),
+  group: z.enum(["eb", "team", "council"]).nullable(),
+  partnerId: id.nullable(),
+  /** MOU: the first and last day it is in force. */
+  from: day.nullable(),
+  until: day.nullable(),
+};
+type Base = { type: DocumentType; position: string; group: ServiceGroup | null; partnerId: number | null; from: string | null; until: string | null };
+const checks = <T extends z.ZodType<Base>>(s: T) => s
+  .refine((d) => !isService(d.type) || (d.position && d.group), { message: "Enter the position and the kind of official", path: ["position"] })
+  .refine((d) => d.type !== "mou" || d.partnerId, { message: "Choose the partner", path: ["partnerId"] })
+  .refine((d) => d.type !== "mou" || d.from, { message: "Enter the day the MOU starts", path: ["from"] })
+  .refine((d) => !d.from || !d.until || d.until >= d.from, { message: "The MOU ends before it starts", path: ["until"] });
+export const documentInput = checks(z.object({ ...fields,
+  body: text(30_000).min(10, "Write the text"),
+  /** The person who signs, where the portal can't tell: another issuer, the Chairperson, or a VPM who has just been elected. */
+  signerId: id.nullable(),
+}));
+export type DocumentInput = z.infer<typeof documentInput>;
+export const pdfFile = z.object({ name: text(120).min(1), data: z.string().max(5_600_000, "The PDF must be under 4 MB.").regex(/^data:application\/pdf;base64,JVBERi/, "Choose a PDF file.") });
+/** A letter or MOU that was signed on paper or before the portal. */
+export const signedInput = checks(z.object({ ...fields, number: text(64), signers: z.array(z.object({ name: text(120).min(1, "Enter who signed"), position: text(200) })).min(1, "Enter who signed").max(10) }));
+export type SignedInput = z.infer<typeof signedInput>;
+
+export const SIGNER_ROLES = { signer: "Signatory", invited: "Invited signatory", contact: "Contact person" } as const;
+export type SignerRole = keyof typeof SIGNER_ROLES;
+export type Signer = { userId: number | null; name: string; position: string; as: SignerRole; signature: string | null; stamp: string | null; at: string | null };
+export const DOCUMENT_STATUS = { draft: "Draft", signing: "Waiting for signatures", final: "Signed", cancelled: "Cancelled" } as const;
+export type DocumentStatus = keyof typeof DOCUMENT_STATUS;
+export type OfficialDocument = Omit<DocumentInput, "signerId"> & {
+  id: number; number: string | null; token: string; status: DocumentStatus; signerId: number | null; signers: Signer[];
+  /** The signed PDF. */
+  file: { key: string; name: string } | null;
+  /** An MOU with the partner's signature as well. */
+  copy: { key: string; name: string } | null;
+  uploaded: boolean; createdBy: { id: number; name: string; position: string }; createdAt: string; finalAt: string | null;
+  log: Array<{ at: string; by: string; what: string }>;
+};
+
+export const PARTNER_KINDS = { national: "National organization", international: "International organization", university: "University or college", hospital: "Hospital", government: "Government body", company: "Company", other: "Other" } as const;
+export type PartnerKind = keyof typeof PARTNER_KINDS;
+export const partnerInput = z.object({
+  name: text(190).min(2, "Enter the partner's name"), kind: z.enum(Object.keys(PARTNER_KINDS) as [PartnerKind, ...PartnerKind[]]),
+  website: z.string().trim().max(300).regex(/^https?:\/\/\S+$/i, "A link starts with https://").nullable(), contact: text(300), notes: text(3000),
+  history: z.array(z.object({ on: day, text: text(500).min(1, "Write what happened") })).max(200),
+});
+export type PartnerInput = z.infer<typeof partnerInput>;
+export type Partner = PartnerInput & { id: number };
+
+export type Standing = "coming" | "active" | "ending" | "ended";
+export const STANDING: Record<Standing, string> = { coming: "Not started", active: "In force", ending: "Ends within 60 days", ended: "Ended" };
+/** Days as 2026-10-31. */
+export function mouStanding(d: { from: string | null; until: string | null }, today: string): Standing {
+  if (d.from && d.from > today) return "coming";
+  if (!d.until) return "active";
+  if (d.until < today) return "ended";
+  return (Date.parse(d.until) - Date.parse(today)) / 86_400_000 <= 60 ? "ending" : "active";
+}
+
+/** {name}, {position}, {council} and {term} are filled in for each person. */
+export const fillText = (t: string, v: { name: string; position: string; council: string; term: string }): string =>
+  t.replace(/\{(name|position|council|term)\}/g, (_, k: keyof typeof v) => v[k]).replace(/ of (?=[,.]| for)/g, " ");
+export const STARTING_TEXT: Record<DocumentType, { title: string; body: string }> = {
+  appreciation: { title: "Letter of appreciation", body: "On behalf of the Medical Students' Association of Pakistan, I would like to express our sincere appreciation to **{name}** for " },
+  thanks: { title: "Letter of thanks", body: "On behalf of the Medical Students' Association of Pakistan, I thank **{name}** for " },
+  proposal: { title: "", body: "" }, circular: { title: "", body: "" }, letter: { title: "", body: "" },
+  elected: { title: "Appointment as {position}", body: "This is to confirm that **{name}** was elected by the Plenary of the National General Assembly as **{position}** of the Medical Students' Association of Pakistan for the term {term}.\n\nThe duties and powers of this position are those in the Constitution and Bylaws of MSA-Pakistan.\n\nWe congratulate you and wish you a successful term." },
+  appointment: { title: "Appointment as {position}", body: "We are pleased to appoint **{name}** as **{position}** of {council} for the term {term}.\n\nThe duties of this position are those in the Constitution and Bylaws of MSA-Pakistan. The appointment ends with the term, or earlier by resignation or by a decision under the bylaws.\n\nWe congratulate you and look forward to working with you." },
+  completion: { title: "Completion of term {term}", body: "This is to certify that **{name}** served as **{position}** of {council} for the term {term} and has completed the term.\n\nWe thank you for your service to the Medical Students' Association of Pakistan and wish you every success." },
+  mou: { title: "", body: "**1. Purpose**\n\n\n**2. What MSA-Pakistan will do**\n\n\n**3. What the partner will do**\n\n\n**4. Duration and ending**\n\n" },
+};

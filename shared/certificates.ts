@@ -35,11 +35,16 @@ export const certificateDesignSchema = z.object({
   /** Missing on designs saved before there was a choice: those are classic. */
   style: z.enum(["committee", "classic"]).optional(),
   signatories: z.array(signatorySchema).min(1, "Add at least one signatory").max(3),
+  /** The next term's VPM, who signs certificates of the National General Assembly. */
+  nga: signatorySchema.nullable().optional(),
   /** Replaces the drawn page, for a term with its own artwork. */
   background: picture,
   wording: z.object({ coordinator: wordingSchema, committee: wordingSchema, participant: wordingSchema }),
 });
 export type CertificateDesign = z.infer<typeof certificateDesignSchema>;
+
+/** Who signs an activity's certificates: the President and VPA, or the next VPM for the NGA. Empty until they are saved. */
+export const signersOf = (design: CertificateDesign | null, nga: boolean): Signatory[] => (!design ? [] : nga ? (design.nga ? [design.nga] : []) : design.signatories);
 
 export const DEFAULT_WORDING: CertificateDesign["wording"] = {
   coordinator: { line: "of appreciation", opening: "For successfully coordinating" },

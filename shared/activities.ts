@@ -46,14 +46,16 @@ export const activityInput = z.object({
   budget: whole,
   localCouncils: z.array(text(255).min(1)).max(80),
   sdgs: z.array(z.number().int().min(1).max(17)).max(17),
+  /** Part of the National General Assembly: the next term's VPM signs its certificates. */
+  nga: z.boolean().default(false),
 }).refine((a) => !a.startDate || !a.endDate || a.endDate >= a.startDate, "The end date is before the start date");
 export type ActivityInput = z.infer<typeof activityInput>;
 
 /** The parts of an activity kept in its metadata column. */
-export type ActivityDetails = { localCouncils: string[]; sdgs: number[]; monthOnly: boolean };
+export type ActivityDetails = { localCouncils: string[]; sdgs: number[]; monthOnly: boolean; nga: boolean };
 export function activityDetails(metadata: unknown): ActivityDetails {
   const m = (metadata && typeof metadata === "object" ? metadata : {}) as Partial<ActivityDetails> & { localCouncil?: unknown };
   // The first imports kept one council under localCouncil.
   const councils = Array.isArray(m.localCouncils) ? m.localCouncils : typeof m.localCouncil === "string" ? [m.localCouncil] : [];
-  return { localCouncils: councils.map(String), sdgs: Array.isArray(m.sdgs) ? m.sdgs.map(Number) : [], monthOnly: m.monthOnly === true };
+  return { localCouncils: councils.map(String), sdgs: Array.isArray(m.sdgs) ? m.sdgs.map(Number) : [], monthOnly: m.monthOnly === true, nga: m.nga === true };
 }

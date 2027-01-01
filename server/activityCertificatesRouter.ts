@@ -1,9 +1,12 @@
 /** Certificates of one activity: who is on the list, issuing, emailing and cancelling, and each term's design. */
+import { personKey as nameKey } from "@shared/councilProfile";
+import { termKey } from "@shared/councilPosts";
+import { listNationalOfficials } from "./services/nationalOfficialService";
 import { TRPCError } from "@trpc/server";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { CERTIFICATE_ROLE_IDS, CERTIFICATE_ROLES, certificateDesignSchema, certificateRole, certificateWhen, signatorySchema, startingStyle, type CertificateRole, type ParticipantDetails } from "@shared/certificates";
-import { COMMITTEE_IDS } from "@shared/activities";
+import { activityDetails, COMMITTEE_IDS } from "@shared/activities";
 import { canEditLetter } from "@shared/letterAccess";
 import { activities, activityParticipants } from "../drizzle/schema.modules";
 import { officialModuleProcedure, rateLimitedProcedure, router } from "./_core/trpc";
@@ -137,7 +140,8 @@ export const activityCertificatesRouter = router({
     const lead = certs.leadOf(activity);
     return {
       activity: { id: activity.id, title: activity.title, status: activity.status, when: certificateWhen(activity).trim(), committee: activity.standingCommittee },
-      term: { id: term.id, name: term.name, ready: Boolean(certs.certificateDesign(term.id)) },
+      term: { id: term.id, name: term.name, ready: certs.hasSigners(activity) },
+      nga: activityDetails(activity.metadata).nga,
       mayDesign: canEditLetter(ctx.user),
       lead: lead && { name: lead.name, title: lead.title, signature: lead.signature, stamp: lead.stamp },
       people: (await rowsOf(activity.id)).filter((r) => r.status !== "cancelled" && r.status !== "no_show").map((r) => {
@@ -226,7 +230,7 @@ export const activityCertificatesRouter = router({
     const activity = await activityOrThrow(input.activityId);
     if (activity.status !== "completed") throw new TRPCError({ code: "BAD_REQUEST", message: "Mark the activity as completed first. Certificates are only for activities that took place." });
     const term = certs.termOfActivity(activity);
-    if (!certs.certificateDesign(term.id)) throw new TRPCError({ code: "BAD_REQUEST", message: `The ${term.name} certificate has no signatures yet. The super admin or the National President adds them under Design and signatures.` });
+    if (!certs.hasSigners(activity)) throw new TRPCError({ code: "BAD_REQUEST", message: `The ${term.name} ${activityDetails(activity.metadata).nga ? "certificate has no signature of the next VPM" : "certificate has no signatures"} yet. The super admin or the National President adds them under Design and signatures.` });
     const by = ctx.user!.name?.trim() || "National Office";
     const waiting = (await certs.rowsById(activity.id, input.ids)).filter((r) => !certs.isIssued(r) && r.status !== "cancelled" && r.status !== "no_show" && certs.nameOfRow(r));
     const issued = waiting.map((r) => ({ ...r, certificateIssued: true, metadata: { ...certs.detailsOf(r), certificate: certs.newCertificate(r, activity, by) } }));
@@ -256,16 +260,22 @@ export const activityCertificatesRouter = router({
   design: designers.input(z.object({ termId: id.optional() })).query(({ input }) => {
     const { termId, terms } = letterDesignForEditing(input.termId);
     const letter = savedLetterDesign(termId);
+    const name = terms.find((t) => t.id === termId)?.name ?? "", next = terms[terms.findIndex((t) => t.id === termId) + 1]?.name ?? null;
+    /** From the list of national officials; a signature already on that term's letter comes along. */
+    const signer = (position: RegExp, term: string | null, title: string) => {
+      const who = term ? listNationalOfficials().find((o) => termKey(o.term) === termKey(term) && o.group === "Executive Board" && position.test(o.position))?.name ?? "" : "";
+      const known = who ? letter?.officials.find((o) => nameKey(o.name) === nameKey(who)) : undefined;
+      return { name: who, title, signature: known?.signature ? letterAssetUrl(known.signature) : null, stamp: known?.stamp ? letterAssetUrl(known.stamp) : null };
+    };
     return {
       termId,
       terms: terms.map(({ id: t, name }) => ({ id: t, name, ready: Boolean(certs.certificateDesign(t)) })),
       saved: certs.certificateDesign(termId),
       wording: certs.DEFAULT_WORDING,
       style: startingStyle(terms.find((t) => t.id === termId)?.name ?? ""),
-      /** The officials on that term's membership letter, to start from. */
-      fromLetter: (letter?.officials ?? []).slice(0, 3).map((o) => ({
-        name: o.name, title: o.title.replaceAll("{term}", letter!.term), signature: o.signature && letterAssetUrl(o.signature), stamp: o.stamp && letterAssetUrl(o.stamp),
-      })),
+      /** Activity certificates are signed by the term's President and VPA, those of the NGA by the next VPM. */
+      signers: [signer(/^president/i, name, "President, MSA-Pakistan"), signer(/vice.president.*activit/i, name, "Vice President for Activities, MSA-Pakistan")],
+      next, nextVpm: signer(/vice.president.*members/i, next, `Vice President for Members, MSA-Pakistan${next ? `, ${next}` : ""}`),
     };
   }),
   sample: designers.input(designInput.extend({ role, committee: z.enum(COMMITTEE_IDS).nullable().optional() })).mutation(({ input }) => problem(async () => (await certs.sampleFor(input.termId, input.design, input.role, input.committee === undefined ? "SCOPH" : input.committee)).toString("base64"))),

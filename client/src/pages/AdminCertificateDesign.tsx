@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { ArrowLeft, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { CERTIFICATE_ROLE_IDS, CERTIFICATE_ROLES, CERTIFICATE_STYLES, certificateDesignSchema, type CertificateDesign, type CertificateRole, type CertificateStyle } from "@shared/certificates";
+import { CERTIFICATE_ROLE_IDS, CERTIFICATE_ROLES, CERTIFICATE_STYLES, certificateDesignSchema, type CertificateDesign, type CertificateRole, type CertificateStyle, type Signatory } from "@shared/certificates";
 import { COMMITTEE_IDS } from "@shared/activities";
 import { canEditLetter } from "@shared/letterAccess";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -38,14 +38,14 @@ export default function AdminCertificateDesign() {
           <div className="flex flex-wrap gap-2" role="group" aria-label="Term">
             {d.terms.map((t) => <Button key={t.id} size="sm" variant="outline" aria-pressed={t.id === d.termId} className={t.id === d.termId ? "border-[#138A73] bg-[#E7F4F0] hover:bg-[#E7F4F0]" : ""} onClick={() => setTermId(t.id)}>{t.name}{t.ready ? "" : " (not ready)"}</Button>)}
           </div>
-          <Editor key={d.termId} termId={d.termId} term={d.terms.find((t) => t.id === d.termId)?.name ?? ""} saved={d.saved} start={{ signatories: d.fromLetter.length ? d.fromLetter : [EMPTY_SIGNATORY], background: null, wording: d.wording, style: d.style }} copied={!d.saved && d.fromLetter.length > 0} />
+          <Editor key={d.termId} termId={d.termId} term={d.terms.find((t) => t.id === d.termId)?.name ?? ""} saved={d.saved} start={{ signatories: d.signers, nga: null, background: null, wording: d.wording, style: d.style }} copied={!d.saved && d.signers.some((s) => s.name)} next={d.next} nextVpm={d.nextVpm} />
         </>
       )}
     </div>
   );
 }
 
-function Editor({ termId, term, saved, start, copied }: { termId: number; term: string; saved: CertificateDesign | null; start: CertificateDesign; copied: boolean }) {
+function Editor({ termId, term, saved, start, copied, next, nextVpm }: { next: string | null; nextVpm: Signatory; termId: number; term: string; saved: CertificateDesign | null; start: CertificateDesign; copied: boolean }) {
   const utils = trpc.useUtils();
   const [draft, setDraft] = useState<CertificateDesign>(saved ?? start);
   const [role, setRole] = useState<CertificateRole>("participant");
@@ -69,7 +69,7 @@ function Editor({ termId, term, saved, start, copied }: { termId: number; term: 
   return (
     <div className="grid gap-5 xl:grid-cols-2 xl:items-start">
       <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); if (!checked.success) return void toast.error(checked.error.issues[0].message); save.mutate({ termId, design: checked.data }); }}>
-        {copied && <p className="rounded-lg bg-[#E7F4F0] p-3 text-sm text-[#1B355E]">These are the officials from the {term} membership letter. Check them, then save.</p>}
+        {copied && <p className="rounded-lg bg-[#E7F4F0] p-3 text-sm text-[#1B355E]">These names come from the list of national officials for {term}. Add their signatures, then save.</p>}
         <section className={box}>
           <h2 className="font-bold text-[#1B355E]">Design</h2>
           <div className="space-y-2" role="radiogroup" aria-label="Design">
@@ -91,7 +91,13 @@ function Editor({ termId, term, saved, start, copied }: { termId: number; term: 
             </div>
           ))}
           {draft.signatories.length < 3 && <Button type="button" size="sm" variant="outline" onClick={() => setDraft((d) => ({ ...d, signatories: [...d.signatories, EMPTY_SIGNATORY] }))}><Plus className="mr-1.5 h-4 w-4" aria-hidden /> Add a signatory</Button>}
-          <p className="text-xs text-[#5D7086]">At most three. An activity can also add its own lead, who then signs first.</p>
+          <p className="text-xs text-[#5D7086]">Activity certificates are signed by the President and the Vice President for Activities.</p>
+        </section>
+        <section className={box}>
+          <h2 className="font-bold text-[#1B355E]">National General Assembly</h2>
+          <p className="text-sm text-[#5D7086]">Certificates of activities marked as part of the NGA are signed by the next Vice President for Members{next ? `, of ${next}` : ""}.</p>
+          {draft.nga ? <><SignatoryFields prefix="nga" value={draft.nga} onChange={(nga) => setDraft((d) => ({ ...d, nga }))} /><Button type="button" size="sm" variant="ghost" onClick={() => setDraft((d) => ({ ...d, nga: null }))}>Remove</Button></>
+            : <Button type="button" size="sm" variant="outline" onClick={() => setDraft((d) => ({ ...d, nga: nextVpm }))}><Plus className="mr-1.5 h-4 w-4" aria-hidden /> Add the next VPM</Button>}
         </section>
         <section className={box}>
           <h2 className="font-bold text-[#1B355E]">Wording</h2>

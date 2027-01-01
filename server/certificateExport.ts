@@ -2,8 +2,9 @@
 import type { Express, Response } from "express";
 import { asc, inArray } from "drizzle-orm";
 import { once } from "events";
-import { CERTIFICATE_ROLES, certificateRole, certificateWhen, type IssuedCertificate } from "@shared/certificates";
+import { CERTIFICATE_ROLES, certificateRole, type IssuedCertificate } from "@shared/certificates";
 import { activityDetails } from "@shared/activities";
+import { csv, websiteCsv } from "@shared/websiteImport";
 import { activities, activityParticipants } from "../drizzle/schema.modules";
 import { childLogger } from "./_core/logger";
 import { checkRateLimit } from "./_core/rateLimit";
@@ -11,8 +12,7 @@ import { sdk } from "./_core/sdk";
 import { logAuditForUser } from "./config/auditService";
 import { isModuleEnabled, officialAccess } from "./config/modulePermissionService";
 import { getDb } from "./db";
-import { certificateDesign, detailsOf, drawCertificate, termOfActivity, type ActivityRecord, type ParticipantRow } from "./services/certificateService";
-import { portalBaseUrl } from "./services/documentService";
+import { detailsOf, drawCertificate, hasSigners, termOfActivity, type ActivityRecord, type ParticipantRow } from "./services/certificateService";
 
 const log = childLogger("CertificateExport");
 /** PDFs in one ZIP. Drawing is heavy, and a longer download may be cut off. */
@@ -33,22 +33,16 @@ export async function issuedCertificates({ activityId, termId }: ExportFilter = 
     return activity && (!termId || termOfActivity(activity).id === termId) ? [{ activity, row, certificate: detailsOf(row).certificate! }] : [];
   });
 }
-export const withPdf = (list: ExportEntry[]) => list.filter((e) => !e.certificate.cancelledAt && certificateDesign(termOfActivity(e.activity).id));
+export const withPdf = (list: ExportEntry[]) => list.filter((e) => !e.certificate.cancelledAt && hasSigners(e.activity));
 
-/** A cell that a spreadsheet can't take for a formula. */
-const cell = (v: string) => `"${(/^[=+\-@\t\r]/.test(v) ? `'${v}` : v).replace(/"/g, '""')}"`;
 const date = (d: string | Date) => new Date(d).toLocaleDateString("en-CA", { timeZone: "Asia/Karachi" });
-/** What the website's verification page shows, and no contact details. */
-export function certificateList(list: ExportEntry[]): string {
-  const head = ["Reference Number", "Document Type", "Issued To", "Position", "Activity", "Activity Date", "Standing Committee", "Local Council", "Issue Date", "Expiry Date", "Status", "Verification Link", "File"];
-  const files = new Set(withPdf(list));
-  const rows = list.map((e) => [
-    e.certificate.number, "Activity Certificate", e.certificate.name, CERTIFICATE_ROLES[certificateRole(e.row.role)], e.activity.title,
-    certificateWhen(e.activity).trim().replace(/^(on|in|from) /, ""), e.activity.standingCommittee ?? "", activityDetails(e.activity.metadata).localCouncils.join("; "),
-    date(e.certificate.issuedAt), "", e.certificate.cancelledAt ? "Revoked" : "Valid", `${portalBaseUrl()}/verify?c=${encodeURIComponent(e.certificate.number)}`, files.has(e) ? `${e.certificate.number}.pdf` : "",
-  ]);
-  return `\ufeff${[head, ...rows].map((r) => r.map(cell).join(",")).join("\r\n")}\r\n`;
-}
+/** Ready for the website's bulk import. Cancelled ones are left out, because the import marks every row as valid. */
+export const certificateList = (list: ExportEntry[]): string => websiteCsv(list.filter((e) => !e.certificate.cancelledAt).map((e) => ({
+  ref_no: e.certificate.number, doc_type: "Activity Certificate", holder_name: e.certificate.name, title: `${CERTIFICATE_ROLES[certificateRole(e.row.role)]}, ${e.activity.title}`,
+  local_council: activityDetails(e.activity.metadata).localCouncils.map((c) => c.replace(/^MSA-Pakistan (.+) LC$/, "$1")).join(", "), issue_date: date(e.certificate.issuedAt), expiry_date: "", issuing_officer: e.certificate.issuedBy,
+})));
+/** To mark as revoked on the website by hand; the import can't do that. */
+export const cancelledList = (list: ExportEntry[]): string => csv([["ref_no", "holder_name", "cancelled_on"], ...list.filter((e) => e.certificate.cancelledAt).map((e) => [e.certificate.number, e.certificate.name, date(e.certificate.cancelledAt!)])]);
 
 const TABLE = Array.from({ length: 256 }, (_, n) => {
   let c = n;
@@ -121,7 +115,8 @@ export function registerCertificateExport(app: Express): void {
       res.setHeader("Content-Type", "application/zip");
       res.setHeader("Content-Disposition", `attachment; filename="${name}.zip"`);
       const files = async function* () {
-        yield { name: "certificates.csv", data: Buffer.from(certificateList(list), "utf8") };
+        yield { name: "website-import.csv", data: Buffer.from(certificateList(list), "utf8") };
+        if (list.some((e) => e.certificate.cancelledAt)) yield { name: "revoke-on-website.csv", data: Buffer.from(cancelledList(list), "utf8") };
         for (const e of chosen) yield { name: `pdf/${e.certificate.number}.pdf`, data: await drawCertificate(e.activity, e.row) };
       };
       for await (const chunk of zip(files())) {

@@ -19,7 +19,7 @@ const day = (d: Date | null | undefined) => (d ? new Date(d).toISOString().slice
 
 const blank: ActivityInput = {
   title: "", description: "", type: "activity", status: "draft", activityLevel: "local", standingCommittee: null, startDate: null, endDate: null,
-  monthOnly: false, venue: "", city: "", mode: "in_person", maxParticipants: null, budget: null, localCouncils: [], sdgs: [],
+  monthOnly: false, venue: "", city: "", mode: "in_person", maxParticipants: null, budget: null, localCouncils: [], sdgs: [], nga: false,
 };
 const fromRow = (a: ActivityRow): ActivityInput => ({
   title: a.title, description: a.description ?? "", type: a.type, status: a.status, activityLevel: a.activityLevel ?? "local",
@@ -80,6 +80,7 @@ export function ActivityForm({ activity, onClose }: { activity: ActivityRow | nu
               <label className="flex items-center gap-2 text-sm text-[#5D7086]"><input type="checkbox" checked={draft.monthOnly} onChange={(e) => set({ monthOnly: e.target.checked })} /> Only the month is known</label></div>
             {!draft.monthOnly && <div className="space-y-1"><Label htmlFor="a-end">End date</Label><Input id="a-end" type="date" value={draft.endDate ?? ""} onChange={(e) => set({ endDate: e.target.value || null })} /></div>}
           </div>
+          <label className="flex items-center gap-2 text-sm text-[#1B355E]"><input type="checkbox" checked={draft.nga} onChange={(e) => set({ nga: e.target.checked })} /> Part of the National General Assembly. The next Vice President for Members signs its certificates.</label>
           <div className="space-y-1">
             <Label htmlFor="a-council">Local councils</Label>
             {draft.localCouncils.length > 0 && (

@@ -10,6 +10,7 @@ import * as feedback from "./services/feedbackService";
 import * as disciplinary from "./services/disciplinaryService";
 import * as assets from "./services/assetsService";
 import * as safeguarding from "./services/safeguardingService";
+import { waitingFor } from "./services/registryService";
 import { councilApplications, listOpportunities, waitingApplications } from "./services/opportunityService";
 import { isModuleEnabled } from "./config/modulePermissionService";
 import { canStartEdit, isCouncilBoard } from "@shared/councilAccess";
@@ -64,6 +65,7 @@ export const attentionRouter = router({
     const add = (item: AttentionItem) => {
       if (item.count > 0) items.push(item);
     };
+    add({ key: "signatures", label: "Documents to sign", count: waitingFor(user.id).length, detail: "Letters or MOUs waiting for your signature", path: "/admin/registry" });
 
     if (userCanUseModule(user, "card-queue") || userCanUseModule(user, "cards")) {
       const pending = memberAccounts.listPendingCardApprovals().length;

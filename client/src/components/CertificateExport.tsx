@@ -30,7 +30,7 @@ export function CertificateExport() {
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>Export certificates</DialogTitle>
-            <DialogDescription>The ZIP holds each certificate as a PDF named by its reference number, and the list. The list alone has what a verification page shows: number, name, role, activity, council, dates and status. It has no email addresses or phone numbers.</DialogDescription>
+            <DialogDescription>The ZIP holds each certificate as a PDF named by its reference number, and the list. Upload the list on the website under MSAP Verification, Bulk import. Numbers already there are skipped. It has no email addresses or phone numbers.</DialogDescription>
           </DialogHeader>
           {counts.error && <p role="alert" className="text-sm text-red-700">{counts.error.message}</p>}
           {counts.isLoading && <div className="h-24 animate-pulse rounded-xl bg-[#F0F7F4]" />}
@@ -39,7 +39,7 @@ export function CertificateExport() {
             <ul className="divide-y divide-[#E7EFEC]">
               {[...(d.terms.length > 1 ? [{ id: 0, name: "Every term", listed: d.listed, files: d.files }] : []), ...d.terms].map((t) => (
                 <li key={t.id} className="space-y-2 py-4">
-                  <p className="text-sm text-[#5D7086]"><span className="font-bold text-[#1B355E]">{t.name}</span>, {t.listed} {t.listed === 1 ? "certificate" : "certificates"}{t.listed > t.files ? `, ${t.listed - t.files} cancelled or without signatures, listed without a PDF` : ""}</p>
+                  <p className="text-sm text-[#5D7086]"><span className="font-bold text-[#1B355E]">{t.name}</span>, {t.listed} {t.listed === 1 ? "certificate" : "certificates"}{t.listed > t.files ? `, ${t.listed - t.files} cancelled or without signatures, so without a PDF. Cancelled ones are not in the list; if the website already has them, revoke them there` : ""}</p>
                   <div className="flex flex-wrap gap-2"><ExportLinks query={t.id ? `term=${t.id}` : ""} files={t.files} part={d.part} /></div>
                 </li>
               ))}
