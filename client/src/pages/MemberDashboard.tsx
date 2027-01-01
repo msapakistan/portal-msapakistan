@@ -6,7 +6,7 @@ import { OPPORTUNITY_TYPES } from "@shared/opportunities";
 import { AssemblySeat } from "@/components/AssemblySeat";
 import { HomeBanner, HomeLinks, HomeNumbers, HomeTitle, type HomeLinkItem } from "@/components/HomeParts";
 import ProfilePhoto from "@/components/ProfilePhoto";
-import { BookOpen, Briefcase, Calendar, ChevronRight, Circle, FileText, FolderOpen, GraduationCap, Info, LifeBuoy, Loader2, Megaphone, Scale, Users, Vote, Wallet } from "lucide-react";
+import { Award, BookOpen, Briefcase, ChevronRight, Circle, FileText, FolderOpen, Loader2 } from "lucide-react";
 import { Link } from "wouter";
 import { canSeeMemberPage, type Audience } from "@/lib/memberNav";
 
@@ -96,21 +96,14 @@ export default function MemberDashboard() {
   const r = record.data;
   const toDo = nextSteps.filter((s) => !s.done);
   const open = (opportunities.data?.opportunities ?? []).filter((o) => o.open && !o.application).slice(0, 3);
+  // The menu lists every page; these are the ones used most.
   const pages: Array<HomeLinkItem & { module: string | null; audience?: Audience }> = [
-    { title: "CV Builder", description: "Make and download your CV", icon: BookOpen, path: "/cv-maker", module: "members" },
-    { title: "Opportunities", description: "Positions, electives and scholarships", icon: Briefcase, path: "/opportunities", module: "recruitment" },
+    { title: "My achievements", description: "Certificates, letters and positions", icon: Award, path: "/my-achievements", module: null },
     { title: "Activities", description: "See and join activities", icon: FolderOpen, path: "/activities", module: "activities" },
-    { title: "Events", description: "What is coming up", icon: Calendar, path: "/events", module: "events" },
-    { title: "Training", description: "Courses you can take", icon: GraduationCap, path: "/training", module: "training" },
-    { title: "NGA / SGA Elections", description: "Apply, vote and see results", icon: Vote, path: "/nga/elections", module: "elections" },
-    { title: "Plenary", description: "Sessions and resolutions", icon: Scale, path: "/plenary", module: "governance", audience: "delegate" },
+    { title: "Opportunities", description: "Positions, electives and scholarships", icon: Briefcase, path: "/opportunities", module: "recruitment" },
+    { title: "CV Builder", description: "Make and download your CV", icon: BookOpen, path: "/cv-maker", module: "members" },
     { title: "NEF", description: "Propose an activity", icon: FileText, path: "/nef", module: "nef", audience: "role" },
     { title: "NRF", description: "Report an activity", icon: FileText, path: "/nrf", module: "nrf", audience: "role" },
-    { title: "Expense claims", description: "For activity coordinators", icon: Wallet, path: "/finance", module: "finance", audience: "role" },
-    { title: "Updates", description: "Announcements and publications", icon: Megaphone, path: "/communications", module: "communications" },
-    { title: "Directory", description: "Find other members", icon: Users, path: "/directory", module: "members" },
-    { title: "About MSA-Pakistan", description: "Committees, councils and the NGA", icon: Info, path: "/guide", module: null },
-    { title: "Get help", description: "Ask the National Office", icon: LifeBuoy, path: "/help", module: null },
   ];
 
   return (
@@ -150,8 +143,8 @@ export default function MemberDashboard() {
 
 
       {r && <HomeNumbers items={[
-        { label: "Certificates", value: r.certificates.length, path: "/my-record" }, { label: "Positions held", value: r.positions.length, path: "/my-record" },
-        { label: "Activities", value: r.activities.length, path: "/my-record" }, { label: "Achievements", value: r.achievements.length, path: "/my-record" },
+        { label: "Certificates", value: r.certificates.length, path: "/my-achievements" }, { label: "Positions held", value: r.positions.length, path: "/my-achievements" },
+        { label: "Activities", value: r.activities.length, path: "/my-achievements" }, { label: "Achievements", value: r.achievements.length, path: "/my-achievements" },
       ]} />}
 
       {toDo.length > 0 && (

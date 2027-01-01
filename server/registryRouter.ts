@@ -170,7 +170,7 @@ async function putSignatures(me: User, d: OfficialDocument, signers: Signer[], w
   const [file] = await saveEvidence([{ name: `${d.number!.replace(/\//g, "-")}.pdf`, data: store.pdfUrl(pdf) }]);
   if (store.findDocument(d.id) !== d) throw fail("CONFLICT", `"${d.title}" was changed while you were signing. Reload the page and sign it again.`);
   store.updateDocument(d.id, { signers, status: "final", file, finalAt: new Date().toISOString(), log: [...steps, store.line("Portal", "All signatures in. The signed PDF was saved.")] });
-  tell(me, [d.recipient.userId], DOCUMENT_TYPES[d.type].label, `${d.title}. Open Official letters in the portal to read and download it.`);
+  tell(me, [d.recipient.userId], DOCUMENT_TYPES[d.type].label, `${d.title}. Open My achievements in the portal to read and download it.`);
   const to = d.mail ? mailTo(d) : "";
   if (to) void mailDocument(store.findDocument(d.id)!, me, to).catch(() => undefined);
   return true;
@@ -303,7 +303,7 @@ export const registryRouter = router({
     for (const { d, signers } of ready) changes.set(d.id, { status: "signing", number: d.number ?? store.nextNumber(d), signers, log: [...d.log, store.line(nameOf(me), "Sent for signing")] });
     store.updateDocuments(changes);
     for (const { d, signers } of ready) log(me, "sent", { ...d, number: changes.get(d.id)!.number! }, { signers: signers.map((s) => s.name) });
-    tell(me, Array.from(new Set(ready.flatMap((r) => r.signers.map((s) => s.userId)))), "A document is waiting for your signature", "Open Official letters in the portal to read and sign it.");
+    tell(me, Array.from(new Set(ready.flatMap((r) => r.signers.map((s) => s.userId)))), "A document is waiting for your signature", "Open My achievements in the portal to read and sign it.");
     return { sent: ready.length };
   }),
   /** Each person signs for themselves, with the signature they saved. */
@@ -395,7 +395,7 @@ export const registryRouter = router({
     if (d.status === "signing" && signers.every((s) => s.at)) throw fail("BAD_REQUEST", "Everyone left has signed already. Take the document back to draft, then send it again.");
     store.updateDocument(d.id, { signers, log: [...d.log, store.line(nameOf(me), `Signatories: ${[...invited, ...contact].map((s) => `${s.name}${s.as === "contact" ? " (contact person)" : ""}`).join(", ") || "only those required"}`)] });
     log(me, "invited", d, { signers: signers.map((s) => s.name) });
-    if (d.status === "signing") tell(me, signers.filter((s) => !d.signers.includes(s)).map((s) => s.userId), "A document is waiting for your signature", "Open Official letters in the portal to read and sign it.");
+    if (d.status === "signing") tell(me, signers.filter((s) => !d.signers.includes(s)).map((s) => s.userId), "A document is waiting for your signature", "Open My achievements in the portal to read and sign it.");
   }),
 
   pdf: signedIn.input(z.object({ id, copy: z.boolean().default(false) })).mutation(async ({ ctx: { me }, input }) => {

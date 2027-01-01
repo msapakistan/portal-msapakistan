@@ -35,7 +35,7 @@ class ErrorBoundary extends Component<Props, State> {
             <h2 className="text-xl font-bold text-[#1B355E]">This page ran into a problem</h2>
             <p className="mt-2 text-sm leading-6 text-[#5D7086]">
               Nothing you entered was lost elsewhere in the portal. Try reloading the page. If it
-              keeps happening, report it through Get help and mention what you were doing.
+              keeps happening, report it through Help and feedback and mention what you were doing.
             </p>
             <div className="mt-6 flex flex-wrap justify-center gap-3">
               <button

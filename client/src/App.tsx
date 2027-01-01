@@ -17,6 +17,7 @@ import OfficialLogin from "./pages/OfficialLogin";
 const MemberDashboard = lazy(() => import("./pages/MemberDashboard"));
 const AdminDashboard = lazy(() => import("./pages/AdminDashboard"));
 const AdminCardQueue = lazy(() => import("./pages/AdminCardQueue"));
+const MyAchievements = lazy(() => import("./pages/MyAchievements"));
 const DeparturesPage = lazy(() => import("./pages/DeparturesPage"));
 const AdminLetter = lazy(() => import("./pages/AdminLetter"));
 const MembershipLetter = lazy(() => import("./pages/MembershipLetter"));
@@ -29,7 +30,6 @@ const Opportunities = lazy(() => import("./pages/Opportunities"));
 const Voting = lazy(() => import("./pages/Voting"));
 const CVMaker = lazy(() => import("./pages/CVMaker"));
 const MemberDirectory = lazy(() => import("./pages/MemberDirectory"));
-const Documents = lazy(() => import("./pages/Documents"));
 const SettingsPage = lazy(() => import("./pages/Settings"));
 const MembershipCardGenerator = lazy(() => import("./pages/MembershipCardGenerator"));
 const MembershipSubmitted = lazy(() => import("./pages/MembershipSubmitted"));
@@ -73,12 +73,10 @@ const AdminSafeguarding = lazy(() => import("./pages/AdminSafeguarding"));
 const AdminFeedback = lazy(() => import("./pages/AdminFeedback"));
 const AdminHelpdesk = lazy(() => import("./pages/AdminHelpdesk"));
 const MemberGuide = lazy(() => import("./pages/MemberGuide"));
-const OfficialLetters = lazy(() => import("./pages/OfficialLetters"));
 const AdminRegistry = lazy(() => import("./pages/AdminRegistry"));
 const MemberHelp = lazy(() => import("./pages/MemberHelp"));
 const MemberReportConcern = lazy(() => import("./pages/MemberReportConcern"));
 const MemberFeedback = lazy(() => import("./pages/MemberFeedback"));
-const MyRecord = lazy(() => import("./pages/MyRecord"));
 const MemberNotices = lazy(() => import("./pages/MemberNotices"));
 const AdminMembers = lazy(() => import("./pages/AdminMembers"));
 const AdminInventory = lazy(() => import("./pages/AdminInventory"));
@@ -186,9 +184,10 @@ function Router() {
           <MemberDirectory />
         </MemberLayout>
       </Route>
-      <Route path={"/documents"}>
+      {["/documents", "/my-record", "/official-letters"].map((p) => <Route key={p} path={p}><Redirect to="/my-achievements" replace /></Route>)}
+      <Route path={"/my-achievements"}>
         <MemberLayout>
-          <Documents />
+          <MyAchievements />
         </MemberLayout>
       </Route>
       <Route path={"/activities"}>
@@ -259,11 +258,6 @@ function Router() {
           <MemberCommunications />
         </MemberLayout>
       </Route>
-      <Route path={"/my-record"}>
-        <MemberLayout>
-          <MyRecord />
-        </MemberLayout>
-      </Route>
       <Route path={"/notices"}>
         <MemberLayout>
           <MemberNotices />
@@ -277,11 +271,6 @@ function Router() {
       <Route path={"/guide"}>
         <MemberLayout>
           <MemberGuide />
-        </MemberLayout>
-      </Route>
-      <Route path={"/official-letters"}>
-        <MemberLayout>
-          <OfficialLetters />
         </MemberLayout>
       </Route>
       <Route path={"/help"}>

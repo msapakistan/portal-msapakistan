@@ -38,7 +38,7 @@ export default function MemberNotices() {
     markRead.mutate({ ids: unread });
   }, [office.data]);
   const formal = notices.data ?? [];
-  // A link from My Record names the notice after the #.
+  // A link from My achievements names the notice after the #.
   const loaded = Boolean(notices.data && office.data);
   useEffect(() => {
     if (loaded && /^#notice-\d+$/.test(window.location.hash)) document.querySelector(window.location.hash)?.scrollIntoView();

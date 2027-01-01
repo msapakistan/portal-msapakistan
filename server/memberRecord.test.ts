@@ -9,7 +9,7 @@ import { issueNotice, recordComplaint, resetDisciplinaryStoreForTests } from "./
 import * as councils from "./services/localCouncilService";
 import * as accounts from "./services/memberAccountService";
 import { resetEditRequestsForTests } from "./services/memberEditRequestService";
-import { resetMemberRecordsForTests } from "./services/memberRecordService";
+import { groupOf, resetMemberRecordsForTests } from "./services/memberRecordService";
 import { addNationalOfficials, resetNationalOfficialsForTests } from "./services/nationalOfficialService";
 
 const [A, B] = DEFAULT_COUNCILS;
@@ -160,4 +160,9 @@ describe("certificates and achievements on the record", () => {
     expect((await callerOf(ours).member.record.get()).achievements).toMatchObject([{ title: "Best poster", on: "2026-05" }]);
     expect((await planBulkImport("memberRecords", list)).rows[0].outcome).toBe("exists");
   });
+});
+
+it("sorts certificates added by hand by what they say", () => {
+  const kinds = ["Activity Co-ordinator, World Health Day", "Member of the Organizing Committee", "Certificate of participation", "Basic life support"].map(groupOf);
+  expect(kinds).toEqual(["coordinator", "committee", "participant", "other"]);
 });

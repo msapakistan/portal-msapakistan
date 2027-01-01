@@ -6,7 +6,7 @@
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq } from "drizzle-orm";
 import { personKey } from "@shared/councilProfile";
-import { CERTIFICATE_ROLES, certificateRole } from "@shared/certificates";
+import { CERTIFICATE_ROLES, certificateRole, type CertificateRole } from "@shared/certificates";
 import type { PositionInput, PositionRef, RecordEntry, RecordInput } from "@shared/memberRecord";
 import { NATIONAL_GROUPS, type NationalGroup } from "@shared/nationalOfficials";
 import { activities, activityParticipants } from "../../drizzle/schema.modules";
@@ -130,6 +130,11 @@ async function fromDatabase(userId: number) {
 
 const day = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString().slice(0, 10) : null);
 
+export type PaperGroup = CertificateRole | "appointment" | "other";
+/** Certificates added by hand or imported say their kind only in words. */
+export const groupOf = (words: string): PaperGroup =>
+  /\bco-?ordinator/i.test(words) ? "coordinator" : /organi[sz]ing (committee|team)|organi[sz]er|\bOC\b/i.test(words) ? "committee" : /particip|attend/i.test(words) ? "participant" : "other";
+
 /** `mayOpen` decides which disciplinary cases this reader sees. */
 export async function memberRecord(member: Member, mayOpen: (caseId: number) => boolean) {
   const { taken, courses, won } = await fromDatabase(member.id);
@@ -139,15 +144,15 @@ export async function memberRecord(member: Member, mayOpen: (caseId: number) => 
   const measure = (c: (typeof cases)[number]) => Boolean(c.outcome && c.outcome !== "no_action" && c.outcome !== "dismissed");
   return {
     certificates: [
-      ...taken.filter(isIssued).map((a) => ({ title: a.title, issuer: `${CERTIFICATE_ROLES[certificateRole(a.role)]}, MSA-Pakistan`, on: day(a.date), details: `No. ${detailsOf(a).certificate!.number}`, url: certificateUrl(detailsOf(a).certificate!), entryId: null })),
-      ...added.filter((e) => e.kind === "certificate").map((e) => ({ title: e.title, issuer: e.issuer, on: e.on, details: e.details, url: e.link, entryId: e.hasFile ? e.id : null })),
-      ...courses.map((c) => ({ title: c.title, issuer: "MSA-Pakistan training", on: day(c.date), details: "", url: null, entryId: null })),
+      ...taken.filter(isIssued).map((a) => ({ title: a.title, issuer: `${CERTIFICATE_ROLES[certificateRole(a.role)]}, MSA-Pakistan`, on: day(a.date), details: `No. ${detailsOf(a).certificate!.number}`, url: certificateUrl(detailsOf(a).certificate!), entryId: null, group: certificateRole(a.role) as PaperGroup })),
+      ...added.filter((e) => e.kind === "certificate").map((e) => ({ title: e.title, issuer: e.issuer, on: e.on, details: e.details, url: e.link, entryId: e.hasFile ? e.id : null, group: groupOf(`${e.title} ${e.details}`) })),
+      ...courses.map((c) => ({ title: c.title, issuer: "MSA-Pakistan training", on: day(c.date), details: "", url: null, entryId: null, group: "other" as PaperGroup })),
       ...accounts.getMemberDocuments(member.id).filter((d) => d.type !== "Membership Letter" && d.type !== "Membership Card")
-        .map((d) => ({ title: d.fileName, issuer: d.type, on: null, details: "", url: d.viewUrl, entryId: null })),
+        .map((d) => ({ title: d.fileName, issuer: d.type, on: null, details: "", url: d.viewUrl, entryId: null, group: (d.type === "Appointment Letter" ? "appointment" : "other") as PaperGroup })),
     ],
     achievements: [
-      ...added.filter((e) => e.kind === "achievement").map((e) => ({ title: e.title, issuer: e.issuer, on: e.on, details: e.details, url: e.link, entryId: e.hasFile ? e.id : null })),
-      ...won.map((a) => ({ title: a.title, issuer: "MSA-Pakistan award", on: day(a.date), details: "", url: null, entryId: null })),
+      ...added.filter((e) => e.kind === "achievement").map((e) => ({ title: e.title, issuer: e.issuer, on: e.on, details: e.details, url: e.link, entryId: e.hasFile ? e.id : null, group: "other" as PaperGroup })),
+      ...won.map((a) => ({ title: a.title, issuer: "MSA-Pakistan award", on: day(a.date), details: "", url: null, entryId: null, group: "other" as PaperGroup })),
     ],
     positions: allPositions(member),
     activities: taken.map((a) => ({ title: a.title, role: a.role ?? "participant", on: day(a.date) })),

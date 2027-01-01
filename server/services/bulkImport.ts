@@ -289,7 +289,7 @@ export const KINDS = {
   },
   memberRecords: {
     label: "Member certificates and achievements",
-    hint: "One row per certificate, achievement or position, found by membership ID. Members see it under My Record.",
+    hint: "One row per certificate, achievement or position, found by membership ID. Members see it under My achievements.",
     fields: [
       { key: "membershipId", label: "Membership ID", type: "text", required: true, example: "MSAP-F2-0000/2026", also: ["id", "memberid", "msapid"] },
       { key: "kind", label: "Kind", type: Object.values(RECORD_KINDS), required: true, example: "Certificate", also: ["type"] },

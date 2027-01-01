@@ -55,7 +55,7 @@ export default function MemberGuide() {
       <Part title="Follow and ask">
         <div className={box}>
           <ul className="flex flex-wrap gap-x-5 gap-y-2">{LINKS.map(([name, url]) => <li key={name}><a href={url} target="_blank" rel="noopener noreferrer" className="font-semibold text-[#106E5B] underline">{name}</a></li>)}</ul>
-          <p className="mt-3">Questions about your council go to its President or Coordinator. For your membership, use <Link href="/help" className="font-semibold text-[#106E5B] underline">Get help</Link>.</p>
+          <p className="mt-3">Questions about your council go to its President or Coordinator. For your membership, use <Link href="/help" className="font-semibold text-[#106E5B] underline">Help and feedback</Link>.</p>
         </div>
       </Part>
     </div>

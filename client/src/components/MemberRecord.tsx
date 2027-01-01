@@ -24,7 +24,7 @@ const OUTCOME: Record<string, string> = {
 };
 const CHANGE: Record<string, string> = { suspend: "Membership suspended", terminate: "Membership terminated", reinstate: "Membership reinstated" };
 const ROLE: Record<string, string> = { coordinator: "Activity coordinator", committee: "Organizing committee" };
-const roleName = (role: string) => ROLE[role] ?? role.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+export const roleName = (role: string) => ROLE[role] ?? role.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 
 function Item({ title, under, side, children }: { title: string; under?: string; side?: string; children?: React.ReactNode }) {
   return (
@@ -41,7 +41,7 @@ const linkClass = "mt-0.5 inline-flex items-center gap-1 font-semibold text-[#10
  * What a member has earned and held, and any case about them. `openFile` reads
  * an attached file; `caseHref` is where a case's details are.
  */
-export function RecordSections({ record, openFile, caseHref, own = false, editPositionsOf }: { record: RecordData; openFile: (entryId: number) => Promise<string>; caseHref?: (id: number) => string; own?: boolean; /** The member whose positions this reader may change. */ editPositionsOf?: number }) {
+export function RecordSections({ record, openFile, caseHref, editPositionsOf }: { record: RecordData; openFile: (entryId: number) => Promise<string>; caseHref?: (id: number) => string; /** The member whose positions this reader may change. */ editPositionsOf?: number }) {
   const open = async (id: number) => {
     try { await openDataUrl(() => openFile(id)); } catch (e) { toast.error((e as Error).message); }
   };
@@ -55,12 +55,6 @@ export function RecordSections({ record, openFile, caseHref, own = false, editPo
       ))}
     </ul>
   ) : <p className="text-sm text-[#5D7086]">{empty}</p>);
-  const cases = (list: RecordData["investigations"]) => list.map((c) => (
-    <Item key={c.id} title={c.outcome ? OUTCOME[c.outcome] ?? c.outcome : `Open: ${c.stage}`} under={`Case ${c.number}, notice sent ${showDate(c.issuedAt)}`}>
-      {caseHref && <Link href={caseHref(c.id)} className={linkClass}>See details</Link>}
-    </Item>
-  ));
-  const { investigations, actions, changes = [] } = record;
   return (
     <>
       <Section title="Certificates">{papers(record.certificates, "None in the portal yet.")}</Section>
@@ -74,10 +68,25 @@ export function RecordSections({ record, openFile, caseHref, own = false, editPo
       <Section title="Activities">
         {record.activities.length ? <ul className="space-y-2.5">{record.activities.map((a, i) => <Item key={i} title={a.title} under={roleName(a.role)} side={a.on ? showPartialDate(a.on) : undefined} />)}</ul> : <p className="text-sm text-[#5D7086]">None recorded yet.</p>}
       </Section>
-      {(own || investigations.length > 0) && (
+      <CaseSections record={record} caseHref={caseHref} />
+    </>
+  );
+}
+
+/** Cases about the member, only when there are any. */
+export function CaseSections({ record, caseHref }: { record: RecordData; caseHref?: (id: number) => string }) {
+  const { investigations, actions, changes = [] } = record;
+  const cases = (list: RecordData["investigations"]) => list.map((c) => (
+    <Item key={c.id} title={c.outcome ? OUTCOME[c.outcome] ?? c.outcome : `Open: ${c.stage}`} under={`Case ${c.number}, notice sent ${showDate(c.issuedAt)}`}>
+      {caseHref && <Link href={caseHref(c.id)} className={linkClass}>See details</Link>}
+    </Item>
+  ));
+  return (
+    <>
+      {investigations.length > 0 && (
         <Section title="Investigations">{investigations.length ? <ul className="space-y-2.5">{cases(investigations)}</ul> : <p className="text-sm text-[#5D7086]">None.</p>}</Section>
       )}
-      {(own || actions.length + changes.length > 0) && (
+      {actions.length + changes.length > 0 && (
         <Section title="Disciplinary action and membership changes">
           {actions.length + changes.length ? (
             <ul className="space-y-2.5">{cases(actions)}{changes.map((c) => <Item key={`m${c.id}`} title={CHANGE[c.action] ?? c.action} side={showDate(c.on)} />)}</ul>

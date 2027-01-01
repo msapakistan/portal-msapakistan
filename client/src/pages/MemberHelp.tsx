@@ -1,3 +1,4 @@
+import { Link } from "wouter";
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { PageHeader } from "@/components/PageHeader";
@@ -58,12 +59,15 @@ export default function MemberHelp() {
     <div className="mx-auto max-w-4xl space-y-6 px-4 py-8">
       <PageHeader
         label="Support"
-        title="Get help"
+        title="Help and feedback"
         description="Ask the National Office about your membership, card, account or anything else. You'll see every reply here."
         action={
-          <Button className="bg-[#138A73] text-white hover:bg-[#106E5B]" onClick={() => setView("new")}>
-            <Plus className="mr-2 h-4 w-4" aria-hidden /> New request
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" asChild><Link href="/feedback">Give feedback</Link></Button>
+            <Button className="bg-[#138A73] text-white hover:bg-[#106E5B]" onClick={() => setView("new")}>
+              <Plus className="mr-2 h-4 w-4" aria-hidden /> New request
+            </Button>
+          </div>
         }
       />
       <Card>

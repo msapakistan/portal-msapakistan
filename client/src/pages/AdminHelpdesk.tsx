@@ -117,7 +117,7 @@ export default function AdminHelpdesk() {
             <div className="py-12 text-center text-[#5D7086]">
               <LifeBuoy className="mx-auto mb-3 h-12 w-12 opacity-30" aria-hidden />
               <p className="font-medium">No requests here</p>
-              <p className="mt-1 text-sm">Members raise requests from "Get help" in their portal.</p>
+              <p className="mt-1 text-sm">Members raise requests from "Help and feedback" in their portal.</p>
             </div>
           ) : (
             <ul className="divide-y divide-[#E7F4F0]">

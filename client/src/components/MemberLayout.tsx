@@ -26,7 +26,6 @@ import {
 import { useIsMobile } from "@/hooks/useMobile";
 import {
   Award,
-  ScrollText,
   Bell,
   BookOpen,
   Briefcase,
@@ -62,17 +61,15 @@ import { DashboardLayoutSkeleton } from "./DashboardLayoutSkeleton";
 import { canSeeMemberPage, hiddenReason, type Audience } from "@/lib/memberNav";
 import { trpc } from "@/lib/trpc";
 
-type NavItem = { icon: typeof LayoutDashboard; label: string; path: string; module: string | null; audience: Audience };
+type NavItem = { icon: typeof LayoutDashboard; label: string; path: string; module: string | null; audience: Audience; /** Reached from another page, so not in the menu. */ hidden?: boolean };
 
 // Grouped so members see their own things first. Who sees what: lib/memberNav.ts.
 const navItems: NavItem[] = [
   { icon: LayoutDashboard, label: "Dashboard", path: "/dashboard", module: null, audience: "everyone" },
   { icon: IdCard, label: "Membership Card", path: "/membership-card", module: "members", audience: "everyone" },
   { icon: FileText, label: "Membership Letter", path: "/membership-letter", module: null, audience: "everyone" },
-  { icon: ScrollText, label: "Official letters", path: "/official-letters", module: null, audience: "everyone" },
-  { icon: Award, label: "My Record", path: "/my-record", module: null, audience: "everyone" },
+  { icon: Award, label: "My achievements", path: "/my-achievements", module: null, audience: "everyone" },
   { icon: UserMinus, label: "My position", path: "/my-position", module: null, audience: "everyone" },
-  { icon: FileText, label: "My documents", path: "/documents", module: "documents", audience: "everyone" },
   { icon: FolderOpen, label: "Activities", path: "/activities", module: "activities", audience: "everyone" },
   { icon: Calendar, label: "Events", path: "/events", module: "events", audience: "everyone" },
   { icon: GraduationCap, label: "Training", path: "/training", module: "training", audience: "everyone" },
@@ -90,12 +87,12 @@ const navItems: NavItem[] = [
   { icon: Building, label: "Chapters", path: "/chapters", module: "chapters", audience: "role" },
   // Only for NGA delegates and voting members.
   { icon: Flag, label: "NGA Portal", path: "/nga", module: "governance", audience: "delegate" },
-  { icon: Scale, label: "Plenary", path: "/plenary", module: "governance", audience: "delegate" },
-  { icon: Vote, label: "Voting", path: "/voting", module: "governance", audience: "delegate" },
+  { icon: Scale, label: "Plenary", path: "/plenary", module: "governance", audience: "delegate", hidden: true },
+  { icon: Vote, label: "Voting", path: "/voting", module: "governance", audience: "delegate", hidden: true },
   { icon: Info, label: "About MSA-Pakistan", path: "/guide", module: null, audience: "everyone" },
-  { icon: LifeBuoy, label: "Get help", path: "/help", module: null, audience: "everyone" },
+  { icon: LifeBuoy, label: "Help and feedback", path: "/help", module: null, audience: "everyone" },
   { icon: ShieldAlert, label: "Report a concern", path: "/report-concern", module: null, audience: "everyone" },
-  { icon: MessageSquareHeart, label: "Give feedback", path: "/feedback", module: null, audience: "everyone" },
+  { icon: MessageSquareHeart, label: "Give feedback", path: "/feedback", module: null, audience: "everyone", hidden: true },
   { icon: Settings, label: "Settings", path: "/settings", module: null, audience: "everyone" },
 ];
 
@@ -193,7 +190,7 @@ function MemberLayoutContent({ children, setSidebarWidth }: MemberLayoutContentP
   // Only for members who hold a position, or have a case about one.
   const position = trpc.departure.concernsMe.useQuery(undefined, { staleTime: Infinity, retry: false });
   const visibleNavItems = [
-    ...navItems.filter((item) => canSeeMemberPage(item, moduleAccess) && (item.path !== "/my-position" || position.data)),
+    ...navItems.filter((item) => !item.hidden && canSeeMemberPage(item, moduleAccess) && (item.path !== "/my-position" || position.data)),
   ];
   if (noticeItem) visibleNavItems.splice(1, 0, noticeItem);
   const blockedReason = activeItem ? hiddenReason(activeItem, moduleAccess) : null;
