@@ -3,6 +3,7 @@ import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { ModuleAccessBadge } from "@/components/ModuleAccessBadge";
 import {
   canAccessModule,
+  officialLevel,
   isOfficialRole,
   positionLabelOf,
 } from "@/_core/access";
@@ -221,6 +222,12 @@ const NAV_GROUPS: NavGroup[] = [
 ];
 
 
+
+/** Marks the modules someone can open but not change. */
+const readOnlyLevel = (user: Parameters<typeof officialLevel>[0], module: string | null) => {
+  const level = module ? officialLevel(user, module) : "edit";
+  return level === "edit" || level === "none" ? null : level;
+};
 
 function initialsOf(name: string | null | undefined): string {
   if (!name) return "O";
@@ -467,7 +474,7 @@ export default function OfficialLayout({
                   if (hasActive || isExpanded) {
                     return group.items.map((item) => {
                       const isActive = activePath === item.path;
-                      const badgeLevel = item.module ? moduleAccess.getAccess(item.module) : null;
+                      const badgeLevel = readOnlyLevel(user, item.module);
                       return (
                         <button
                           key={item.path}
@@ -518,7 +525,7 @@ export default function OfficialLayout({
                       <div className="ml-1 space-y-0.5 border-l-2 border-[#E7F4F0] pl-3 py-1">
                         {group.items.map((item) => {
                           const isActive = activePath === item.path;
-                          const badgeLevel = item.module ? moduleAccess.getAccess(item.module) : null;
+                          const badgeLevel = readOnlyLevel(user, item.module);
                           return (
                             <button
                               key={item.path}
@@ -572,10 +579,22 @@ export default function OfficialLayout({
             <div className="mx-auto max-w-3xl py-16 text-center" role="status">
               <h1 className="text-xl font-semibold text-[#1B355E]">Module not available yet</h1>
               <p className="mt-2 text-sm text-[#66788D]">
-                This module is being developed and has not been opened by the Superadmin.
+                {user.role === "superadmin" ? <>Switch it on at <a href="/admin/module-permissions" className="font-semibold text-[#106E5B] underline">Module Permissions</a>.</> : "The super admin has not opened this module."}
               </p>
             </div>
-          ) : children}
+          ) : activeNavItem?.module && !canAccessModule(user, activeNavItem.module) ? (
+            <div className="mx-auto max-w-3xl py-16 text-center" role="status">
+              <h1 className="text-xl font-semibold text-[#1B355E]">{activeNavItem.label} is not open to your account</h1>
+              <p className="mt-2 text-sm text-[#66788D]">Ask the super admin if you need it.</p>
+            </div>
+          ) : (
+            <>
+              {activeNavItem && readOnlyLevel(user, activeNavItem.module) && (
+                <p role="status" className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">You can read this page, but not change anything on it.</p>
+              )}
+              {children}
+            </>
+          )}
         </main>
       </div>
     </div>
@@ -632,7 +651,7 @@ function SidebarNav({
               <div className="ml-1 space-y-0.5 border-l-2 border-[#E7F4F0] pl-3 py-1">
                 {group.items.map((item) => {
                   const isActive = activePath === item.path;
-                  const badgeLevel = item.module ? moduleAccess.getAccess(item.module) : null;
+                  const badgeLevel = readOnlyLevel(user, item.module);
                   return (
                     <button
                       key={item.path}

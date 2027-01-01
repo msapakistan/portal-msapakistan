@@ -7,14 +7,11 @@ import {
 import { initTRPC, TRPCError } from "@trpc/server";
 import superjson from "superjson";
 import { ZodError } from "zod";
-import { canAccessModule, isOfficialRole } from "../services/memberAccountService";
+import { isOfficialRole } from "../services/memberAccountService";
 import { checkRateLimit, rateLimitKey } from "./rateLimit";
 import { checkPermission } from "../config/rbac";
-import {
-  hasAccess,
-  isModuleEnabled,
-  type ModuleAccessLevel,
-} from "../config/modulePermissionService";
+import { accessArea, atLeast, higher, type AccessLevel } from "@shared/moduleAccess";
+import { accessLevel, hasAccess, isModuleEnabled, officialAccess, type Subject } from "../config/modulePermissionService";
 import type { TrpcContext } from "./context";
 
 const t = initTRPC.context<TrpcContext>().create({
@@ -182,6 +179,13 @@ const enforceModuleAvailability = t.middleware(async ({ ctx, next, path }) => {
       message: "This module is not available yet. Please contact the Superadmin.",
     });
   }
+  // Members' own records run on the members module, and their notices on
+  // communications, so those are never closed to them.
+  const root = path.split(".")[0];
+  const area = moduleId ?? (root.startsWith("my") ? null : MODULE_PROCEDURE_PREFIXES[root]);
+  if (area && area !== "members" && ctx.user && accessLevel(ctx.user, area) === "none") {
+    throw new TRPCError({ code: "FORBIDDEN", message: `${accessArea(area)?.label ?? "This module"} is not open to your account.` });
+  }
   return next({ ctx });
 });
 
@@ -302,7 +306,7 @@ export const superAdminProcedure = publicProcedure.use(
  */
 export function moduleGuardedProcedure(
   module: string,
-  requiredLevel: ModuleAccessLevel = "edit",
+  requiredLevel: AccessLevel = "edit",
 ) {
   return protectedProcedure.use(
     t.middleware(async opts => {
@@ -313,16 +317,7 @@ export function moduleGuardedProcedure(
         return next({ ctx });
       }
 
-      const user = ctx.user!;
-      const moduleAccessList = (user as any).officialModuleAccess as string[] | null ?? null;
-
-      const allowed = hasAccess(
-        user.id,
-        user.role,
-        module,
-        requiredLevel,
-        moduleAccessList,
-      );
+      const allowed = hasAccess(ctx.user!, module, requiredLevel);
 
       if (!allowed) {
         const levelLabel =
@@ -358,42 +353,30 @@ export function moduleCommentProcedure(module: string) {
  * admin opened the module for them. The "officials" module itself is guarded
  * to the super admin by canAccessModule.
  */
-/** True when this user may work in (edit) the module; the same test officialModuleProcedure applies. */
-export function userCanUseModule(user: { id: number; role: string | null } | null | undefined, module: string): boolean {
-  if (!user) return false;
-  if (user.role === "superadmin") return true;
-  if (canAccessModule(user as any, module)) return true;
-  const moduleAccessList = (user as any).officialModuleAccess as string[] | null ?? null;
-  return hasAccess(user.id, user.role ?? "member", module, "edit", moduleAccessList);
+/** True when this user may work in (edit) the module; the same test officialModuleProcedure applies to changes. */
+export const userCanUseModule = (user: Subject | null | undefined, module: string): boolean => officialAccess(user, module).level === "edit";
+
+/**
+ * Reading needs View, changing anything needs Edit.
+ *
+ * Many module routes ask for "config". For those the module of the route
+ * counts as well: whoever may work in Documents may use the Documents routes.
+ */
+export function officialRouteLevel(user: Subject, module: string, path: string): AccessLevel {
+  const asked = officialAccess(user, module);
+  const own = module === "config" ? moduleForProcedurePath(path) : null;
+  if (!own || own === "settings") return asked.level;
+  const access = officialAccess(user, own);
+  return access.source === "person" || access.source === "position" ? access.level : higher(asked.level, access.level);
 }
 
 export function officialModuleProcedure(module: string) {
   return officialProcedure.use(
-    t.middleware(async opts => {
-      const { ctx, next } = opts;
-
-      // Superadmins always pass
-      if (ctx.user?.role === "superadmin") {
-        return next({ ctx });
+    t.middleware(async ({ ctx, next, path, type }) => {
+      const level = officialRouteLevel(ctx.user!, module, path);
+      if (!atLeast(level, type === "query" ? "view" : "edit")) {
+        throw new TRPCError({ code: "FORBIDDEN", message: level === "none" ? NOT_ADMIN_ERR_MSG : "You can read this page but not change it. Ask the super admin for Edit access." });
       }
-
-      // Check legacy officialModuleAccess list
-      const legacyAccess = canAccessModule(ctx.user, module);
-
-      // Check new per-user module permission store
-      const moduleAccessList = (ctx.user as any).officialModuleAccess as string[] | null ?? null;
-      const newAccess = hasAccess(
-        ctx.user!.id,
-        ctx.user!.role,
-        module,
-        "edit",
-        moduleAccessList,
-      );
-
-      if (!legacyAccess && !newAccess) {
-        throw new TRPCError({ code: "FORBIDDEN", message: NOT_ADMIN_ERR_MSG });
-      }
-
       return next({ ctx });
     }),
   );

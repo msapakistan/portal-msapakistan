@@ -1,39 +1,22 @@
 /**
- * Module Permission Service
+ * Which modules are open, and what each position or person may do in them.
  *
- * Provides per-module, per-user access control with three levels:
- *   - view:    Can view/read content only (no editing, no comments)
- *   - comment: Can view + add comments (no editing)
- *   - edit:    Full edit access (create, update, delete)
- *
- * Only the Superadmin can grant/edit these permissions.
- *
- * Usage:
- *   import { getModuleAccess, setModuleAccess, MODULE_LIST } from "./modulePermissionService";
- *
- *   const access = getModuleAccess(userId, "activities"); // "view" | "comment" | "edit"
- *   setModuleAccess(userId, "activities", "comment");
+ * A level comes from the first of these that says something:
+ *   1. super admin: always edit
+ *   2. an official whose term has ended: no official pages
+ *   3. an exception for that person
+ *   4. a module ticked for that official on the Officials page
+ *   5. the level set for the position
+ *   6. the standard: what the bylaws give the position, and View for members
  */
-
-// ============================================================================
-// Types
-// ============================================================================
-
-export type ModuleAccessLevel = "view" | "comment" | "edit";
-
-export interface ModulePermission {
-  userId: number;
-  module: string;
-  accessLevel: ModuleAccessLevel;
-  grantedBy: number | null;
-  grantedAt: Date;
-  updatedAt: Date;
-  notes: string | null;
-}
-
-// ============================================================================
-// Module List — all portal modules
-// ============================================================================
+import * as fs from "fs";
+import * as path from "path";
+import {
+  ACCESS_AREAS, accessArea, atLeast, higher, MEMBER_POSITION,
+  type AccessLevel, type AreaAccess,
+} from "@shared/moduleAccess";
+import { canAccessModule, isOfficialRole } from "../services/memberAccountService";
+import { registerSnapshotStore } from "../services/snapshotStore";
 
 export const MODULE_LIST = [
   { id: "activities",   label: "Activities",   description: "Health camps, workshops, blood drives, etc." },
@@ -60,120 +43,37 @@ export type ModuleId = (typeof MODULE_LIST)[number]["id"];
 
 export const CORE_MODULE_IDS: readonly ModuleId[] = ["members"];
 
-// Access level hierarchy for comparison
-const ACCESS_RANK: Record<ModuleAccessLevel, number> = {
-  view: 0,
-  comment: 1,
-  edit: 2,
-};
-
-// ============================================================================
-// In-Memory Store (persisted to JSON)
-// ============================================================================
-
-import * as fs from "fs";
-import * as path from "path";
-import { registerSnapshotStore } from "../services/snapshotStore";
-
 const STORE_PATH = path.join(process.cwd(), ".data", "module-permissions.json");
 
-interface StoredPermissions {
-  // "userId:module" -> accessLevel
-  permissions: Record<string, ModuleAccessLevel>;
-  defaultAccess: ModuleAccessLevel;
-  superadminOverrides: Record<string, ModuleAccessLevel>;
+type Levels = Record<string, AccessLevel>;
+type State = {
+  /** "userId:area" to level. */
+  permissions: Levels;
+  /** Position to area to level, only where it differs from the standard. */
+  positions: Record<string, Levels>;
   enabledModules: Partial<Record<ModuleId, boolean>>;
-}
-
-let store: StoredPermissions = {
-  permissions: {},
-  defaultAccess: "view",
-  superadminOverrides: {},
-  enabledModules: {},
 };
+const initial = (): State => ({ permissions: {}, positions: {}, enabledModules: {} });
+let state = initial();
 
-function loadStore(): void {
-  try {
-    if (fs.existsSync(STORE_PATH)) {
-      const raw = fs.readFileSync(STORE_PATH, "utf8");
-      const parsed = JSON.parse(raw);
-      store = { ...store, ...parsed };
-    }
-  } catch {
-    // Start fresh
-  }
+/**
+ * Older data also holds one default level for everybody in every module. The
+ * old page changed it from any module's row, so it is left behind.
+ */
+const restore = (saved: Partial<State>) => {
+  state = { permissions: saved.permissions ?? {}, positions: saved.positions ?? {}, enabledModules: saved.enabledModules ?? {} };
+};
+try {
+  if (fs.existsSync(STORE_PATH)) restore(JSON.parse(fs.readFileSync(STORE_PATH, "utf8")));
+} catch {
+  // Start fresh
 }
+const saveToDatabase = registerSnapshotStore("module-permissions", () => state, restore);
 
-function saveStore(): void {
+function save(): void {
   saveToDatabase();
-  try {
-    const dir = path.dirname(STORE_PATH);
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(STORE_PATH, JSON.stringify(store, null, 2));
-  } catch (err) {
-    console.error("[ModulePermissions] Failed to save store:", err);
-    throw err;
-  }
-}
-
-// Initialize on import
-loadStore();
-const saveToDatabase = registerSnapshotStore(
-  "module-permissions",
-  () => store,
-  (saved: Partial<StoredPermissions>) => {
-    store = { ...store, ...saved };
-  }
-);
-
-// ============================================================================
-// Public API
-// ============================================================================
-
-/**
- * Get a user's access level for a specific module.
- *
- * Resolution order:
- *   1. Superadmin → always "edit"
- *   2. Explicit per-module permission
- *   3. Default ("view")
- */
-export function getModuleAccess(
-  userId: number,
-  userRole: string | null,
-  moduleId: string,
-  moduleAccessList: string[] | null = null
-): ModuleAccessLevel {
-  // Superadmin always has full access
-  if (userRole === "superadmin") return "edit";
-
-  // Check explicit permission
-  const key = `${userId}:${moduleId}`;
-  const explicit = store.permissions[key];
-  if (explicit) return explicit;
-
-  // Check if user's officialModuleAccess grants this module (officials with module access get "edit")
-  if (moduleAccessList && moduleAccessList.includes(moduleId)) {
-    return "edit";
-  }
-
-  // Default
-  return store.defaultAccess;
-}
-
-/**
- * Get access level for all modules for a user.
- */
-export function getAllModuleAccess(
-  userId: number,
-  userRole: string | null,
-  moduleAccessList: string[] | null = null
-): Record<string, ModuleAccessLevel> {
-  const result: Record<string, ModuleAccessLevel> = {};
-  for (const mod of MODULE_LIST) {
-    result[mod.id] = getModuleAccess(userId, userRole, mod.id, moduleAccessList);
-  }
-  return result;
+  fs.mkdirSync(path.dirname(STORE_PATH), { recursive: true });
+  fs.writeFileSync(STORE_PATH, JSON.stringify(state, null, 2));
 }
 
 /**
@@ -184,7 +84,7 @@ export function isModuleEnabled(moduleId: string): boolean {
   const module = MODULE_LIST.find((item) => item.id === moduleId);
   if (!module) return true;
   if (CORE_MODULE_IDS.includes(module.id)) return true;
-  return store.enabledModules[module.id] ?? false;
+  return state.enabledModules[module.id] ?? false;
 }
 
 export function getModuleAvailability(): Array<{
@@ -216,257 +116,103 @@ export function setModuleEnabled(moduleId: string, enabled: boolean): void {
     throw new Error(`${module.label} must remain enabled during the current phase.`);
   }
 
-  store.enabledModules[module.id] = enabled;
-  saveStore();
+  state.enabledModules[module.id] = enabled;
+  save();
 }
 
-/**
- * Set a user's access level for a specific module.
- * Only callable by superadmin.
- */
-export function setModuleAccess(
-  userId: number,
-  moduleId: string,
-  accessLevel: ModuleAccessLevel,
-  grantedBy: number,
-  notes?: string
-): ModulePermission {
-  const key = `${userId}:${moduleId}`;
-
-  const existing = store.permissions[key];
-  const now = new Date();
-
-  store.permissions[key] = accessLevel;
-  saveStore();
-
-  return {
-    userId,
-    module: moduleId,
-    accessLevel,
-    grantedBy,
-    grantedAt: existing ? now : now,
-    updatedAt: now,
-    notes: notes ?? null,
-  };
-}
-
-/**
- * Bulk set permissions for a user across multiple modules.
- */
-export function setBulkModuleAccess(
-  userId: number,
-  permissions: { module: string; accessLevel: ModuleAccessLevel }[],
-  grantedBy: number
-): ModulePermission[] {
-  return permissions.map((p) =>
-    setModuleAccess(userId, p.module, p.accessLevel, grantedBy)
-  );
-}
-
-/**
- * Remove explicit permissions for a user/module (reverts to default).
- */
-export function removeModuleAccess(userId: number, moduleId: string): boolean {
-  const key = `${userId}:${moduleId}`;
-  const existed = key in store.permissions;
-  delete store.permissions[key];
-  if (existed) saveStore();
-  return existed;
-}
-
-/**
- * Get all permissions for a specific user.
- */
-export function getUserModulePermissions(userId: number): ModulePermission[] {
-  const result: ModulePermission[] = [];
-  const prefix = `${userId}:`;
-
-  for (const [key, accessLevel] of Object.entries(store.permissions)) {
-    if (key.startsWith(prefix)) {
-      const moduleId = key.slice(prefix.length);
-      result.push({
-        userId,
-        module: moduleId,
-        accessLevel,
-        grantedBy: null,
-        grantedAt: new Date(),
-        updatedAt: new Date(),
-        notes: null,
-      });
-    }
-  }
-
-  return result;
-}
-
-/**
- * Get all permissions for a specific module (which users have what access).
- */
-export function getModulePermissions(moduleId: string): ModulePermission[] {
-  const result: ModulePermission[] = [];
-  const suffix = `:${moduleId}`;
-
-  for (const [key, accessLevel] of Object.entries(store.permissions)) {
-    if (key.endsWith(suffix)) {
-      const userId = parseInt(key.slice(0, key.length - suffix.length), 10);
-      if (!isNaN(userId)) {
-        result.push({
-          userId,
-          module: moduleId,
-          accessLevel,
-          grantedBy: null,
-          grantedAt: new Date(),
-          updatedAt: new Date(),
-          notes: null,
-        });
-      }
-    }
-  }
-
-  return result;
-}
-
-/**
- * Check if a user has at least a certain access level for a module.
- */
-export function hasAccess(
-  userId: number,
-  userRole: string | null,
-  moduleId: string,
-  requiredLevel: ModuleAccessLevel,
-  moduleAccessList: string[] | null = null
-): boolean {
-  if (!isModuleEnabled(moduleId)) return false;
-  const actual = getModuleAccess(userId, userRole, moduleId, moduleAccessList);
-  return ACCESS_RANK[actual] >= ACCESS_RANK[requiredLevel];
-}
-
-/**
- * Check if user can view a module.
- */
-export function canView(
-  userId: number,
-  userRole: string | null,
-  moduleId: string,
-  moduleAccessList?: string[] | null
-): boolean {
-  return hasAccess(userId, userRole, moduleId, "view", moduleAccessList);
-}
-
-/**
- * Check if user can comment on a module.
- */
-export function canComment(
-  userId: number,
-  userRole: string | null,
-  moduleId: string,
-  moduleAccessList?: string[] | null
-): boolean {
-  return hasAccess(userId, userRole, moduleId, "comment", moduleAccessList);
-}
-
-/**
- * Check if user can edit a module.
- */
-export function canEdit(
-  userId: number,
-  userRole: string | null,
-  moduleId: string,
-  moduleAccessList?: string[] | null
-): boolean {
-  return hasAccess(userId, userRole, moduleId, "edit", moduleAccessList);
-}
-
-/**
- * Get the default access level.
- */
-export function getDefaultAccess(): ModuleAccessLevel {
-  return store.defaultAccess;
-}
-
-/**
- * Set the default access level (only superadmin).
- */
-export function setDefaultAccess(level: ModuleAccessLevel): void {
-  store.defaultAccess = level;
-  saveStore();
-}
-
-/**
- * Get a summary of all permissions across all users and modules.
- */
-export function getPermissionSummary(): {
-  totalPermissions: number;
-  byLevel: Record<ModuleAccessLevel, number>;
-  byModule: Record<string, Record<ModuleAccessLevel, number>>;
-} {
-  const byLevel: Record<ModuleAccessLevel, number> = { view: 0, comment: 0, edit: 0 };
-  const byModule: Record<string, Record<ModuleAccessLevel, number>> = {};
-
-  for (const [_key, level] of Object.entries(store.permissions)) {
-    byLevel[level]++;
-  }
-
-  for (const mod of MODULE_LIST) {
-    const perms = getModulePermissions(mod.id);
-    byModule[mod.id] = { view: 0, comment: 0, edit: 0 };
-    for (const p of perms) {
-      byModule[mod.id][p.accessLevel]++;
-    }
-  }
-
-  return {
-    totalPermissions: Object.keys(store.permissions).length,
-    byLevel,
-    byModule,
-  };
-}
-
-/**
- * Reset all permissions (superadmin only, for testing).
- */
-export function resetAllPermissions(): void {
-  store = {
-    permissions: {},
-    defaultAccess: "view",
-    superadminOverrides: {},
-    enabledModules: {},
-  };
-  saveStore();
-}
-
-// ============================================================================
-// Access Level Labels
-// ============================================================================
-
-export const ACCESS_LEVEL_LABELS: Record<ModuleAccessLevel, { label: string; description: string; icon: string }> = {
-  view: {
-    label: "View Only",
-    description: "Can view content but cannot edit or comment",
-    icon: "👁️",
-  },
-  comment: {
-    label: "View + Comments",
-    description: "Can view content and add comments, but cannot edit",
-    icon: "💬",
-  },
-  edit: {
-    label: "Full Edit",
-    description: "Can view, comment, and edit/create/delete content",
-    icon: "✏️",
-  },
+/** The parts of an account that decide its access. */
+export type Subject = {
+  id: number;
+  role?: string | null;
+  officialPosition?: string | null;
+  moduleAccess?: string[] | null;
+  termEnd?: Date | string | null;
 };
 
-/**
- * Get a user-friendly description of their access level for a module.
- */
-export function getAccessDescription(level: ModuleAccessLevel): string {
-  return ACCESS_LEVEL_LABELS[level].description;
+export const termEnded = (user: Subject) => user.role === "official" && Boolean(user.termEnd) && new Date(user.termEnd!).getTime() < Date.now();
+const positionOf = (user: Subject) => (user.role === "admin" ? "admin" : user.officialPosition ?? "official");
+const ticked = (user: Subject, names: string[]) => user.role === "official" && names.some((n) => (user.moduleAccess ?? []).includes(n));
+
+/** What someone may do on the official pages of an area. */
+export function officialAccess(user: Subject | null | undefined, name: string, exceptions = true): AreaAccess {
+  const area = accessArea(name);
+  if (user?.role === "superadmin") return { level: "edit", source: "superadmin" };
+  if (!user || !area || !isOfficialRole(user.role)) return { level: "none", source: "standard" };
+  if (termEnded(user)) return { level: "none", source: "expired" };
+  const person = exceptions ? state.permissions[`${user.id}:${area.id}`] : undefined;
+  if (person) return { level: person, source: "person" };
+  const names = [area.id, ...(area.aliases ?? [])];
+  if (ticked(user, names)) return { level: "edit", source: "officials-page" };
+  const position = state.positions[positionOf(user)]?.[area.id];
+  if (position) return { level: position, source: "position" };
+  const standard = user.role === "admin" || names.some((n) => canAccessModule({ role: user.role as "official", officialPosition: user.officialPosition as never, moduleAccess: [], termEnd: null }, n));
+  return { level: standard ? "edit" : "none", source: "standard" };
 }
 
-/**
- * Get all access levels with their labels and icons.
- */
-export function getAllAccessLevels() {
-  return ACCESS_LEVEL_LABELS;
+/** What someone may do on the member pages of an area. */
+export function memberAccess(user: Subject, name: string, exceptions = true): AreaAccess {
+  const area = accessArea(name);
+  if (user.role === "superadmin") return { level: "edit", source: "superadmin" };
+  const person = exceptions && area && !isOfficialRole(user.role) ? state.permissions[`${user.id}:${area.id}`] : undefined;
+  if (person) return { level: person, source: "person" };
+  const position = area && state.positions[MEMBER_POSITION]?.[area.id];
+  return position ? { level: position, source: "position" } : { level: "view", source: "standard" };
+}
+
+/** The most someone may do in an area, on either side of the portal. */
+export const accessLevel = (user: Subject, name: string): AccessLevel => higher(officialAccess(user, name).level, memberAccess(user, name).level);
+
+/** True when the module is open and this person has the level in it. */
+export const hasAccess = (user: Subject, name: string, needed: AccessLevel): boolean =>
+  (user.role === "superadmin" || isModuleEnabled(accessArea(name)?.module ?? name)) && atLeast(accessLevel(user, name), needed);
+
+const levelsOf = (read: (id: string) => AccessLevel): Levels => Object.fromEntries(ACCESS_AREAS.map((a) => [a.id, read(a.id)]));
+export const officialLevels = (user: Subject): Levels => levelsOf((id) => officialAccess(user, id).level);
+export const accessLevels = (user: Subject): Levels => levelsOf((id) => accessLevel(user, id));
+
+/** The standard level of a position, before anything is changed on the page. */
+export function standardLevels(position: string): Levels {
+  if (position === MEMBER_POSITION) return levelsOf(() => "view");
+  const names = (id: string) => [id, ...(accessArea(id)!.aliases ?? [])];
+  return levelsOf((id) => (position === "admin" || names(id).some((n) => canAccessModule({ role: "official", officialPosition: position as never, moduleAccess: [], termEnd: null }, n)) ? "edit" : "none"));
+}
+
+export const positionLevels = (position: string): Levels => ({ ...state.positions[position] });
+export const allPositionLevels = (): Record<string, Levels> => structuredClone(state.positions);
+
+/** Replace what is set for a position. Levels equal to the standard are not kept. */
+export function setPositionLevels(position: string, levels: Levels): void {
+  const standard = standardLevels(position);
+  const changed = Object.fromEntries(Object.entries(levels).filter(([id, level]) => accessArea(id)?.id === id && standard[id] !== level));
+  const { [position]: _old, ...others } = state.positions;
+  state = { ...state, positions: Object.keys(changed).length ? { ...others, [position]: changed } : others };
+  save();
+}
+
+/** Exceptions by person. */
+export function peopleWithExceptions(): Map<number, Levels> {
+  const people = new Map<number, Levels>();
+  for (const [key, level] of Object.entries(state.permissions)) {
+    const [id, area] = key.split(":");
+    if (accessArea(area)?.id !== area) continue;
+    people.set(Number(id), { ...people.get(Number(id)), [area]: level });
+  }
+  return people;
+}
+
+/** What a person has before their own exceptions, and why. */
+export const withoutExceptions = (user: Subject, official: boolean): Record<string, AreaAccess> =>
+  Object.fromEntries(ACCESS_AREAS.map((a) => [a.id, official ? officialAccess(user, a.id, false) : memberAccess(user, a.id, false)]));
+
+/** Replace a person's exceptions. */
+export function setPersonLevels(userId: number, levels: Levels): void {
+  const others = Object.entries(state.permissions).filter(([key]) => !key.startsWith(`${userId}:`));
+  const own = Object.entries(levels).filter(([id]) => accessArea(id)?.id === id).map(([id, level]) => [`${userId}:${id}`, level] as const);
+  state = { ...state, permissions: Object.fromEntries([...others, ...own]) };
+  save();
+}
+
+export function resetAllPermissions(): void {
+  state = initial();
+  save();
 }

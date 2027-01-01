@@ -18,6 +18,7 @@ export function canSeeMemberPage(page: Pick<MemberPage, "module" | "audience">, 
   // Never list gated pages until we know; avoids showing everything first.
   if (access.loading) return false;
   if (!access.isModuleEnabled(page.module)) return false;
+  if (!access.hasAccess(page.module, "view")) return false;
   if (page.audience === "role") return access.hasAccess(page.module, "edit");
   if (page.audience === "delegate") return access.hasAccess("governance", "comment");
   return true;
@@ -27,6 +28,7 @@ export function canSeeMemberPage(page: Pick<MemberPage, "module" | "audience">, 
 export function hiddenReason(page: Pick<MemberPage, "module" | "audience">, access: ModuleAccessResult): string | null {
   if (!page.module || access.loading) return null;
   if (!access.isModuleEnabled(page.module)) return "This section hasn't been opened yet.";
+  if (!access.hasAccess(page.module, "view")) return "This section is not open to your account.";
   if (page.audience === "role" && !access.hasAccess(page.module, "edit")) {
     return "This section is for members with a role in it, such as activity coordinators. Ask your local council if you need it.";
   }

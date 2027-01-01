@@ -5,7 +5,7 @@
  */
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { officialModuleProcedure, officialProcedure, router } from "./_core/trpc";
+import { officialModuleProcedure, officialProcedure, router, userCanUseModule } from "./_core/trpc";
 import { logAuditEvent, generateCorrelationId } from "./config/auditService";
 import * as as from "./services/assetsService";
 
@@ -78,8 +78,7 @@ export const inventoryRouter = router({
 export const travelRouter = router({
   /** Finance officials see every request; others see only their own. */
   canDecide: officialProcedure.query(({ ctx }) => {
-    const u = ctx.user as { role?: string; officialModuleAccess?: string[] | null };
-    return u.role === "superadmin" || (u.officialModuleAccess ?? []).includes("finance");
+    return userCanUseModule(ctx.user, "finance");
   }),
   stats: finance.query(() => as.travelStats()),
   list: finance

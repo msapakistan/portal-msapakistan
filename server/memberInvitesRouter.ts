@@ -47,7 +47,7 @@ export const memberInvitesRouter = router({
   }),
 
   /** One member, at any time: this is how testers get in during the test phase. */
-  invite: moduleEditProcedure("members")
+  invite: officialModuleProcedure("members")
     .input(z.object({ userId: z.number().int().positive() }))
     .mutation(async ({ ctx, input }) => {
       const blockers = invitations.invitationBlockers();
@@ -82,7 +82,7 @@ export const memberInvitesRouter = router({
       return { added };
     }),
 
-  stopSending: moduleEditProcedure("members").mutation(({ ctx }) => {
+  stopSending: officialModuleProcedure("members").mutation(({ ctx }) => {
     const left = invitations.stopSending();
     void logAuditForUser(ctx.user!, "member.invitations_stopped", { category: "member", entityType: "member", after: { notSent: left } });
     return { left };

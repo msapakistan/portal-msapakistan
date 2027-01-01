@@ -14,7 +14,7 @@ import {
   protectedProcedure,
   rateLimitedProcedure,
   superAdminProcedure,
-  moduleEditProcedure,
+  moduleEditProcedure, moduleGuardedProcedure,
 } from "./_core/trpc";
 import { z } from "zod";
 import { cccRouter } from "./cccRouter";
@@ -32,6 +32,8 @@ import { MEMBERSHIP_ID_EXAMPLE, MEMBERSHIP_ID_FORMAT } from "@shared/localCounci
 import { adminEditRequestsRouter, councilMembersRouter, memberEditRequestsRouter } from "./councilMembersRouter";
 import { adminActivitiesRouter } from "./adminActivitiesRouter";
 import { bulkImportRouter, councilsRouter } from "./bulkImportRouter";
+import { officialLevels } from "./config/modulePermissionService";
+import { modulePermissionsRouter } from "./modulePermissionsRouter";
 import { nationalOfficialsRouter } from "./nationalOfficialsRouter";
 import { ENV } from "./_core/env";
 import { buildAuthorizeUrl } from "./_core/officialOAuth";
@@ -124,7 +126,7 @@ export const appRouter = router({
   auth: router({
     /** Current session user (credentials stripped). */
     me: publicProcedure.query((opts) =>
-      opts.ctx.user ? toPublicUser(opts.ctx.user) : null
+      opts.ctx.user ? { ...toPublicUser(opts.ctx.user), access: officialLevels(opts.ctx.user) } : null
     ),
 
     /**
@@ -1199,7 +1201,7 @@ export const appRouter = router({
       const { activitiesEngine } = await import("./config/activitiesEngine");
       return activitiesEngine.get(input.activityId);
     }),
-    register: moduleEditProcedure("activities").input(z.object({ activityId: z.number() })).mutation(async ({ ctx, input }) => {
+    register: moduleGuardedProcedure("activities", "view").input(z.object({ activityId: z.number() })).mutation(async ({ ctx, input }) => {
       const { activitiesEngine } = await import("./config/activitiesEngine");
       return activitiesEngine.registerParticipant(input.activityId, ctx.user!.id);
     }),
@@ -1218,7 +1220,7 @@ export const appRouter = router({
       const { eventsEngine } = await import("./config/eventsEngine");
       return eventsEngine.get(input.eventId);
     }),
-    register: moduleEditProcedure("events").input(z.object({ eventId: z.number() })).mutation(async ({ ctx, input }) => {
+    register: moduleGuardedProcedure("events", "view").input(z.object({ eventId: z.number() })).mutation(async ({ ctx, input }) => {
       const { eventsEngine } = await import("./config/eventsEngine");
       return eventsEngine.registerParticipant(input.eventId, ctx.user!.id);
     }),
@@ -1620,7 +1622,7 @@ export const appRouter = router({
       ),
 
       /** Save many member edits at once; each changed member is audited. */
-      bulkUpdate: moduleEditProcedure("members")
+      bulkUpdate: officialModuleProcedure("members")
         .input(
           z.object({
             changes: z
@@ -4883,164 +4885,7 @@ export const appRouter = router({
   memberInvites: memberInvitesRouter,
 
   // ============ MODULE PERMISSIONS ============
-  modulePermissions: router({
-    /** Publicly expose only whether external recruitment applications are open. */
-    publicAvailability: publicProcedure.query(async () => {
-      const { isModuleEnabled } = await import("./config/modulePermissionService");
-      return { recruitment: isModuleEnabled("recruitment") };
-    }),
-
-    /** Get all module definitions with access levels */
-    modules: publicProcedure.query(async () => {
-      const { MODULE_LIST, ACCESS_LEVEL_LABELS } = await import("./config/modulePermissionService");
-      return { modules: MODULE_LIST, accessLevels: ACCESS_LEVEL_LABELS };
-    }),
-
-    /** Get current user's access levels across all modules */
-    myAccess: protectedProcedure.query(async ({ ctx }) => {
-      const user = ctx.user!;
-      const {
-        getAllModuleAccess,
-        getModuleAvailabilityMap,
-        MODULE_LIST,
-      } = await import("./config/modulePermissionService");
-      const access = getAllModuleAccess(user.id, user.role, user.moduleAccess ?? null);
-      return {
-        userId: user.id,
-        role: user.role,
-        moduleAccess: user.moduleAccess,
-        access,
-        enabledModules: getModuleAvailabilityMap(),
-        modules: MODULE_LIST,
-      };
-    }),
-
-    /** Global module availability (superadmin only). */
-    availability: superAdminProcedure.query(async () => {
-      const { getModuleAvailability } = await import("./config/modulePermissionService");
-      return getModuleAvailability();
-    }),
-
-    /** Enable or disable a module for the whole portal (superadmin only). */
-    setAvailability: superAdminProcedure
-      .input(z.object({
-        moduleId: z.string().min(1).max(50),
-        enabled: z.boolean(),
-      }))
-      .mutation(async ({ ctx, input }) => {
-        const { getModuleAvailability, setModuleEnabled } = await import("./config/modulePermissionService");
-        const previous = getModuleAvailability().find((module) => module.id === input.moduleId);
-        setModuleEnabled(input.moduleId, input.enabled);
-        if (previous && previous.enabled !== input.enabled) {
-          await logAuditForUser(
-            ctx.user!,
-            input.enabled ? "module.enabled" : "module.disabled",
-            {
-              category: "admin",
-              entityType: "portal_module",
-              after: { moduleId: input.moduleId, enabled: input.enabled },
-              before: { moduleId: input.moduleId, enabled: previous.enabled },
-            },
-          );
-        }
-        return { modules: getModuleAvailability() };
-      }),
-
-    /** Get a user's permissions (superadmin only) */
-    getUserPermissions: superAdminProcedure
-      .input(z.object({ userId: z.number().int().positive() }))
-      .query(async ({ input }) => {
-        const { getUserModulePermissions, getAllModuleAccess } = await import("./config/modulePermissionService");
-        const perms = getUserModulePermissions(input.userId);
-        return { permissions: perms };
-      }),
-
-    /** Set a user's access level for a module (superadmin only) */
-    /** Look a person up by membership ID or email, for granting roles (superadmin only). */
-    findPerson: superAdminProcedure
-      .input(z.object({ identifier: z.string().min(3).max(120) }))
-      .query(async ({ input }) => {
-        const u = memberAccounts.findUserByIdentity(input.identifier.trim());
-        if (!u) return null;
-        return { id: u.id, name: u.name ?? u.email ?? `User ${u.id}`, membershipId: u.membershipId ?? null, email: u.email ?? null, role: u.role ?? "user" };
-      }),
-
-    setAccess: superAdminProcedure
-      .input(z.object({
-        userId: z.number().int().positive(),
-        moduleId: z.string().min(1).max(50),
-        accessLevel: z.enum(["view", "comment", "edit"]),
-        notes: z.string().max(500).optional(),
-      }))
-      .mutation(async ({ ctx, input }) => {
-        const { setModuleAccess } = await import("./config/modulePermissionService");
-        const result = setModuleAccess(
-          input.userId,
-          input.moduleId,
-          input.accessLevel,
-          ctx.user!.id,
-          input.notes
-        );
-        return { ok: true, permission: result };
-      }),
-
-    /** Bulk set permissions for a user (superadmin only) */
-    setBulkAccess: superAdminProcedure
-      .input(z.object({
-        userId: z.number().int().positive(),
-        permissions: z.array(z.object({
-          module: z.string().min(1).max(50),
-          accessLevel: z.enum(["view", "comment", "edit"]),
-        })),
-      }))
-      .mutation(async ({ ctx, input }) => {
-        const { setBulkModuleAccess } = await import("./config/modulePermissionService");
-        const results = setBulkModuleAccess(
-          input.userId,
-          input.permissions,
-          ctx.user!.id
-        );
-        return { ok: true, count: results.length };
-      }),
-
-    /** Remove a user's permission for a module (reverts to default) */
-    removeAccess: superAdminProcedure
-      .input(z.object({
-        userId: z.number().int().positive(),
-        moduleId: z.string().min(1).max(50),
-      }))
-      .mutation(async ({ input }) => {
-        const { removeModuleAccess } = await import("./config/modulePermissionService");
-        const removed = removeModuleAccess(input.userId, input.moduleId);
-        return { ok: true, removed };
-      }),
-
-    /** Get permissions for a specific module (which users have what access) */
-    getModulePermissions: superAdminProcedure
-      .input(z.object({ moduleId: z.string().min(1).max(50) }))
-      .query(async ({ input }) => {
-        const { getModulePermissions } = await import("./config/modulePermissionService");
-        return { permissions: getModulePermissions(input.moduleId) };
-      }),
-
-    /** Get summary of all permissions */
-    getSummary: superAdminProcedure.query(async () => {
-      const { getPermissionSummary, getDefaultAccess } = await import("./config/modulePermissionService");
-      return {
-        summary: getPermissionSummary(),
-        defaultAccess: getDefaultAccess(),
-      };
-    }),
-
-    /** Set default access level (superadmin only) */
-    setDefaultAccess: superAdminProcedure
-      .input(z.object({ level: z.enum(["view", "comment", "edit"]) }))
-      .mutation(async ({ input }) => {
-        const { setDefaultAccess } = await import("./config/modulePermissionService");
-        setDefaultAccess(input.level);
-        return { ok: true, defaultAccess: input.level };
-      }),
-  }),
+  modulePermissions: modulePermissionsRouter,
 
   // ============ COMMENTS ============
   comments: router({
@@ -5064,8 +4909,7 @@ export const appRouter = router({
 
         // Check view access
         const { hasAccess } = await import("./config/modulePermissionService");
-        const moduleAccessList = (ctx.user as any).officialModuleAccess as string[] | null ?? null;
-        if (!hasAccess(ctx.user!.id, ctx.user!.role, moduleId, "view", moduleAccessList)) {
+        if (!hasAccess(ctx.user!, moduleId, "view")) {
           throw new TRPCError({ code: "FORBIDDEN", message: `You need view access for the ${moduleId} module.` });
         }
 
@@ -5088,8 +4932,7 @@ export const appRouter = router({
         const moduleId = getModuleForEntityType(input.entityType);
 
         const { hasAccess } = await import("./config/modulePermissionService");
-        const moduleAccessList = (ctx.user as any).officialModuleAccess as string[] | null ?? null;
-        if (!hasAccess(ctx.user!.id, ctx.user!.role, moduleId, "view", moduleAccessList)) {
+        if (!hasAccess(ctx.user!, moduleId, "view")) {
           throw new TRPCError({ code: "FORBIDDEN", message: `You need view access for the ${moduleId} module.` });
         }
 
@@ -5114,8 +4957,7 @@ export const appRouter = router({
 
         // Check comment access
         const { hasAccess } = await import("./config/modulePermissionService");
-        const moduleAccessList = (ctx.user as any).officialModuleAccess as string[] | null ?? null;
-        if (!hasAccess(ctx.user!.id, ctx.user!.role, moduleId, "comment", moduleAccessList)) {
+        if (!hasAccess(ctx.user!, moduleId, "comment")) {
           throw new TRPCError({ code: "FORBIDDEN", message: `You need comment access for the ${moduleId} module.` });
         }
 
@@ -5175,8 +5017,7 @@ export const appRouter = router({
         const { getModuleForEntityType } = await import("./config/commentService");
         const { hasAccess } = await import("./config/modulePermissionService");
         const moduleId = getModuleForEntityType(comment.entityType);
-        const moduleAccessList = (ctx.user as any).officialModuleAccess as string[] | null ?? null;
-        const isEditUser = hasAccess(ctx.user!.id, ctx.user!.role, moduleId, "edit", moduleAccessList);
+        const isEditUser = hasAccess(ctx.user!, moduleId, "edit");
 
         const deleted = removeComment(input.commentId, ctx.user!.id, isEditUser);
         if (!deleted) {

@@ -4,7 +4,7 @@ import {
   isValidStorageKey,
   storageGetSignedUrl,
 } from "../storage";
-import { canAccessModule } from "../services/memberAccountService";
+import { officialAccess } from "../config/modulePermissionService";
 import { childLogger } from "./logger";
 import { sdk } from "./sdk";
 
@@ -30,7 +30,7 @@ export function registerStorageProxy(app: Express) {
       res.status(401).send("Authentication required");
       return;
     }
-    if (!canAccessModule(user, "members")) {
+    if (officialAccess(user, "members").level === "none") {
       res.status(403).send("You do not have access to membership documents");
       return;
     }

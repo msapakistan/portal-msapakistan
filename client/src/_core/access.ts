@@ -7,14 +7,15 @@
  *
  * Role model (minimal, extensible):
  *   user       - member portal only (/login, member dashboard)
- *   official   - official portal (/official/login); sees ONLY the modules the
- *                super admin granted via moduleAccess
+ *   official   - official portal (/official/login); sees the modules of the
+ *                position, and what the super admin set at Module Permissions
  *   admin      - official portal; inherits every official module
  *   superadmin - official portal; everything, plus officials management and
  *                the power to provision/delegate any official
  */
 
-import { OFFICIAL_POSITION_LABELS as POSITION_LABELS, POSITION_MODULE_MAP } from "@shared/officialPositions";
+import { accessArea, type AccessLevel } from "@shared/moduleAccess";
+import { OFFICIAL_POSITION_LABELS as POSITION_LABELS } from "@shared/officialPositions";
 
 /** Module keys grantable to officials. "officials" is super-admin reserved. */
 export const OFFICIAL_MODULES = [
@@ -88,6 +89,8 @@ export type PortalUserLike = {
   moduleAccess?: string[] | null;
   officialPosition?: string | null;
   termEnd?: string | Date | null;
+  /** Level on the official pages of each area, worked out by the server. */
+  access?: Record<string, AccessLevel>;
 };
 
 export function isOfficialRole(role: string | null | undefined): boolean {
@@ -98,61 +101,15 @@ export function isSuperAdmin(role: string | null | undefined): boolean {
   return role === "superadmin";
 }
 
-/**
- * Whether the official's term has expired (per bylaws §9.2.1).
- * Returns true if termEnd is set and is in the past.
- */
-function hasTermExpired(user: PortalUserLike): boolean {
-  if (!user.termEnd) return false;
-  const end = new Date(user.termEnd);
-  return !isNaN(end.getTime()) && end.getTime() < Date.now();
+/** What the user may do on a module's official pages. The server decides and sends it with the session. */
+export function officialLevel(user: PortalUserLike | null | undefined, module: string): AccessLevel {
+  if (!user || !isOfficialRole(user.role)) return "none";
+  if (user.role === "superadmin") return "edit";
+  return user.access?.[accessArea(module)?.id ?? ""] ?? "none";
 }
 
-/**
- * Whether a user may open an official module. Mirrors the server rule:
- * super admin everything · admin inherits all official modules · official
- * only the granted ones (position-based first, then explicit grants) · member never.
- */
-export function canAccessModule(
-  user: PortalUserLike | null | undefined,
-  module: string
-): boolean {
-  if (!user) return false;
-  if (user.role === "superadmin") return true;
-  // The Card Queue page and API use "card-queue"; nav and role maps use
-  // "cards". Treat them as one module so the sidebar link and the page agree.
-  if (module === "card-queue" || module === "cards") {
-    return (
-      canAccessSingleModule(user, "cards") ||
-      canAccessSingleModule(user, "card-queue")
-    );
-  }
-  return canAccessSingleModule(user, module);
-}
-
-function canAccessSingleModule(
-  user: PortalUserLike,
-  module: string
-): boolean {
-  if (module === "officials") return false;
-  if (user.role === "admin") {
-    return (OFFICIAL_MODULES as readonly string[]).includes(
-      module as OfficialModule
-    );
-  }
-  if (user.role === "official") {
-    // Term-expired officials lose all module access (§9.2.1)
-    if (hasTermExpired(user)) return false;
-    // Check position-based access first (bylaws §11.5-11.9)
-    const pos = user.officialPosition;
-    if (pos && POSITION_MODULE_MAP[pos]) {
-      if (POSITION_MODULE_MAP[pos].includes(module)) return true;
-    }
-    // Fall back to explicit moduleAccess grants
-    return (user.moduleAccess ?? []).includes(module);
-  }
-  return false;
-}
+/** Whether a user may open an official module, at least to read it. */
+export const canAccessModule = (user: PortalUserLike | null | undefined, module: string): boolean => officialLevel(user, module) !== "none";
 
 export function positionLabelOf(
   position: string | null | undefined

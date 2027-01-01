@@ -166,6 +166,16 @@ export function findUserByIdentity(
   return undefined;
 }
 
+/** Accounts whose name, email or membership ID holds the text; an exact match comes first. */
+export function searchAccounts(text: string, limit: number): StoredUser[] {
+  const wanted = keyOf(text);
+  const exact = findUserByIdentity(text);
+  const others = Array.from(usersById.values())
+    .filter((u) => u !== exact && [u.name, u.email, u.membershipId].some((v) => (v ?? "").toLowerCase().includes(wanted)))
+    .sort((a, b) => Number(isOfficialRole(b.role)) - Number(isOfficialRole(a.role)) || (a.name ?? "").localeCompare(b.name ?? ""));
+  return (exact ? [exact, ...others] : others).slice(0, limit);
+}
+
 export function findUserByOpenId(openId: string): StoredUser | undefined {
   return getByOpenId(openId);
 }

@@ -1,7 +1,7 @@
 import type { ModuleAccessLevel } from "@/hooks/useModuleAccess";
 import { Eye, MessageSquare, Pencil } from "lucide-react";
 
-const BADGE_STYLES: Record<ModuleAccessLevel, { bg: string; text: string; border: string; icon: typeof Eye; label: string }> = {
+const BADGE_STYLES: Record<Exclude<ModuleAccessLevel, "none">, { bg: string; text: string; border: string; icon: typeof Eye; label: string }> = {
   view: {
     bg: "bg-blue-50",
     text: "text-blue-700",
@@ -33,7 +33,7 @@ interface ModuleAccessBadgeProps {
 }
 
 export function ModuleAccessBadge({ level, compact = false, className = "" }: ModuleAccessBadgeProps) {
-  if (!level) return null;
+  if (!level || level === "none") return null;
 
   const style = BADGE_STYLES[level];
   const Icon = style.icon;
