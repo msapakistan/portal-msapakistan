@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
+import { isNationalOfficial } from "@shared/councilProfile";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { canAccessModule } from "@/_core/access";
 import { AccessDenied } from "@/components/AccessDenied";
@@ -139,7 +140,7 @@ export default function AdminMembers() {
                       <button type="button" className="text-left font-semibold text-[#1B355E] hover:underline" onClick={(e) => { e.stopPropagation(); setOpenId(r.id); }}>{r.name || "Unnamed member"}</button>
                       <span className="block break-all text-xs text-[#5D7086]">{[r.membershipId, r.email].filter(Boolean).join(", ")}</span>
                     </TableCell>
-                    <TableCell className="max-w-64 whitespace-normal text-[#23344E]">{r.localCouncil ?? "—"}</TableCell>
+                    <TableCell className="max-w-64 whitespace-normal text-[#23344E]">{r.localCouncil && isNationalOfficial(user) ? <Link href={`/admin/councils/${encodeURIComponent(r.localCouncil)}`} className="hover:underline" onClick={(e) => e.stopPropagation()}>{r.localCouncil}</Link> : r.localCouncil ?? "—"}</TableCell>
                     <TableCell className="text-[#23344E]">{r.discipline ?? "—"}</TableCell>
                     <TableCell><Badge className={statusTone(r.membershipStatus)}>{r.membershipStatus ?? "Unknown"}</Badge></TableCell>
                     <TableCell><Badge className={ACCESS[r.access].tone}>{ACCESS[r.access].label}</Badge></TableCell>

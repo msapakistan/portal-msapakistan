@@ -11,7 +11,8 @@ import { activities, activityReports, chapters, events, projects } from "../../d
 import { importJobs, trainingCourses } from "../../drizzle/schema.platform";
 import { getDb } from "../db";
 import { parseDate, parseTable } from "./memberImport";
-import { councilFor, listCouncils, saveCouncils } from "./localCouncilService";
+import { COUNCIL_EVENTS, COUNCIL_STATUS, type CouncilEvent, type CouncilStatus } from "@shared/councilProfile";
+import { councilFor, councilProfile, listCouncils, saveCouncilRecords, saveCouncils, withRecord, type CouncilRecord } from "./localCouncilService";
 
 type FieldType = "text" | "long" | "date" | "number" | "list" | readonly string[];
 type Field = {
@@ -85,10 +86,55 @@ type Kind = {
   key: (v: Values) => string;
   existing: () => Promise<Existing>;
   /** Last checks on a row, and anything worth telling the person. */
-  check?: (v: Values) => Promise<((v: Values) => { problem?: string; note?: string; update?: boolean })> | ((v: Values) => { problem?: string; note?: string; update?: boolean });
+  check?: (v: Values) => Promise<((v: Values) => { problem?: string; exists?: string; note?: string; update?: boolean })> | ((v: Values) => { problem?: string; exists?: string; note?: string; update?: boolean });
   table?: MySqlTable;
   toRow?: (v: Values, userId: number) => Record<string, unknown>;
+  /** For lists that are not kept in a table. */
+  save?: (rows: Values[]) => void;
+  /** What a row is called in the preview. */
+  rowTitle?: (v: Values) => string;
 };
+
+const COUNCIL_RECORDS = { status: "Status", location: "Location", firstMember: "First member", official: "Official" } as const;
+
+/** 12/05/2023 and 2023-05-12 give a day; 2023-05 and May 2023 give a month. */
+function readPartialDate(value: Value): string | null | undefined {
+  const text = String(value ?? "").trim();
+  if (!text) return null;
+  const month = /^(\d{4})-(\d{1,2})$/.exec(text);
+  const named = /^([a-z]{3})[a-z]*\.? (\d{4})$/i.exec(text);
+  const m = month ? Number(month[2]) : named ? "janfebmaraprmayjunjulaugsepoctnovdec".indexOf(named[1].toLowerCase()) / 3 + 1 : 0;
+  if (month || named) return Number.isInteger(m) && m >= 1 && m <= 12 ? `${month ? month[1] : named![2]}-${String(m).padStart(2, "0")}` : undefined;
+  return parseDate(text)?.toISOString().slice(0, 10);
+}
+
+/** The record a row describes, or what is wrong with it. */
+function readCouncilRecord(v: Values): CouncilRecord | string {
+  const details = String(v.details ?? "").trim();
+  const name = String(v.name ?? "").trim();
+  const on = readPartialDate(v.on);
+  if (on === undefined) return "Write the date like 12/05/2023, or May 2023 for a month";
+  switch (v.record) {
+    case COUNCIL_RECORDS.status: {
+      const wanted = norm(details).replace(/(local)?council$|lc$/, "");
+      const status = (Object.keys(COUNCIL_STATUS) as CouncilStatus[]).find((s) => norm(COUNCIL_STATUS[s]).replace(/lc$/, "") === wanted);
+      return status ? { kind: "status", status } : `Under Details, use ${Object.values(COUNCIL_STATUS).join(", ")}`;
+    }
+    case COUNCIL_RECORDS.location: {
+      const [city, ...province] = details.split(",");
+      return city ? { kind: "location", city: city.trim().slice(0, 100), province: province.join(",").trim().slice(0, 100) } : "Write the city and province under Details";
+    }
+    case COUNCIL_RECORDS.firstMember:
+      return on ? { kind: "firstMember", on, name } : "The first member needs a date";
+    case COUNCIL_RECORDS.official: {
+      const term = String(v.term ?? "").trim();
+      if (!term || !name || !details) return "An official needs a term, a name and a position under Details";
+      return term.length > 20 || details.length > 150 ? "The term or position is too long" : { kind: "official", term, name, position: details };
+    }
+  }
+  const event = (Object.keys(COUNCIL_EVENTS) as CouncilEvent[]).find((e) => COUNCIL_EVENTS[e] === v.record)!;
+  return on || details ? { kind: "event", event, on, note: details } : "Add a date or details";
+}
 
 const titleKey = (v: Values) => `${norm(v.title)}|${day(v.startDate)}`;
 
@@ -105,6 +151,7 @@ export const KINDS = {
     ],
     key: (v) => norm(v.institute),
     existing: async () => ({ find: () => undefined }),
+    save: (rows) => saveCouncils(rows as unknown as Parameters<typeof saveCouncils>[0]),
     check: () => {
       const councils = listCouncils();
       const codes = new Map(councils.map((c) => [c.code, c.institute]));
@@ -119,6 +166,38 @@ export const KINDS = {
         return { update, note: other && norm(other) !== norm(v.institute) ? `Code ${code} is also used by ${other}` : undefined };
       };
     },
+  },
+  councilHistory: {
+    label: "Local council history",
+    hint: "One row per fact: a council's status, a key date or one official of a term. For Status and Location, write the value under Details. For an official, Details is the position.",
+    fields: [
+      { ...council, required: true },
+      { key: "record", label: "Record", type: [...Object.values(COUNCIL_RECORDS), ...Object.values(COUNCIL_EVENTS)], required: true, example: "Official" },
+      { key: "on", label: "Date", type: "text", example: "12/05/2023", also: ["on"] },
+      { key: "term", label: "Term", type: "text", example: "2025-26" },
+      { key: "name", label: "Name", type: "text", example: "Ayesha Khan", also: ["fullname", "official"] },
+      { key: "details", label: "Details", type: "text", example: "President", also: ["position", "note", "notes", "value"] },
+    ],
+    key: (v) => Object.values(v).map(norm).join("|"),
+    rowTitle: (v) => [v.localCouncil, v.record, v.name].filter(Boolean).join(", "),
+    existing: async () => ({ find: () => undefined }),
+    check: () => {
+      const profiles = new Map<string, ReturnType<typeof councilProfile>>();
+      return (v) => {
+        const found = councilFor(v.localCouncil as string);
+        if (!found) return { problem: `"${v.localCouncil}" is not in the Local Councils list` };
+        const record = readCouncilRecord(v);
+        if (typeof record === "string") return { problem: record };
+        const before = profiles.get(found.institute) ?? councilProfile(found.institute);
+        const after = withRecord(before, record);
+        if (after === before) return { exists: "Already in the portal; not changed" };
+        profiles.set(found.institute, after);
+        v.institute = found.institute;
+        v.parsed = record as unknown as Value;
+        return { update: record.kind !== "official" && record.kind !== "event" };
+      };
+    },
+    save: (rows) => saveCouncilRecords(rows.map((v) => ({ institute: v.institute as string, record: v.parsed as unknown as CouncilRecord }))),
   },
   activities: {
     label: "Activities",
@@ -294,7 +373,7 @@ async function check(id: KindId, input: string): Promise<BulkPlan & { ready: Val
       if (problem) problems.push(problem);
     }
     if (values.startDate && values.endDate && values.endDate < values.startDate) problems.push("End date is before the start date");
-    const label = String(values.title ?? values.institute ?? values.name ?? "");
+    const label = kind.rowTitle?.(values) ?? String(values.title ?? values.institute ?? values.name ?? "");
     const at = (outcome: BulkRow["outcome"], notes: string[]): BulkRow => ({ row, outcome, title: label, notes });
     if (problems.length) return at("problem", problems);
     const key = kind.key(values);
@@ -304,6 +383,7 @@ async function check(id: KindId, input: string): Promise<BulkPlan & { ready: Val
     const there = existing.find(values);
     if (there) return at("exists", [there]);
     const result = inspect?.(values);
+    if (result?.exists) return at("exists", [result.exists]);
     if (result?.problem) return at("problem", [result.problem]);
     ready.push(values);
     return at(result?.update ? "update" : "create", result?.note ? [result.note] : []);
@@ -328,7 +408,7 @@ export async function runBulkImport(id: KindId, input: string, by: { id: number 
       for (let i = 0; i < rows.length; i += 200) await tx.insert(kind.table!).values(rows.slice(i, i + 200));
     });
   } else {
-    saveCouncils(plan.ready as unknown as Parameters<typeof saveCouncils>[0]);
+    kind.save!(plan.ready);
   }
   const problems = plan.rows.filter((r) => r.outcome === "problem");
   // The history is a convenience; the import itself is already saved.

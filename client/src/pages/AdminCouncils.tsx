@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import type { inferRouterOutputs } from "@trpc/server";
 import type { AppRouter } from "../../../server/routers";
 import { trpc } from "@/lib/trpc";
+import { COUNCIL_STATUS, isNationalOfficial } from "@shared/councilProfile";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -35,7 +36,7 @@ export default function AdminCouncils() {
         </div>
         {canEdit && (
           <div className="flex gap-2">
-            <Button variant="outline" asChild><Link href="/admin/bulk-import">Import a list</Link></Button>
+            <Button variant="outline" asChild><Link href="/admin/bulk-import">Import lists or history</Link></Button>
             <Button className="bg-[#138A73] text-white hover:bg-[#106E5B]" onClick={() => setEditing("new")}><Plus className="mr-1 h-4 w-4" aria-hidden /> Add council</Button>
           </div>
         )}
@@ -45,18 +46,19 @@ export default function AdminCouncils() {
       {councils.data && (
         <div className="overflow-x-auto rounded-xl border border-[#D9E4E1] bg-white">
           <Table>
-            <TableHeader><TableRow><TableHead>Code</TableHead><TableHead>Council</TableHead><TableHead>Institute</TableHead><TableHead className="text-right">Members</TableHead>{canEdit && <TableHead><span className="sr-only">Edit</span></TableHead>}</TableRow></TableHeader>
+            <TableHeader><TableRow><TableHead>Code</TableHead><TableHead>Council</TableHead><TableHead>Status</TableHead><TableHead>Institute</TableHead><TableHead className="text-right">Members</TableHead>{canEdit && <TableHead><span className="sr-only">Edit</span></TableHead>}</TableRow></TableHeader>
             <TableBody>
               {rows.map((c) => (
                 <TableRow key={c.institute}>
                   <TableCell className="font-mono font-semibold">{c.code}</TableCell>
-                  <TableCell className="whitespace-nowrap">{c.name}</TableCell>
+                  <TableCell className="whitespace-nowrap">{isNationalOfficial(user) ? <Link href={`/admin/councils/${encodeURIComponent(c.short)}`} className="font-semibold text-[#106E5B] underline-offset-2 hover:underline">{c.name}</Link> : c.name}</TableCell>
+                  <TableCell className="whitespace-nowrap">{c.status ? COUNCIL_STATUS[c.status] : "—"}</TableCell>
                   <TableCell className="min-w-64 whitespace-normal">{c.institute}{shared(c) && <p className="text-xs font-semibold text-amber-800">{shared(c)!.name} has the same code</p>}</TableCell>
                   <TableCell className="text-right">{c.members}</TableCell>
                   {canEdit && <TableCell className="text-right"><Button size="sm" variant="ghost" aria-label={`Edit ${c.name}`} onClick={() => setEditing(c)}><Pencil className="h-4 w-4" aria-hidden /></Button></TableCell>}
                 </TableRow>
               ))}
-              {!rows.length && <TableRow><TableCell colSpan={5} className="py-8 text-center text-[#5D7086]">No council matches.</TableCell></TableRow>}
+              {!rows.length && <TableRow><TableCell colSpan={6} className="py-8 text-center text-[#5D7086]">No council matches.</TableCell></TableRow>}
             </TableBody>
           </Table>
         </div>

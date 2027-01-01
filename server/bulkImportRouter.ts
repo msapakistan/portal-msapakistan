@@ -6,6 +6,8 @@ import { logAuditForUser } from "./config/auditService";
 import { importEngine } from "./config/importExportEngine";
 import { importProcedure } from "./memberInvitesRouter";
 import { describeKinds, KIND_IDS, planBulkImport, runBulkImport } from "./services/bulkImport";
+import { councilProfileSchema, isNationalOfficial } from "@shared/councilProfile";
+import { letterTermFor } from "./services/letterDesignService";
 import * as councils from "./services/localCouncilService";
 import * as accounts from "./services/memberAccountService";
 import { getInvitationSettings } from "./services/memberInvitationService";
@@ -36,10 +38,31 @@ const entry = z.object({
   aliases: z.array(z.string().trim().min(1).max(255)).max(30),
 });
 
+const national = officialProcedure.use(({ ctx, next }) => {
+  if (!isNationalOfficial(ctx.user)) throw new TRPCError({ code: "FORBIDDEN", message: "Council histories are open to national officials only." });
+  return next({ ctx });
+});
+const councilOrThrow = (name: string) => {
+  const council = councils.listCouncils().find((c) => c.short.toLowerCase() === name.toLowerCase()) ?? councils.councilFor(name);
+  if (!council) throw new TRPCError({ code: "NOT_FOUND", message: "This council is not in the Local Councils list." });
+  return council;
+};
+
 export const councilsRouter = router({
   list: officialProcedure.query(() => {
     const members = accounts.countMembersByCouncil();
-    return councils.listCouncils().map((c) => ({ ...c, name: councils.councilName(c), members: members.get(councils.councilName(c).toLowerCase()) ?? 0 }));
+    return councils.listCouncils().map((c) => ({ ...c, name: councils.councilName(c), status: councils.councilProfile(c.institute).status, members: members.get(councils.councilName(c).toLowerCase()) ?? 0 }));
+  }),
+  /** By short name, or whatever a member's record says. */
+  profile: national.input(z.object({ name: z.string().max(500) })).query(({ input }) => ({
+    ...councils.councilOverview(councilOrThrow(input.name)),
+    term: letterTermFor(new Date()).name,
+  })),
+  saveProfile: superAdminProcedure.input(z.object({ short: z.string().max(60), profile: councilProfileSchema })).mutation(({ ctx, input }) => {
+    const { institute } = councilOrThrow(input.short);
+    const before = councils.councilProfile(institute);
+    councils.saveCouncilProfile(institute, input.profile);
+    void logAuditForUser(ctx.user!, "council.profile_saved", { category: "admin", entityType: "local_council", before: { institute, ...before }, after: { institute, ...input.profile } });
   }),
   save: superAdminProcedure.input(z.object({ previous: z.string().max(255).nullable(), entry })).mutation(({ ctx, input }) => {
     if (!councils.saveCouncil(input.previous, input.entry)) {

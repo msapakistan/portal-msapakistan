@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { isNationalOfficial } from "@shared/councilProfile";
 import { pakistanDay } from "@shared/letterTerms";
 import { MEMBERSHIP_ID_EXAMPLE } from "@shared/localCouncils";
 import CardMediaEditor from "./CardMediaEditor";
@@ -127,7 +128,7 @@ function Profile({ member, councils, onNotice }: { member: DirectoryRow; council
       ) : (
         <Section title="Details">
           <Rows items={[
-            ["Email", member.email], ["Phone", member.phone], ["Institution", member.institution], ["Local council", member.localCouncil],
+            ["Email", member.email], ["Phone", member.phone], ["Institution", member.institution], ["Local council", member.localCouncil && isNationalOfficial(user) ? <Link key="lc" href={`/admin/councils/${encodeURIComponent(member.localCouncil)}`} className="text-[#106E5B] underline">{member.localCouncil}</Link> : member.localCouncil],
             ["Programme", member.discipline], ["Year of study", member.yearOfStudy], ["Graduation year", member.graduationYear],
             ["Joined MSAP", showDate(member.joinDate)], ["Last sign-in", member.lastSignedIn ? showDate(member.lastSignedIn) : "Never"],
             ...(d?.bio ? [["About", d.bio] as [string, string]] : []),

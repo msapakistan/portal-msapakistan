@@ -1466,6 +1466,18 @@ export function countMembersByCouncil(): Map<string, number> {
   return counts;
 }
 
+/** Each member with the council they belong to, for council histories. */
+export const membersWithCouncil = () =>
+  Array.from(usersById.values())
+    .filter((u) => (u.role ?? "user") === "user")
+    .map((u) => ({ name: u.name ?? "", localCouncil: u.localCouncil ?? u.institution, joined: joinedAt(u) }));
+
+/** Working accounts that hold a position in a local council or coordinator institute. */
+export const councilOfficialAccounts = () =>
+  Array.from(usersById.values())
+    .filter((u) => u.active !== false && isOfficialRole(u.role) && (isLocalPosition(u.officialPosition) || u.officialPosition === "ci-coordinator"))
+    .map((u) => ({ name: u.name ?? "", position: OFFICIAL_POSITION_LABELS[u.officialPosition!], localCouncil: u.localCouncil ?? null }));
+
 export function allMembershipIds(): string[] {
   return Array.from(usersById.values()).flatMap((u) => u.membershipId ? [u.membershipId] : []);
 }
