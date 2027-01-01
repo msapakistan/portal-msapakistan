@@ -4,6 +4,8 @@ import { hasFullAccess } from "../shared/officialPositions";
 import type { TrpcContext } from "./_core/context";
 import * as access from "./config/modulePermissionService";
 import { appRouter } from "./routers";
+import { councilProfile, resetLocalCouncilsForTests } from "./services/localCouncilService";
+import { councilPostOf } from "../shared/councilPosts";
 import { resetCvsForTests } from "./services/cvService";
 import * as accounts from "./services/memberAccountService";
 import { resetMemberNoticesForTests } from "./services/memberNoticeService";
@@ -21,6 +23,7 @@ beforeEach(() => {
   access.resetAllPermissions();
   resetOpportunitiesForTests();
   resetCvsForTests();
+  resetLocalCouncilsForTests();
   resetMemberNoticesForTests();
   access.setModuleEnabled("recruitment", true);
 });
@@ -63,6 +66,62 @@ describe("opportunities", () => {
     await apply(ours, fine.id);
     await expect(ours.admin.opportunities.list()).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(as(make("vpf", { role: "official", officialPosition: "vpf" })).admin.opportunities.list()).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+});
+
+describe("local council positions", () => {
+  const lc = `MSA-Pakistan ${A.short} LC`, term = "2031-32";
+  const call = { ...post, type: "council" as const, term, cvNeeded: false, places: null };
+
+  it("runs from application to endorsement, interview and selection", async () => {
+    const boss = as(make("root", { role: "superadmin" })).admin.opportunities;
+    const head = as(make("head", { role: "official", officialPosition: "lc-president", localCouncil: lc }));
+    const other = as(make("other", { role: "official", officialPosition: "lc-president", localCouncil: `MSA-Pakistan ${B.short} LC` }));
+    const sara = as(make("Sara", { localCouncil: lc })), omar = as(make("Omar", { localCouncil: lc }));
+    await expect(boss.save({ id: null, opportunity: { ...call, term: null } })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    const { id } = await boss.save({ id: null, opportunity: call }), again = (await boss.save({ id: null, opportunity: call })).id;
+    const send = (who: typeof sara, posts: Array<"vpa" | "vpf" | "lpo">, opportunityId = id) => who.opportunity.submit({ opportunityId, text: why, cvId: null, posts });
+    await expect(send(sara, [])).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(as(make("nolc")).opportunity.submit({ opportunityId: id, text: why, cvId: null, posts: ["vpa"] })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await send(sara, ["vpa", "vpf"]);
+    await send(sara, ["lpo"], again);
+    await send(omar, ["vpa"]);
+
+    const waiting = await head.admin.councilApplications.list();
+    expect(waiting.map((a) => a.name).sort()).toEqual(["Omar", "Sara", "Sara"]);
+    expect(await other.admin.councilApplications.list()).toEqual([]);
+    const [s, o] = ["Sara", "Omar"].map((n) => waiting.find((a) => a.name === n && a.posts[0] === "vpa")!.id);
+    await expect(other.admin.councilApplications.endorse({ id: s, answer: "yes", note: "" })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(head.admin.councilApplications.endorse({ id: s, answer: "no", note: "" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(as(make("vpi1", { role: "official", officialPosition: "lc-vpi", localCouncil: lc })).admin.councilApplications.list()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await head.admin.councilApplications.endorse({ id: s, answer: "yes", note: "" });
+    expect((await boss.applicants({ id })).applicants.find((a) => a.id === s)?.endorsement).toMatchObject({ answer: "yes", by: "head" });
+    expect(JSON.stringify(await sara.opportunity.list())).not.toContain("endorsement");
+
+    await expect(boss.decide({ id: s, status: "interview" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await boss.decide({ id: s, status: "interview", interview: { on: "2031-10-10", time: "18:30", link: null } });
+    expect((await sara.opportunity.list()).opportunities.find((x) => x.id === id)?.application?.interview).toMatchObject({ time: "18:30" });
+    await expect(boss.decide({ id: s, status: "accepted", post: "lpo" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await boss.decide({ id: s, status: "accepted", post: "vpa" });
+    expect(councilProfile(A.institute).officials).toContainEqual({ term, name: "Sara", position: "Vice President for Activities" });
+    // One person, one position; one position, one person.
+    expect((await sara.opportunity.list()).opportunities.find((x) => x.id === again)?.application?.status).toBe("rejected");
+    await expect(boss.decide({ id: o, status: "accepted", post: "vpa" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    const ours = async () => (await boss.vacancies({ term })).councils.find((c) => c.institute === A.institute)!;
+    expect((await ours()).filled).toEqual([{ post: "vpa", name: "Sara" }]);
+    expect((await omar.opportunity.list()).opportunities.find((x) => x.id === id)?.posts).not.toContain("vpa");
+    await boss.decide({ id: s, status: "rejected" });
+    expect((await ours()).filled).toEqual([]);
+    await boss.decide({ id: o, status: "accepted", post: "vpa" });
+    expect((await ours()).filled).toEqual([{ post: "vpa", name: "Omar" }]);
+  });
+
+  it("reads positions as lists write them", () => {
+    const cases: Array<[string, string | null]> = [
+      ["President (interim)", "president"], ["Coordinator", "president"], ["Local Vice-President for Members", "vpm"], ["Director of Public Relations and Communication", "vpprc"],
+      ["Local Officer, Medical Education (SCOME)", "lome"], ["Local Exchange Officer (SCOPE)", "leo"], ["Local Officer on Research Exchange (SCORE)", "lore"], ["Supervising Council", null], ["Local Secretary", null], ["Vice President for Internal Affairs", "vpi"],
+    ];
+    for (const [text, is] of cases) expect([text, councilPostOf(text)]).toEqual([text, is]);
   });
 });
 

@@ -10,12 +10,12 @@ import * as feedback from "./services/feedbackService";
 import * as disciplinary from "./services/disciplinaryService";
 import * as assets from "./services/assetsService";
 import * as safeguarding from "./services/safeguardingService";
-import { listOpportunities, waitingApplications } from "./services/opportunityService";
+import { councilApplications, listOpportunities, waitingApplications } from "./services/opportunityService";
 import { isModuleEnabled } from "./config/modulePermissionService";
-import { isCouncilBoard } from "@shared/councilAccess";
+import { canStartEdit, isCouncilBoard } from "@shared/councilAccess";
 import { isNationalOfficial } from "@shared/councilProfile";
 import { pakistanDay } from "@shared/letterTerms";
-import { acceptsApplications } from "@shared/opportunities";
+import { acceptsApplications, isWaiting } from "@shared/opportunities";
 import { letterTermFor } from "./services/letterDesignService";
 import { councilFor, councilTest, listCouncils } from "./services/localCouncilService";
 import { requestsWhere } from "./services/memberEditRequestService";
@@ -107,6 +107,10 @@ export const attentionRouter = router({
     } else if (safeguarding.isCoccMember(sgActor)) {
       const s = safeguarding.reportStats(sgActor);
       add({ key: "safeguarding", label: "COCC investigations", count: s.withCocc, detail: "Reports transferred to the committee", path: "/admin/safeguarding" });
+    }
+    if (isModuleEnabled("recruitment") && canStartEdit(user)) {
+      const own = councilFor(user.localCouncil);
+      add({ key: "endorsements", label: "Applicants to endorse", count: own ? councilApplications(own.institute).filter((a) => isWaiting(a.status) && !a.endorsement).length : 0, detail: "Members of your council who applied for a position", path: "/admin/council-members?tab=applicants" });
     }
     if (isModuleEnabled("recruitment") && userCanUseModule(user, "recruitment")) {
       add({ key: "opportunities", label: "Applications for opportunities", count: waitingApplications(), detail: "New applications to read", path: "/admin/opportunities" });

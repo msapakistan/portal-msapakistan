@@ -1,5 +1,5 @@
 /** Opportunities and the applications members send for them. */
-import type { Application, ApplicationStatus, Opportunity, OpportunityInput } from "@shared/opportunities";
+import type { Application, ApplicationStatus, Endorsement, Opportunity, OpportunityInput } from "@shared/opportunities";
 import { registerSnapshotStore } from "./snapshotStore";
 
 type State = { nextId: number; opportunities: Opportunity[]; applications: Application[] };
@@ -35,14 +35,20 @@ export function removeOpportunity(id: number): void {
 }
 
 /** A new application, replacing one the member took back. */
-export function apply(input: Pick<Application, "opportunityId" | "userId" | "text" | "cvId">): Application {
+export function apply(input: Pick<Application, "opportunityId" | "userId" | "text" | "cvId" | "council" | "posts">): Application {
   const row: Application = { ...input, id: state.nextId, status: "submitted", note: "", appliedAt: new Date().toISOString(), decidedAt: null, decidedBy: null };
   const others = state.applications.filter((a) => !(a.opportunityId === input.opportunityId && a.userId === input.userId && a.status === "withdrawn"));
   state = { ...state, nextId: state.nextId + 1, applications: [...others, row] };
   save();
   return row;
 }
-export function moveApplication(id: number, status: ApplicationStatus, by: string | null, note = ""): void {
-  state = { ...state, applications: state.applications.map((a) => (a.id === id ? { ...a, status, note, decidedAt: new Date().toISOString(), decidedBy: by } : a)) };
+export function moveApplication(id: number, status: ApplicationStatus, by: string | null, note = "", more: Pick<Application, "post" | "interview"> = {}): void {
+  state = { ...state, applications: state.applications.map((a) => (a.id === id ? { ...a, ...more, status, note, decidedAt: new Date().toISOString(), decidedBy: by } : a)) };
   save();
 }
+export function endorseApplication(id: number, endorsement: Endorsement): void {
+  state = { ...state, applications: state.applications.map((a) => (a.id === id ? { ...a, endorsement } : a)) };
+  save();
+}
+/** Applications for council positions sent by members of one council. */
+export const councilApplications = (institute: string): Application[] => state.applications.filter((a) => a.council === institute && a.status !== "withdrawn").sort((a, b) => b.id - a.id);

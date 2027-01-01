@@ -102,7 +102,7 @@ export const POSITION_MODULE_MAP: Record<string, string[]> = {
   vpa: ["activities", "nef-nrf", "events"],
   vpf: ["finance"],
   vpprc: ["communications", "documents"],
-  vpi: ["lifecycle", "officials", "governance"],
+  vpi: ["lifecycle", "officials", "governance", "recruitment"],
   vpe: ["communications"],
   vpcb: ["activities"],
   vpm: ["documents", "governance", "members"],

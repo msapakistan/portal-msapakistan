@@ -32,7 +32,7 @@ import { sdk } from "./_core/sdk";
 import { MEMBERSHIP_ID_EXAMPLE, MEMBERSHIP_ID_FORMAT } from "@shared/localCouncils";
 import { certificateRouter } from "./activityCertificatesRouter";
 import { adminMemberRecordRouter, myRecordRouter } from "./memberRecordRouter";
-import { adminOpportunityRouter, opportunityRouter } from "./opportunityRouter";
+import { adminOpportunityRouter, councilApplicationsRouter, opportunityRouter } from "./opportunityRouter";
 import { cvRouter } from "./cvRouter";
 import { adminEditRequestsRouter, councilMembersRouter, memberEditRequestsRouter, mySeatRouter } from "./councilMembersRouter";
 import { adminActivitiesRouter } from "./adminActivitiesRouter";
@@ -2643,6 +2643,7 @@ export const appRouter = router({
     disciplinary: adminDisciplinaryRouter,
     attention: attentionRouter,
     opportunities: adminOpportunityRouter,
+    councilApplications: councilApplicationsRouter,
 
     // Safeguarding reports: VPI and SupCo receive, COCC investigates, SupCo judges.
     safeguarding: safeguardingCasesRouter,

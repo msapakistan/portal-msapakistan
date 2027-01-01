@@ -2,10 +2,11 @@ import { useMemo, useState } from "react";
 import { Download, Pencil, Search } from "lucide-react";
 import { toast } from "sonner";
 import type { inferRouterOutputs } from "@trpc/server";
-import { COUNCIL_REQUEST_FIELDS, isCouncilBoard } from "@shared/councilAccess";
+import { canStartEdit, COUNCIL_REQUEST_FIELDS, isCouncilBoard } from "@shared/councilAccess";
 import type { AppRouter } from "../../../server/routers";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { AccessDenied } from "@/components/AccessDenied";
+import { CouncilApplicants } from "@/components/CouncilApplicants";
 import { ChangeList, FieldInputs, StateBadge, useFieldDraft } from "@/components/EditRequests";
 import { RecordSections } from "@/components/MemberRecord";
 import { Rows, Section, showDate, statusTone } from "@/components/MemberProfileSheet";
@@ -62,11 +63,13 @@ export default function AdminCouncilMembers() {
         description={d ? `Members of ${d.council.name}. ${d.mayRequest ? "You can ask for a change; the member confirms it, then the National Office decides." : "Only the LC President or Coordinator can ask for a change to a record."}` : "Your council's members."}
         action={<Button variant="outline" disabled={!shown.length} onClick={() => download("\ufeff" + [COLUMNS.map(([h]) => cell(h)), ...shown.map((m) => COLUMNS.map(([, get]) => cell(get(m))))].map((r) => r.join(",")).join("\r\n"), "text/csv", `${d!.council.code}-members.csv`)}><Download className="mr-1.5 h-4 w-4" aria-hidden /> Download list</Button>}
       />
-      <Tabs defaultValue="members">
+      <Tabs defaultValue={canStartEdit(user) && new URLSearchParams(window.location.search).get("tab") === "applicants" ? "applicants" : "members"}>
         <TabsList>
           <TabsTrigger value="members">Members</TabsTrigger>
           <TabsTrigger value="requests">Change requests{waiting ? ` (${waiting})` : ""}</TabsTrigger>
+          {canStartEdit(user) && <TabsTrigger value="applicants">Applicants</TabsTrigger>}
         </TabsList>
+        {canStartEdit(user) && <TabsContent value="applicants"><CouncilApplicants /></TabsContent>}
         <TabsContent value="members" className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative w-full sm:w-80">

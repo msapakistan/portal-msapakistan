@@ -26,7 +26,7 @@ export function memberOfBoard(user: Viewer, memberId: number): Member | null {
   return member && (member.role ?? "user") === "user" && councilOfMember(member)?.institute === council.institute ? member : null;
 }
 
-const board = officialProcedure.use(({ ctx, next }) => {
+export const board = officialProcedure.use(({ ctx, next }) => {
   const council = boardCouncil(ctx.user);
   if (!council) throw new TRPCError({ code: "FORBIDDEN", message: "This page is for the Executive Board of a local council." });
   return next({ ctx: { ...ctx, council } });

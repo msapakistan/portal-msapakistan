@@ -6,7 +6,7 @@ import { OPPORTUNITY_TYPES } from "@shared/opportunities";
 import { AssemblySeat } from "@/components/AssemblySeat";
 import { HomeBanner, HomeLinks, HomeNumbers, HomeTitle, type HomeLinkItem } from "@/components/HomeParts";
 import ProfilePhoto from "@/components/ProfilePhoto";
-import { BookOpen, Briefcase, Calendar, ChevronRight, Circle, FileText, FolderOpen, GraduationCap, LifeBuoy, Loader2, Megaphone, Scale, Users, Vote, Wallet } from "lucide-react";
+import { BookOpen, Briefcase, Calendar, ChevronRight, Circle, FileText, FolderOpen, GraduationCap, Info, LifeBuoy, Loader2, Megaphone, Scale, Users, Vote, Wallet } from "lucide-react";
 import { Link } from "wouter";
 import { canSeeMemberPage, type Audience } from "@/lib/memberNav";
 
@@ -108,6 +108,7 @@ export default function MemberDashboard() {
     { title: "Expense claims", description: "For activity coordinators", icon: Wallet, path: "/finance", module: "finance", audience: "role" },
     { title: "Updates", description: "Announcements and publications", icon: Megaphone, path: "/communications", module: "communications" },
     { title: "Directory", description: "Find other members", icon: Users, path: "/directory", module: "members" },
+    { title: "About MSA-Pakistan", description: "Committees, councils and the NGA", icon: Info, path: "/guide", module: null },
     { title: "Get help", description: "Ask the National Office", icon: LifeBuoy, path: "/help", module: null },
   ];
 

@@ -68,6 +68,7 @@ const AdminDisciplinary = lazy(() => import("./pages/AdminDisciplinary"));
 const AdminSafeguarding = lazy(() => import("./pages/AdminSafeguarding"));
 const AdminFeedback = lazy(() => import("./pages/AdminFeedback"));
 const AdminHelpdesk = lazy(() => import("./pages/AdminHelpdesk"));
+const MemberGuide = lazy(() => import("./pages/MemberGuide"));
 const MemberHelp = lazy(() => import("./pages/MemberHelp"));
 const MemberReportConcern = lazy(() => import("./pages/MemberReportConcern"));
 const MemberFeedback = lazy(() => import("./pages/MemberFeedback"));
@@ -248,6 +249,11 @@ function Router() {
       <Route path={"/feedback"}>
         <MemberLayout>
           <MemberFeedback />
+        </MemberLayout>
+      </Route>
+      <Route path={"/guide"}>
+        <MemberLayout>
+          <MemberGuide />
         </MemberLayout>
       </Route>
       <Route path={"/help"}>
