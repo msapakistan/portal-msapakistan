@@ -16,6 +16,7 @@ import { parseDate, parseTable } from "./services/memberImport";
 import * as accounts from "./services/memberAccountService";
 import { deleteEvidence, evidenceFile, saveEvidence } from "./services/memberEditRequestService";
 import { sendNotice } from "./services/memberNoticeService";
+import { offices, type Office } from "./services/departureService";
 import { sendOfficialMail } from "./services/emailService";
 import { listNationalOfficials } from "./services/nationalOfficialService";
 import * as store from "./services/registryService";
@@ -53,16 +54,27 @@ const needType = (u: User, type: DocumentType) => {
 const needTerm = (d: { type: DocumentType; term: string }) => { const p = d.type === "completion" && completionProblem(termKey(d.term), currentTerm()); if (p) throw fail("BAD_REQUEST", p); };
 export const nameOf = (u: User) => u.name?.trim() || "Official";
 const councilOf = (u: User) => { const c = councilFor(u.localCouncil ?? u.institution); return c ? councilName(c) : ""; };
-export function positionOf(u: User): string {
+/** With an account of their own, or by the lists of officials when they only have a member account. */
+export function positionOf(u: User, held?: Map<number, Office>): string {
   if (u.officialPosition && u.role !== "user") {
     const label = OFFICIAL_POSITION_LABELS[u.officialPosition as OfficialPosition] ?? "Official";
     return `${label}, ${isLocalPosition(u.officialPosition) ? councilOf(u) || "MSA-Pakistan" : "MSA-Pakistan"}`;
   }
-  return u.role === "superadmin" || u.role === "admin" ? "National Office, MSA-Pakistan" : ["Member", councilOf(u) || "MSA-Pakistan"].join(", ");
+  return u.role === "superadmin" || u.role === "admin" ? "National Office, MSA-Pakistan" : (held ?? offices()).get(u.id)?.label ?? ["Member", councilOf(u) || "MSA-Pakistan"].join(", ");
 }
 /** Active members and officials in office may sign and be appointed. */
 const eligible = (u: User | undefined): u is User => Boolean(u && u.active !== false && ((u.role ?? "user") === "user" ? u.membershipStatus === "Active" : inOffice(u)));
-const sitting = (position: OfficialPosition): User | undefined => accounts.listOfficials().map((o) => accounts.findUserById(o.id)).find((u): u is User => Boolean(u && inOffice(u) && u.officialPosition === position));
+function sitting(position: OfficialPosition): User | undefined {
+  const own = accounts.listOfficials().map((o) => accounts.findUserById(o.id)).find((u) => u && inOffice(u) && u.officialPosition === position);
+  const listed = own ? undefined : Array.from(offices()).find(([, o]) => o.position === position)?.[0];
+  return own ?? (listed ? accounts.findUserById(listed) : undefined);
+}
+/** What a person may sign: someone on the lists signs from their member account too. */
+function signsTypes(u: User): DocumentType[] {
+  if ((u.role ?? "user") !== "user") return mine(u);
+  const position = offices().get(u.id)?.position;
+  return position ? typesFor({ role: "official", officialPosition: position }, store.issuerTable()) : [];
+}
 
 const entry = (u: User, as: Signer["as"], position = positionOf(u)): Signer => ({ userId: u.id, name: nameOf(u), position, as, signature: null, stamp: null, at: null });
 const must = (u: User | undefined, message: string): User => { if (!eligible(u)) throw fail("BAD_REQUEST", message); return u; };
@@ -78,7 +90,7 @@ function signatories(d: OfficialDocument): Signer[] {
     ];
     default: {
       const who = must(picked ?? accounts.findUserById(d.createdBy.id), "Choose an official in office to sign this.");
-      if (!mine(who).includes(d.type)) throw fail("BAD_REQUEST", `${nameOf(who)}'s position can't issue this kind of document.`);
+      if (!signsTypes(who).includes(d.type)) throw fail("BAD_REQUEST", `${nameOf(who)}'s position can't issue this kind of document.`);
       return [entry(who, "signer")];
     }
   }
@@ -162,12 +174,12 @@ function candidates(type: DocumentType, wanted: string) {
   const everyone = membersByName(people);
   const has = new Set(store.listDocuments().filter((d) => d.type === type && termKey(d.term) === wanted && d.status !== "cancelled").map((d) => `${personKey(d.recipient.name)}|${d.position.toLowerCase()}`));
   const found: Array<{ name: string; position: string; council: string; group: ServiceGroup; userId: number | null }> = [];
-  for (const o of listNationalOfficials()) if (termKey(o.term) === wanted) {
+  for (const o of listNationalOfficials()) if (termKey(o.term) === wanted && !o.until) {
     const council = councilFor(o.council);
     found.push({ name: o.name, position: o.position, council: "", group: o.group === "Other" ? "team" : "eb", userId: (council ? membersByName(people.filter((m) => councilTest(council.institute)(m.localCouncil))) : everyone)[personKey(o.name)] ?? null });
   }
   if (type !== "elected") for (const c of listCouncils()) {
-    const officials = councilProfile(c.institute).officials.filter((o) => termKey(o.term) === wanted);
+    const officials = councilProfile(c.institute).officials.filter((o) => termKey(o.term) === wanted && !o.until);
     if (!officials.length) continue;
     const ours = councilTest(c.institute), here = membersByName(people.filter((m) => ours(m.localCouncil)));
     for (const o of officials) found.push({ name: o.name, position: o.position, council: councilName(c), group: "council", userId: here[personKey(o.name)] ?? null });
@@ -216,7 +228,10 @@ export const registryRouter = router({
   /** Names only: for choosing the recipient, a signatory or the contact person. */
   people: official.input(z.object({ text: z.string().trim().min(2).max(100) })).query(({ ctx: { me }, input }) => {
     if (!mine(me).length) throw fail("FORBIDDEN", "Your position can't issue documents.");
-    return accounts.searchAccounts(input.text, 40).filter(eligible).slice(0, 10).map((u) => ({ id: u.id, name: nameOf(u), position: positionOf(u) }));
+    const held = offices(), found = accounts.searchAccounts(input.text, 40).filter(eligible), here = new Set(found.map((u) => u.id));
+    // Someone with an official account too is listed once, with that one.
+    const twice = (u: User) => (u.role ?? "user") === "user" && held.get(u.id)?.userIds.some((i) => i !== u.id && here.has(i) && accounts.findUserById(i)?.role !== "user");
+    return found.filter((u) => !twice(u)).sort((a, b) => Number(held.has(b.id)) - Number(held.has(a.id))).slice(0, 10).map((u) => ({ id: u.id, name: nameOf(u), position: positionOf(u, held) }));
   }),
 
   save: official.input(z.object({ id: id.nullable(), document: documentInput })).mutation(({ ctx: { me }, input }) => {

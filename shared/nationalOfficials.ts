@@ -13,6 +13,8 @@ export const nationalOfficialInput = z.object({
   /** The official's local council or college, when known. */
   council: text(255),
   note: text(500),
+  /** The last day in office, when that came before the end of the term. */
+  until: z.string().regex(/^20\d{2}-\d{2}-\d{2}$/).optional(),
 });
 export type NationalOfficialInput = z.infer<typeof nationalOfficialInput>;
 export type NationalOfficial = NationalOfficialInput & { id: number };

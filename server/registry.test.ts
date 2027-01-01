@@ -198,6 +198,20 @@ it("keeps letters, events and renewed MOUs on the partner's page", async () => {
 });
 
 describe("offices and renewals", () => {
+  it("knows an official by the lists, also with only a member account", async () => {
+    const council = `MSA-Pakistan ${A.short} LC`, person = make("Listed Person", { localCouncil: council }), plain = make("Listed Nobody", { localCouncil: council }), term = currentTerm();
+    addNationalOfficials([{ term, group: "Executive Board", name: "Listed Person", position: "Vice President for Activities", council, note: "" }]);
+    saveCouncilRecords([{ institute: A.institute, record: { kind: "official", term, name: "Listed Person", position: "President" } }]);
+    const r = as(pres).registry;
+    expect(await r.people({ text: "Listed" })).toEqual([{ id: person.id, name: "Listed Person", position: "Vice-President for Activities, MSA-Pakistan" }, { id: plain.id, name: "Listed Nobody", position: expect.stringMatching(/^Member, /) }]);
+    const { id } = await r.save({ id: null, document: letter({ signerId: person.id }) });
+    await r.send({ ids: [id] });
+    await ready(person);
+    await as(person).registry.sign({ ids: [id] });
+    expect(findDocument(id)).toMatchObject({ status: "final", signers: [{ position: "Vice-President for Activities, MSA-Pakistan" }] });
+    const other = await r.save({ id: null, document: letter({ signerId: plain.id }) });
+    await expect(r.send({ ids: [other.id] })).rejects.toThrow(/can't issue/);
+  });
   it("names the office of whoever signs", () => {
     expect(["National President, MSA-Pakistan", "Vice-President for External Affairs, MSA-Pakistan", "Local Council President, MSA-Pakistan RMU LC", "Supervising Council Member, MSA-Pakistan", "National Team Member, MSA-Pakistan", "Member, MSA-Pakistan", null].map(officeLine))
       .toEqual(["Office of the President", "Office of the Vice-President for External Affairs", "Office of the Local Council President, MSA-Pakistan RMU LC", "Office of the Supervising Council", "National Office", null, null]);

@@ -46,6 +46,8 @@ export const councilProfileSchema = z.object({
     term: text(20).min(1, "Enter the official's term"),
     name: text(255).min(1, "Enter the official's name"),
     position: text(150).min(1, "Enter the official's position"),
+    /** The last day in office, when that came before the end of the term. */
+    until: partialDate.optional(),
   })).max(1000),
 });
 export type CouncilProfile = z.infer<typeof councilProfileSchema>;

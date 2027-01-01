@@ -243,7 +243,7 @@ export function councilOverview(council: LocalCouncilEntry) {
     memberList: members.map(({ id, name, membershipId, status, joined }) => ({ id, name, membershipId, status, joined })).sort((a, b) => a.name.localeCompare(b.name)),
     firstMember: fromPortal && (!profile.firstMember || fromPortal.on < profile.firstMember.on) ? fromPortal : profile.firstMember,
     accounts: councilOfficialAccounts().filter((o) => ours(o.localCouncil)).map(({ name, position }) => ({ name, position })),
-    national: national.map(({ term, group, name, position }) => ({ term, group, name, position })),
+    national: national.map(({ term, group, name, position, until }) => ({ term, group, name, position, until })),
     nationalAccounts: inOffice.map(({ name, position, group }) => ({ name, position, group })),
     documents: councilDocuments(council.institute),
     /** Members the officials' names lead to, by personKey. */

@@ -1498,7 +1498,7 @@ export const nationalOfficialAccounts = () =>
     const type = accountTypeOf(u.officialPosition);
     const group = { "national-eb": "Executive Board", "national-to": "Team of Officials", supco: "Supervising Council", "national-team": "Other" }[type?.id ?? ""];
     return group && u.active !== false && isOfficialRole(u.role) && u.officialPosition !== "ci-coordinator"
-      ? [{ name: u.name ?? "", position: OFFICIAL_POSITION_LABELS[u.officialPosition!], group, localCouncil: u.localCouncil ?? u.institution ?? null }]
+      ? [{ id: u.id, name: u.name ?? "", position: OFFICIAL_POSITION_LABELS[u.officialPosition!], group, localCouncil: u.localCouncil ?? u.institution ?? null }]
       : [];
   });
 
