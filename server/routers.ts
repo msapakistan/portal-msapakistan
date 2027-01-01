@@ -30,7 +30,9 @@ import * as db from "./db";
 import { sdk } from "./_core/sdk";
 import { MEMBERSHIP_ID_EXAMPLE, MEMBERSHIP_ID_FORMAT } from "@shared/localCouncils";
 import { adminEditRequestsRouter, councilMembersRouter, memberEditRequestsRouter } from "./councilMembersRouter";
+import { adminActivitiesRouter } from "./adminActivitiesRouter";
 import { bulkImportRouter, councilsRouter } from "./bulkImportRouter";
+import { nationalOfficialsRouter } from "./nationalOfficialsRouter";
 import { ENV } from "./_core/env";
 import { buildAuthorizeUrl } from "./_core/officialOAuth";
 import { submitMembershipApplication } from "./services/googleSheetsService";
@@ -1190,7 +1192,8 @@ export const appRouter = router({
   activities: router({
     list: protectedProcedure.input(z.object({ type: z.string().optional(), limit: z.number().optional() }).optional()).query(async ({ input }) => {
       const { activitiesEngine } = await import("./config/activitiesEngine");
-      return activitiesEngine.list({ ...input, status: "active" });
+      // Members join what is planned or under way; drafts and past activities stay with the officials.
+      return activitiesEngine.list({ ...input, statuses: ["approved", "preparation", "registration_open", "registration_closed", "in_progress"] });
     }),
     get: protectedProcedure.input(z.object({ activityId: z.number() })).query(async ({ input }) => {
       const { activitiesEngine } = await import("./config/activitiesEngine");
@@ -2233,36 +2236,8 @@ export const appRouter = router({
         return { success: true, emailBranding: await getEmailBranding() };
       }),
     // ============ ADMIN MODULE ROUTES ============
-    activities: router({
-      list: officialModuleProcedure("config").input(z.object({ status: z.string().optional(), type: z.string().optional(), limit: z.number().optional() }).optional()).query(async ({ input }) => {
-        const { activitiesEngine } = await import("./config/activitiesEngine");
-        return activitiesEngine.list(input ?? {});
-      }),
-      stats: officialModuleProcedure("config").query(async () => {
-        const { activitiesEngine } = await import("./config/activitiesEngine");
-        return activitiesEngine.getStats();
-      }),
-      create: officialModuleProcedure("config").input(z.object({ title: z.string(), description: z.string().optional(), type: z.string(), category: z.string().optional(), startDate: z.date().optional(), endDate: z.date().optional(), venue: z.string().optional(), city: z.string().optional(), mode: z.enum(["in_person", "online", "hybrid"]).optional(), budget: z.number().optional(), maxParticipants: z.number().optional() })).mutation(async ({ ctx, input }) => {
-        const { activitiesEngine } = await import("./config/activitiesEngine");
-        return activitiesEngine.create({ ...input, organizedBy: ctx.user?.id, createdBy: ctx.user?.id });
-      }),
-      update: officialModuleProcedure("config").input(z.object({ id: z.number(), updates: z.record(z.string(), z.any()) })).mutation(async ({ input }) => {
-        const { activitiesEngine } = await import("./config/activitiesEngine");
-        return activitiesEngine.update(input.id, input.updates);
-      }),
-      delete: officialModuleProcedure("config").input(z.object({ id: z.number() })).mutation(async ({ input }) => {
-        const { activitiesEngine } = await import("./config/activitiesEngine");
-        return activitiesEngine.delete(input.id);
-      }),
-      updateStatus: officialModuleProcedure("config").input(z.object({ id: z.number(), status: z.string() })).mutation(async ({ input }) => {
-        const { activitiesEngine } = await import("./config/activitiesEngine");
-        return activitiesEngine.updateStatus(input.id, input.status);
-      }),
-      get: officialModuleProcedure("config").input(z.object({ id: z.number() })).query(async ({ input }) => {
-        const { activitiesEngine } = await import("./config/activitiesEngine");
-        return activitiesEngine.get(input.id);
-      }),
-    }),
+    activities: adminActivitiesRouter,
+    nationalOfficials: nationalOfficialsRouter,
 
     documents: router({
       list: officialModuleProcedure("config").input(z.object({ type: z.string().optional(), status: z.string().optional(), limit: z.number().optional() }).optional()).query(async ({ input }) => {

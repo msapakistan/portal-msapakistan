@@ -19,6 +19,7 @@ import "../services/memberNoticeService";
 import "../services/memberEditRequestService";
 import "../services/letterDesignService";
 import "../services/localCouncilService";
+import "../services/nationalOfficialService";
 import "../config/cccEngine";
 import "../config/cmsEngine";
 import "../config/modulePermissionService";

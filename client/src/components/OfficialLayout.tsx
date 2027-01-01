@@ -137,6 +137,7 @@ const NAV_GROUPS: NavGroup[] = [
       { module: "members", label: "Members Directory", path: "/admin/members", icon: Contact },
       { module: null, label: "Our Members", path: "/admin/council-members", icon: Contact, show: isCouncilBoard },
       { module: null, label: "Local Councils", path: "/admin/councils", icon: Building, show: isNationalOfficial },
+      { module: null, label: "National Officials", path: "/admin/national-officials", icon: Users, show: isNationalOfficial },
       { module: "members", label: "Membership Applications", path: "/admin/membership-applications", icon: Users },
     ],
   },

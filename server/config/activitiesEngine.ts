@@ -5,9 +5,9 @@
  * capacity management, check-in/checkout, and approval workflows.
  */
 
-import { eq, and, desc, sql } from "drizzle-orm";
+import { eq, and, desc, inArray, sql } from "drizzle-orm";
 import { getDb } from "../db";
-import { activities, activityParticipants } from "../../drizzle/schema.modules";
+import { activities, activityParticipants, type Activity } from "../../drizzle/schema.modules";
 
 export const activitiesEngine = {
   /** Create a new activity */
@@ -98,12 +98,13 @@ export const activitiesEngine = {
   },
 
   /** List activities */
-  list: async (options: { type?: string; status?: string; organizationId?: number; limit?: number } = {}): Promise<any[]> => {
+  list: async (options: { type?: string; statuses?: Activity["status"][]; organizationId?: number; limit?: number } = {}): Promise<any[]> => {
     const db = getDb();
     if (!db) return [];
     try {
       const conditions = [];
       if (options.type) conditions.push(eq(activities.type, options.type));
+      if (options.statuses) conditions.push(inArray(activities.status, options.statuses));
       if (options.organizationId) conditions.push(eq(activities.organizationId, options.organizationId));
       const where = conditions.length > 0 ? and(...conditions) : undefined;
       return db.select().from(activities).where(where).orderBy(desc(activities.createdAt)).limit(options.limit ?? 50);
@@ -134,37 +135,6 @@ export const activitiesEngine = {
     try {
       return db.select().from(activityParticipants).where(eq(activityParticipants.userId, userId)).orderBy(desc(activityParticipants.createdAt));
     } catch { return []; }
-  },
-
-  /** Update an activity */
-  update: async (activityId: number, updates: Record<string, any>): Promise<boolean> => {
-    const db = getDb();
-    if (!db) return false;
-    try {
-      await db.update(activities).set({ ...updates, updatedAt: new Date() }).where(eq(activities.id, activityId));
-      return true;
-    } catch { return false; }
-  },
-
-  /** Delete an activity */
-  delete: async (activityId: number): Promise<boolean> => {
-    const db = getDb();
-    if (!db) return false;
-    try {
-      await db.delete(activityParticipants).where(eq(activityParticipants.activityId, activityId));
-      await db.delete(activities).where(eq(activities.id, activityId));
-      return true;
-    } catch { return false; }
-  },
-
-  /** Update activity status */
-  updateStatus: async (activityId: number, status: string): Promise<boolean> => {
-    const db = getDb();
-    if (!db) return false;
-    try {
-      await db.update(activities).set({ status: status as any, updatedAt: new Date() }).where(eq(activities.id, activityId));
-      return true;
-    } catch { return false; }
   },
 
   /** Get activity stats */

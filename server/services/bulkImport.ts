@@ -11,10 +11,14 @@ import { activities, activityReports, chapters, events, projects } from "../../d
 import { importJobs, trainingCourses } from "../../drizzle/schema.platform";
 import { getDb } from "../db";
 import { parseDate, parseTable } from "./memberImport";
+import { ACTIVITY_LEVELS, ACTIVITY_MODES, ACTIVITY_STATUSES as ACTIVITY_STATUS, COMMITTEE_IDS as COMMITTEES } from "@shared/activities";
+import { NATIONAL_GROUPS, type NationalGroup, type NationalOfficialInput } from "@shared/nationalOfficials";
 import { COUNCIL_EVENTS, COUNCIL_STATUS, type CouncilEvent, type CouncilStatus } from "@shared/councilProfile";
 import { councilFor, councilProfile, listCouncils, saveCouncilRecords, saveCouncils, withRecord, type CouncilRecord } from "./localCouncilService";
+import { addNationalOfficials, hasNationalOfficial, officialKey } from "./nationalOfficialService";
 
-type FieldType = "text" | "long" | "date" | "number" | "list" | readonly string[];
+/** "day or month" also takes May 2023, and then sets monthOnly on the row. */
+type FieldType = "text" | "long" | "date" | "day or month" | "number" | "list" | readonly string[];
 type Field = {
   key: string;
   label: string;
@@ -31,9 +35,7 @@ type Existing = { find: (v: Values) => string | undefined };
 export type BulkRow = { row: number; outcome: "create" | "update" | "exists" | "problem"; title: string; notes: string[] };
 export type BulkPlan = { error: string | null; columns: { heading: string; field: string | null }[]; rows: BulkRow[] };
 
-const COMMITTEES = ["SCOPH", "SCORA", "SCOME", "SCORP", "SCOPE", "SCORE", "SCOWA"] as const;
-const ACTIVITY_STATUS = ["draft", "submitted", "under_review", "approved", "rejected", "preparation", "registration_open", "registration_closed", "in_progress", "reporting", "evaluation", "completed", "cancelled"] as const;
-const MODE = ["in_person", "online", "hybrid"] as const;
+const MODE = ACTIVITY_MODES;
 
 const title = (label: string, example: string, also: string[] = []): Field =>
   ({ key: "title", label, type: "text", required: true, example, also: ["title", "name", ...also] });
@@ -45,10 +47,11 @@ const city: Field = { key: "city", label: "City", type: "text", example: "Lahore
 const mode: Field = { key: "mode", label: "Mode", type: MODE, example: "In person" };
 const council: Field = { key: "localCouncil", label: "Local council", type: "text", example: "MSA-Pakistan KEMU LC", also: ["lc", "council", "lcname", "institute", "institution"] };
 const activityFields: Field[] = [
-  council,
-  { key: "activityLevel", label: "Level", type: ["local", "national", "regional", "international"], example: "Local", also: ["activitylevel"] },
+  { ...council, label: "Local councils", type: "long", example: "MSA-Pakistan KEMU LC; MSA-Pakistan RMU LC", also: [...council.also!, "localcouncil", "lcs", "councils"] },
+  { key: "activityLevel", label: "Level", type: ACTIVITY_LEVELS, example: "Local", also: ["activitylevel"] },
   { key: "standingCommittee", label: "Standing committee", type: COMMITTEES, example: "SCOPH", also: ["committee", "sc"] },
-  start(), end, venue, city, mode,
+  { ...start(), type: "day or month" }, end, venue, city, mode,
+  { key: "sdgs", label: "SDGs", type: "list", example: "3, 5", also: ["sdg", "sdgnumbers"] },
   { key: "maxParticipants", label: "Participants", type: "number", example: "120", also: ["maxparticipants", "expectedparticipants", "numberofparticipants"] },
   { key: "budget", label: "Budget (PKR)", type: "number", example: "25000", also: ["budget", "estimatedbudget"] },
 ];
@@ -71,11 +74,27 @@ async function byColumn(table: any, column: string, key: string): Promise<Existi
   return { find: (v) => (seen.has(norm(v[key])) ? "Already in the portal; not changed" : undefined) };
 }
 
+/** Councils are separated by semicolons, because some colleges have a comma in their name. */
+function readCouncils(value: Value): string[] {
+  const text = String(value ?? "").trim();
+  if (!text) return [];
+  const parts = (councilFor(text) && !text.includes(";") ? [text] : text.split(/[;|]/)).map((s) => s.trim().slice(0, 255)).filter(Boolean);
+  return Array.from(new Set(parts.map((s) => name(councilFor(s), s)!)));
+}
+const sdgNumbers = (value: Value) => ((value as string[] | null) ?? []).map((s) => Number(s.replace(/^SDG\s*/i, "")));
+
+/** Checks shared by activities and NEFs. */
+const checkActivity = (v: Values): { problem?: string; note?: string } => {
+  if (sdgNumbers(v.sdgs).some((n) => !Number.isInteger(n) || n < 1 || n > 17)) return { problem: "SDGs are numbers from 1 to 17, like 3, 5" };
+  const unknown = readCouncils(v.localCouncil).filter((c) => !councilFor(c));
+  return { note: unknown.length ? `Not in the Local Councils list, kept as written: ${unknown.join(", ")}` : undefined };
+};
+
 const activityRow = (v: Values, userId: number) => ({
   title: v.title, description: v.description, activityLevel: v.activityLevel ?? "local", standingCommittee: v.standingCommittee,
   startDate: v.startDate, endDate: v.endDate ?? v.startDate, venue: v.venue, city: v.city, mode: v.mode ?? "in_person",
   maxParticipants: v.maxParticipants, budget: v.budget, organizedBy: userId, createdBy: userId,
-  metadata: { imported: true, localCouncil: name(councilFor(v.localCouncil as string), v.localCouncil) },
+  metadata: { imported: true, localCouncils: readCouncils(v.localCouncil), sdgs: sdgNumbers(v.sdgs), monthOnly: v.monthOnly === 1 },
 });
 
 type Kind = {
@@ -135,6 +154,15 @@ function readCouncilRecord(v: Values): CouncilRecord | string {
   const event = (Object.keys(COUNCIL_EVENTS) as CouncilEvent[]).find((e) => COUNCIL_EVENTS[e] === v.record)!;
   return on || details ? { kind: "event", event, on, note: details } : "Add a date or details";
 }
+
+const nationalOfficial = (v: Values): NationalOfficialInput => ({
+  term: String(v.term).trim().replace("/", "-"),
+  group: (v.group as NationalGroup | null) ?? "Other",
+  name: String(v.name).trim(),
+  position: String(v.position).trim(),
+  council: name(councilFor(v.localCouncil as string), v.localCouncil) ?? "",
+  note: String(v.note ?? "").slice(0, 500),
+});
 
 const titleKey = (v: Values) => `${norm(v.title)}|${day(v.startDate)}`;
 
@@ -199,11 +227,30 @@ export const KINDS = {
     },
     save: (rows) => saveCouncilRecords(rows.map((v) => ({ institute: v.institute as string, record: v.parsed as unknown as CouncilRecord }))),
   },
+  nationalOfficials: {
+    label: "National officials",
+    hint: "One row per person and position in a term: Executive Board, Team of Officials and Supervising Council. This is a record of who served. It does not create accounts.",
+    fields: [
+      { key: "term", label: "Term", type: "text", required: true, example: "2025-26" },
+      { key: "group", label: "Group", type: NATIONAL_GROUPS, example: "Executive Board", also: ["body", "team"] },
+      { key: "name", label: "Name", type: "text", required: true, example: "Ayesha Khan", also: ["fullname", "official"] },
+      { key: "position", label: "Position", type: "text", required: true, example: "Vice President of Members", also: ["post", "designation"] },
+      { ...council, also: [...council.also!, "college"] },
+      { key: "note", label: "Note", type: "long", example: "", also: ["notes", "details"] },
+    ],
+    key: (v) => officialKey(nationalOfficial(v)),
+    rowTitle: (v) => [v.name, v.position, v.term].filter(Boolean).join(", "),
+    existing: async () => ({ find: (v) => (hasNationalOfficial(nationalOfficial(v)) ? "Already in the portal; not changed" : undefined) }),
+    check: () => (v) => (String(v.term).length > 20 || String(v.position).length > 150 ? { problem: "The term or position is too long" } : {}),
+    save: (rows) => addNationalOfficials(rows.map(nationalOfficial)),
+  },
   activities: {
     label: "Activities",
-    hint: "Past activities can be imported with the status Completed.",
+    hint: "Past activities can be imported with the status Completed. Separate several councils with semicolons. When only the month is known, write it like May 2023.",
     fields: [title("Title", "Blood pressure camp", ["activityname", "activitytitle", "activity"]), description, { key: "type", label: "Type", type: "text", example: "Workshop", also: ["activitytype"] }, ...activityFields, { key: "status", label: "Status", type: ACTIVITY_STATUS, example: "Completed" }],
-    key: titleKey,
+    // Two councils can run an activity with the same name on the same day.
+    key: (v) => `${titleKey(v)}|${readCouncils(v.localCouncil).sort().join()}`,
+    check: () => checkActivity,
     existing: () => byTitleAndDate(activities),
     table: activities,
     toRow: (v, userId) => ({ ...activityRow(v, userId), type: String(v.type ?? "workshop").slice(0, 50).toLowerCase(), status: v.status ?? "draft" }),
@@ -214,6 +261,7 @@ export const KINDS = {
     fields: [title("Activity title", "Blood pressure camp", ["activityname", "activity"]), { ...description, required: true }, ...activityFields, { key: "status", label: "Status", type: ACTIVITY_STATUS, example: "Approved" }, { key: "nefSubmittedAt", label: "Submitted on", type: "date", example: "20/02/2026", also: ["timestamp", "submissiondate", "submitted"] }],
     key: titleKey,
     existing: () => byTitleAndDate(activities),
+    check: () => checkActivity,
     table: activities,
     toRow: (v, userId) => {
       const decided = ["approved", "preparation", "registration_open", "registration_closed", "in_progress", "reporting", "evaluation", "completed"].includes(v.status as string);
@@ -330,6 +378,10 @@ function read(field: Field, raw: string | undefined): { value: Value; problem?: 
     const date = parseDate(text);
     return date ? { value: date } : { value: null, problem: `${field.label}: write the date like 31/03/2026` };
   }
+  if (type === "day or month") {
+    const date = readPartialDate(text);
+    return date ? { value: new Date(date.length > 7 ? date : `${date}-01`) } : { value: null, problem: `${field.label}: write the date like 31/03/2026, or March 2026 for a month` };
+  }
   if (type === "number") {
     const number = Number(text.replace(/^(pkr|rs\.?)\s*|[,\s]|\/-$/gi, ""));
     return Number.isInteger(number) && number >= 0 && number < 2 ** 31 ? { value: number } : { value: null, problem: `${field.label}: "${text.slice(0, 30)}" is not a whole number` };
@@ -368,8 +420,10 @@ async function check(id: KindId, input: string): Promise<BulkPlan & { ready: Val
     const values: Values = {};
     const problems: string[] = [];
     for (const field of kind.fields) {
-      const { value, problem } = read(field, cells[columns.findIndex((c) => c.field === field.key)]);
+      const raw = cells[columns.findIndex((c) => c.field === field.key)];
+      const { value, problem } = read(field, raw);
       values[field.key] = value;
+      if (field.type === "day or month" && value && (readPartialDate(raw ?? null)?.length ?? 0) < 8) values.monthOnly = 1;
       if (problem) problems.push(problem);
     }
     if (values.startDate && values.endDate && values.endDate < values.startDate) problems.push("End date is before the start date");

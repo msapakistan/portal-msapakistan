@@ -89,6 +89,7 @@ const MODULE_PROCEDURE_PREFIXES: Record<string, string> = {
   card: "members",
   "admin.members": "members",
   "admin.councils": "members",
+  "admin.nationalOfficials": "members",
   "admin.membershipApplications": "members",
   "admin.card": "members",
   "admin.lifecycle": "members",

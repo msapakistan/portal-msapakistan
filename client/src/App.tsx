@@ -71,6 +71,7 @@ import AdminTravel from "./pages/AdminTravel";
 import AdminBulkImport from "./pages/AdminBulkImport";
 import AdminCouncilMembers from "./pages/AdminCouncilMembers";
 import AdminCouncilProfile from "./pages/AdminCouncilProfile";
+import AdminNationalOfficials from "./pages/AdminNationalOfficials";
 import AdminCouncils from "./pages/AdminCouncils";
 import AdminAnalytics from "./pages/AdminAnalytics";
 import AdminNga from "./pages/AdminNga";
@@ -444,6 +445,11 @@ function Router() {
       <Route path={"/admin/council-members"}>
         <OfficialLayout>
           <AdminCouncilMembers />
+        </OfficialLayout>
+      </Route>
+      <Route path={"/admin/national-officials"}>
+        <OfficialLayout>
+          <AdminNationalOfficials />
         </OfficialLayout>
       </Route>
       <Route path={"/admin/councils/:name"}>
