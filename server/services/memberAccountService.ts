@@ -26,7 +26,7 @@ import type {
   LifecycleTimelineEvent,
   User,
 } from "../../drizzle/schema";
-import { createHmac, timingSafeEqual } from "crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "crypto";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -1493,6 +1493,31 @@ export function changeMemberEmail(
   return linkCancelled && !user.passwordHash ? "changed-link-cancelled" : "changed";
 }
 
+export function allMembershipIds(): string[] {
+  return Array.from(usersById.values()).flatMap((u) => u.membershipId ? [u.membershipId] : []);
+}
+
+/**
+ * A new account's sign-in key. It keeps the first ID for good, so a member
+ * whose ID was later changed can still hold the key for a reused one.
+ */
+export function newMemberOpenId(membershipId: string): string {
+  const openId = `member:${membershipId}`;
+  return getByOpenId(openId) ? `${openId}:${randomBytes(4).toString("hex")}` : openId;
+}
+
+/** Change the printed membership ID. Sign-in, card and QR code keep working. */
+export function changeMembershipId(userId: number, membershipId: string): "changed" | "unchanged" | "taken" {
+  const user = getById(userId);
+  if (!user || user.membershipId === membershipId) return "unchanged";
+  const holder = findUserByIdentity(membershipId);
+  if (holder && holder.id !== userId) return "taken";
+  unindexUser(user);
+  indexUser({ ...user, membershipId, updatedAt: new Date() });
+  persistStore();
+  return "changed";
+}
+
 /**
  * Create accounts for existing members from a checked list (memberImport.ts).
  * No setup link is issued, so nobody can sign in until they are invited.
@@ -1505,7 +1530,7 @@ export function createImportedMembers(members: ImportedMember[]): number[] {
     const { joinDate, ...fields } = m;
     const created = upsertUser({
       ...fields,
-      openId: `member:${m.membershipId}`,
+      openId: newMemberOpenId(m.membershipId),
       degree: m.discipline,
       membershipStatus: "Active",
       loginMethod: "member-password",
@@ -2139,7 +2164,8 @@ export function updateCardMedia(userId: number, change: { photo?: string; signat
  */
 function reissueCard_(user: StoredUser, rec: MemberCardRecord, termEnd: Date | null) {
   rec.version += 1;
-  rec.issuedAt = new Date();
+  // Whole seconds, as the database keeps them, so the token can be recomputed.
+  rec.issuedAt = new Date(Math.floor(Date.now() / 1000) * 1000);
   rec.expiresAt = computeCardExpiry(cardValidityPolicy, {
     graduationYear: user.graduationYear ?? null,
     issuedAt: rec.issuedAt,
@@ -2416,17 +2442,32 @@ export function listCardQueue(filters: CardQueueFilters = {}): CardQueueItem[] {
  * reveals the holder's name only when the token is authentic.
  */
 export function verifyCardToken(membershipId: string, token: string) {
-  const user = findUserByIdentity(membershipId);
-  if (!user) return { valid: false as const };
-  const rec = getCardRecord(user.id);
-  if (!rec.issuedAt || !rec.verificationToken) return { valid: false as const };
-  if (!isCardTokenValid(membershipId, rec.version, rec.issuedAt, token)) {
-    return { valid: false as const };
+  // Compare with the token that was issued. Recomputing it from issuedAt fails
+  // after a restart, because the database keeps whole seconds only.
+  const presented = Buffer.from(token);
+  const issued = (rec: MemberCardRecord | undefined) => {
+    if (!rec?.issuedAt || !rec.verificationToken) return false;
+    const expected = Buffer.from(rec.verificationToken);
+    return expected.length === presented.length && timingSafeEqual(expected, presented);
+  };
+  let user = findUserByIdentity(membershipId);
+  if (!user || !issued(cardsByMember.get(user.id))) {
+    // The member's ID may have been changed after this card was printed.
+    const rec = Array.from(cardsByMember.values()).find(issued);
+    user = rec && getById(rec.userId);
+    if (!rec?.issuedAt || !user) return { valid: false as const };
+    const printedId =
+      isCardTokenValid(membershipId, rec.version, rec.issuedAt, token) ||
+      keyOf(user.openId) === keyOf(`member:${membershipId}`);
+    if (!printedId) return { valid: false as const };
   }
+  const rec = getCardRecord(user.id);
   return {
     valid: true as const,
     name: user.name || "",
-    memberId: membershipId,
+    memberId: user.membershipId || membershipId,
+    status: user.membershipStatus || "Pending",
+    expired: Boolean(rec.expiresAt && rec.expiresAt.getTime() < Date.now()),
     version: rec.version,
     issuedAt: rec.issuedAt,
     expiresAt: rec.expiresAt,

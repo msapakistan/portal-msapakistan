@@ -7,8 +7,8 @@ import { useSearch } from "wouter";
 
 /**
  * Public card verification (the URL encoded in the card's QR code).
- * The server recomputes the HMAC over (membershipId|version|issuedAt) so only
- * genuinely issued cards verify — a forged QR cannot.
+ * The server compares the code with the one saved when the card was issued, so
+ * only genuinely issued cards verify.
  */
 export default function VerifyCard() {
   const params = new URLSearchParams(useSearch());
@@ -34,6 +34,20 @@ export default function VerifyCard() {
     );
   }
 
+  if (token === "sample") {
+    return (
+      <Shell>
+        <ResultIcon tone="ok">
+          <ShieldCheck className="h-10 w-10" />
+        </ResultIcon>
+        <h1 className="mt-5 text-2xl font-extrabold tracking-tight text-[#1B355E]">This is a sample letter</h1>
+        <p className="mt-2 text-sm text-[#5D7086]">
+          The QR code works. On a member's own letter or card it opens that member's record.
+        </p>
+      </Shell>
+    );
+  }
+
   if (verification.isLoading) {
     return (
       <Shell>
@@ -50,6 +64,9 @@ export default function VerifyCard() {
   const data = verification.data;
   const okData = data && data.valid === true ? data : null;
   const ok = Boolean(okData);
+  const current = okData?.status === "Active" && !okData.expired;
+  // No answer is not the same as a wrong code.
+  const unreachable = Boolean(verification.error);
 
   return (
     <Shell>
@@ -64,11 +81,13 @@ export default function VerifyCard() {
             : "border-red-200 bg-red-50 text-red-700"
         }`}
       >
-        {ok ? "AUTHENTIC CARD" : "VERIFICATION FAILED"}
+        {ok ? "GENUINE" : unreachable ? "NOT CHECKED" : "VERIFICATION FAILED"}
       </Badge>
 
       <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-[#1B355E]">
-        {ok ? "This membership card is genuine" : "This card could not be verified"}
+        {!ok
+          ? unreachable ? "We could not check this right now" : "This card could not be verified"
+          : current ? "This membership is genuine and active" : "This card is genuine, but the membership is not active"}
       </h1>
 
       <div className="mt-5 w-full max-w-sm space-y-3 rounded-2xl border border-[#D9E4E1] bg-white p-5 text-left text-sm">
@@ -76,6 +95,7 @@ export default function VerifyCard() {
         {okData && (
           <>
             <Row label="Holder" value={okData.name || "—"} />
+            <Row label="Status" value={okData.status === "Active" && okData.expired ? "Expired" : okData.status} />
             <Row
               label="Issued"
               value={
@@ -106,8 +126,9 @@ export default function VerifyCard() {
 
       {!ok && (
         <p className="mt-4 max-w-sm text-xs leading-5 text-[#66788D]">
-          The token in this QR does not match an issued card. It may be a copy, expired, or the card
-          was re-issued (old QRs stop verifying). Ask the holder to open their portal card.
+          {unreachable
+            ? verification.error?.message || "Please try again in a few minutes."
+            : "This QR code does not match an issued card. The card may have been replaced by a newer one, so ask the holder to open their card in the portal."}
         </p>
       )}
 

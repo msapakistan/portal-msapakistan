@@ -3,6 +3,7 @@ import {
   addCVEntry,
   applyStoreState,
   buildMemberCard,
+  changeMembershipId,
   clearPresidentSignatureUrl,
   getCVEntries,
   getMemberDocuments,
@@ -52,8 +53,8 @@ const storedDocs = (id: number) => getMemberDocuments(id).filter((d) => !d.viewU
 describe("member store persistence", () => {
   it("round-trips issued cards, accounts and the president signature", async () => {
     const user = createMember("MSAP-PERSIST-0001", "persist1@example.com");
-    const issued = issueCard(user.id);
-    if (!issued?.verificationToken) return;
+    const issued = await issueCard(user.id);
+    if (!issued?.verificationToken) throw new Error("card not issued");
     setPresidentSignatureUrl(PNG_1PX);
 
     const snapshot = snapshotStoreState();
@@ -93,6 +94,27 @@ describe("member store persistence", () => {
     expect(
       verifyCardToken("MSAP-PERSIST-0001", issued.verificationToken).valid
     ).toBe(true);
+  });
+
+  it("still verifies cards after the database rounds the issue time, and after an ID change", async () => {
+    const user = createMember("MSAP-X1-0001/2026", "rounded@example.com");
+    await issueCard(user.id);
+    const snapshot = snapshotStoreState();
+    const card = snapshot.cards.find((c) => c.userId === user.id)!;
+    // As issued before tokens used whole seconds, then read back from MySQL.
+    card.verificationToken = issueCardToken("MSAP-X1-0001/2026", card.version, new Date("2026-12-30T10:00:00.400Z"));
+    card.issuedAt = new Date("2026-12-30T10:00:00.000Z");
+    applyStoreState(snapshot);
+    const token = card.verificationToken;
+    expect(verifyCardToken("MSAP-X1-0001/2026", token)).toMatchObject({ valid: true, status: "Active" });
+
+    expect(changeMembershipId(user.id, "MSAP-X1-0002/2026")).toBe("changed");
+    expect(verifyCardToken("MSAP-X1-0001/2026", token)).toMatchObject({ valid: true, memberId: "MSAP-X1-0002/2026" });
+    expect(verifyCardToken("MSAP-X1-0009/2026", token).valid).toBe(false);
+    expect(verifyCardToken("MSAP-X1-0002/2026", "0".repeat(64)).valid).toBe(false);
+
+    const other = createMember("MSAP-X1-0003/2026", "other-id@example.com");
+    expect(changeMembershipId(other.id, "msap-x1-0002/2026")).toBe("taken");
   });
 
   it("restores setup tokens so members can still finish onboarding", async () => {
