@@ -62,6 +62,7 @@ type NavItem = { icon: typeof LayoutDashboard; label: string; path: string; modu
 const navItems: NavItem[] = [
   { icon: LayoutDashboard, label: "Dashboard", path: "/dashboard", module: null, audience: "everyone" },
   { icon: IdCard, label: "Membership Card", path: "/membership-card", module: "members", audience: "everyone" },
+  { icon: FileText, label: "Membership Letter", path: "/membership-letter", module: null, audience: "everyone" },
   { icon: FileText, label: "My documents", path: "/documents", module: "documents", audience: "everyone" },
   { icon: FolderOpen, label: "Activities", path: "/activities", module: "activities", audience: "everyone" },
   { icon: Calendar, label: "Events", path: "/events", module: "events", audience: "everyone" },

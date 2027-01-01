@@ -11,6 +11,7 @@ import MemberDashboard from "./pages/MemberDashboard";
 import AdminDashboard from "./pages/AdminDashboard";
 import AdminCardQueue from "./pages/AdminCardQueue";
 import AdminLetter from "./pages/AdminLetter";
+import MembershipLetter from "./pages/MembershipLetter";
 import AdminConfig from "./pages/AdminConfig";
 import AdminFeatureFlags from "./pages/AdminFeatureFlags";
 import AdminAudit from "./pages/AdminAudit";
@@ -244,6 +245,11 @@ function Router() {
       <Route path={"/settings"}>
         <MemberLayout>
           <SettingsPage />
+        </MemberLayout>
+      </Route>
+      <Route path={"/membership-letter"}>
+        <MemberLayout>
+          <MembershipLetter />
         </MemberLayout>
       </Route>
       <Route path={"/membership-card"}>

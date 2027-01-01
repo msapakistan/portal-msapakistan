@@ -56,6 +56,15 @@ describe("membership letter design", () => {
     await expect(generateMembershipLetterPdf({ ...sampleLetterMember(), status: "Suspended" })).rejects.toThrow(/active/);
   });
 
+  it("replaces a letter stored before the design was saved", async () => {
+    const member = accounts.upsertUser({ openId: "t:old", name: "Old Member", email: "old@example.com", membershipStatus: "Active" });
+    accounts.upsertDocument(member.id, "Membership Letter", "https://drive.google.com/file/d/old/view", "MSAP-1");
+    const letter = () => accounts.getMemberDocuments(member.id).filter((d) => d.type === "Membership Letter").map((d) => d.viewUrl);
+    expect(letter()).toEqual(["https://drive.google.com/file/d/old/view"]);
+    await as("superadmin").save(design());
+    expect(letter()).toEqual(["/api/letter-pdf?inline=1"]);
+  });
+
   it("moves between portals as a file, pictures included", async () => {
     const caller = as("superadmin");
     const { id } = await caller.addAsset({ kind: "image", dataUrl: PNG });

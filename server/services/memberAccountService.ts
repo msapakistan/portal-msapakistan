@@ -47,6 +47,7 @@ import {
 } from "./emailService";
 import { childLogger } from "../_core/logger";
 import { getTermDisplayString } from "../config/termService";
+import { savedLetterDesign } from "./letterDesignService";
 
 const log = childLogger("MemberAccount");
 
@@ -1307,7 +1308,10 @@ export function getMemberDocuments(userId: number): PortalDocument[] {
   // "0 documents" right above the letter and card it offered.
   const user = getById(userId);
   if (user?.membershipStatus === "Active") {
-    const has = (type: string) => stored.some((d) => d.type === type);
+    // Once a letter design is saved, it replaces letters stored before it.
+    const letterDesigned = Boolean(savedLetterDesign());
+    const kept = letterDesigned ? stored.filter((d) => d.type !== "Membership Letter") : stored;
+    const has = (type: string) => kept.some((d) => d.type === type);
     const generated: PortalDocument[] = [];
     if (!has("Membership Letter")) {
       generated.push({
@@ -1325,7 +1329,7 @@ export function getMemberDocuments(userId: number): PortalDocument[] {
         downloadUrl: "/api/card-pdf",
       });
     }
-    return [...generated, ...stored];
+    return [...generated, ...kept];
   }
   return stored;
 }

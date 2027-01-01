@@ -163,6 +163,10 @@ function LetterEditor() {
         description="Change the officials, signatures, text and design. Nothing changes for members until you save."
       />
 
+      {!query.data.saved && (
+        <Notice>No letter design has been saved yet, so members can&apos;t get the new letter. Open your design file under Versions, or fill in the officials, then press &quot;Save and use&quot;.</Notice>
+      )}
+
       <div className="sticky top-0 z-20 flex flex-wrap items-center gap-2 rounded-xl border border-[#D9E4E1] bg-white/95 p-3 shadow-sm backdrop-blur">
         <Button onClick={publish} disabled={save.isPending || Boolean(problem) || (!changed && query.data.saved)} className="bg-[#106E5B] text-white hover:bg-[#0E5D4D]">
           <Save className="mr-1.5 h-4 w-4" aria-hidden /> {save.isPending ? "Saving…" : "Save and use"}

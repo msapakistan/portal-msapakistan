@@ -283,7 +283,7 @@ export default function MemberDashboard() {
                       variant="outline"
                       size="sm"
                       className="border-[#BFD4CD] text-[#106E5B] hover:bg-[#E7F4F0]"
-                      onClick={() => window.open("/api/letter-pdf?inline=1", "_blank")}
+                      onClick={() => navigate("/membership-letter")}
                     >
                       <ExternalLink className="mr-2 h-3.5 w-3.5" /> View
                     </Button>

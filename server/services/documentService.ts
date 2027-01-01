@@ -748,7 +748,7 @@ function registerLetterFonts(doc: PDFKit.PDFDocument): { text: string; bold: str
  */
 export async function generateTemplateMembershipLetterPdf(card: MemberCardData): Promise<Buffer> {
   const template = loadLetterTemplate();
-  if (!template) throw new LetterUnavailableError("The membership letter template is missing on the server.");
+  if (!template) throw new LetterUnavailableError("Your membership letter is being prepared by the National Office. Please check back soon.");
   if (card.status !== "Active") {
     throw new LetterUnavailableError("The membership letter is available once membership is active.");
   }

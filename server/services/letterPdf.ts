@@ -400,9 +400,9 @@ export async function renderLetterPdf(design: LetterDesign, card: MemberCardData
 export async function generateMembershipLetterPdf(card: MemberCardData): Promise<Buffer> {
   const design = savedLetterDesign();
   // Until a design is saved in the portal, the picture template is used if the server has it.
-  if (!design) return generateTemplateMembershipLetterPdf(card);
   if (card.status !== "Active") {
     throw new LetterUnavailableError("The membership letter is available once membership is active.");
   }
+  if (!design) return generateTemplateMembershipLetterPdf(card);
   return (await renderLetterPdf(design, card)).pdf;
 }
