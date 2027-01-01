@@ -80,7 +80,7 @@ export const ACCOUNT_TYPES: AccountType[] = [
     positions: ["president", "vpi", "vpe", "vpa", "vpcb", "vpm", "vpf", "vpprc"],
   },
   {
-    id: "national-to", label: "National Team of Officials", hint: "Opens Activities.",
+    id: "national-to", label: "National Team of Officials", hint: "Opens Activities, NEF and NRF.",
     positions: ["npo", "norp", "nora", "nome", "nore", "neo", "nowa"],
   },
   { id: "supco", label: "Supervising Council (SupCo)", hint: "Oversight of every module.", positions: ["supco"] },
@@ -95,24 +95,28 @@ export const accountTypeOf = (position: string | null | undefined): AccountType 
 export const isLocalPosition = (position: string | null | undefined): boolean => Boolean(position?.startsWith("lc-"));
 
 /** Modules a position opens by itself (§11.5, §11.8, §11.9, §12.1). */
-const OVERSIGHT = ["dashboard", "activities", "events", "elections", "finance", "documents", "communications", "plenary", "nef-nrf", "config", "modules", "governance", "governance-config", "lifecycle", "cards", "audit"];
+const OVERSIGHT = ["dashboard", "activities", "events", "elections", "finance", "documents", "communications", "plenary", "nef", "nrf", "config", "modules", "governance", "governance-config", "lifecycle", "cards", "audit"];
 export const POSITION_MODULE_MAP: Record<string, string[]> = {
   president: OVERSIGHT,
   supco: OVERSIGHT,
-  vpa: ["activities", "nef-nrf", "events"],
-  vpf: ["finance"],
+  vpa: ["activities", "nef", "nrf", "events"],
+  vpf: ["finance", "nef", "nrf"],
   vpprc: ["communications", "documents"],
   vpi: ["lifecycle", "officials", "governance", "recruitment"],
   vpe: ["communications"],
-  vpcb: ["activities"],
+  vpcb: ["activities", "nef", "nrf"],
   vpm: ["documents", "governance", "members"],
-  npo: ["activities"],
-  norp: ["activities"],
-  nora: ["activities"],
-  nome: ["activities"],
-  nore: ["activities"],
-  neo: ["activities"],
-  nowa: ["activities"],
+  npo: ["activities", "nef", "nrf"],
+  norp: ["activities", "nef", "nrf"],
+  nora: ["activities", "nef", "nrf"],
+  nome: ["activities", "nef", "nrf"],
+  nore: ["activities", "nef", "nrf"],
+  neo: ["activities", "nef", "nrf"],
+  nowa: ["activities", "nef", "nrf"],
+  // Councils propose and report their own activities (§16.3, §16.12).
+  "lc-president": ["nef", "nrf"],
+  "lc-vpa": ["nef", "nrf"],
+  "ci-coordinator": ["nef", "nrf"],
   "it-manager": ["config", "modules", "audit"],
 };
 

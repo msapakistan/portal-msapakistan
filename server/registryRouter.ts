@@ -100,7 +100,7 @@ function open(docId: number, u: User): OfficialDocument {
   return d;
 }
 const row = (d: OfficialDocument, u: User) => ({
-  id: d.id, type: d.type, number: d.number, title: d.title, on: d.on, status: d.status, recipient: d.recipient.name, position: d.position, council: d.council, partnerId: d.partnerId, from: d.from, until: d.until, uploaded: d.uploaded, by: d.createdBy.name,
+  id: d.id, type: d.type, number: d.number, title: d.title, on: d.on, status: d.status, recipient: d.recipient.name, position: d.position, council: d.council, term: d.term, partnerId: d.partnerId, from: d.from, until: d.until, uploaded: d.uploaded, by: d.createdBy.name,
   signed: d.signers.filter((s) => s.at).length, signers: d.signers.length, toSign: waits(d, u), forMe: received(d, u),
 });
 const log = (u: User, action: string, d: OfficialDocument, more: object = {}) =>

@@ -13,8 +13,7 @@ import { StatCard } from "@/components/StatCard";
 import {
   BarChart3,
   Calendar,
-  CheckCircle,
-  ChevronRight,
+    ChevronRight,
   Coins,
   DollarSign,
   FileText,
@@ -56,7 +55,7 @@ export default function AdminDashboard() {
   const documentsStats = trpc.admin.documents.stats.useQuery();
   const communicationsStats = trpc.admin.communications.stats.useQuery();
   const plenaryStats = trpc.admin.plenary.stats.useQuery();
-  const nefNrfStats = trpc.admin.nefNrf.stats.useQuery();
+  const nefNrfStats = trpc.nef.list.useQuery(undefined, { retry: false });
 
   if (loading) {
     return (
@@ -75,7 +74,7 @@ export default function AdminDashboard() {
   const docData = (documentsStats.data ?? {}) as Record<string, number>;
   const commsData = (communicationsStats.data ?? {}) as Record<string, number>;
   const plenData = (plenaryStats.data ?? {}) as Record<string, number>;
-  const nefData = (nefNrfStats.data ?? {}) as Record<string, number>;
+  const nefForms = nefNrfStats.data?.forms ?? [];
 
   const totalActivities = Object.values(actData).reduce((s, n) => s + n, 0);
   const totalEvents = Object.values(evtData).reduce((s, n) => s + n, 0);
@@ -83,7 +82,7 @@ export default function AdminDashboard() {
   const totalDocs = Object.values(docData).reduce((s, n) => s + n, 0);
   const totalAnnouncements = Object.values(commsData).reduce((s, n) => s + n, 0);
   const totalPlenary = Object.values(plenData).reduce((s, n) => s + n, 0);
-  const totalNefCycles = Object.values(nefData).reduce((s, n) => s + n, 0);
+  const totalNefCycles = nefForms.length;
 
   const moduleChartData = [
     { name: "Activities", count: totalActivities, fill: "#138A73" },
@@ -91,7 +90,7 @@ export default function AdminDashboard() {
     { name: "Elections", count: totalElections, fill: "#6366f1" },
     { name: "Documents", count: totalDocs, fill: "#f59e0b" },
     { name: "Plenary", count: totalPlenary, fill: "#ec4899" },
-    { name: "NEF/NRF", count: totalNefCycles, fill: "#8b5cf6" },
+    { name: "NEF", count: totalNefCycles, fill: "#8b5cf6" },
   ];
 
   const modules = [
@@ -100,7 +99,7 @@ export default function AdminDashboard() {
     { label: "Elections", icon: <Vote className="h-4 w-4" />, count: totalElections, detail: `${elecData["voting_active"] ?? elecData["active"] ?? 0} active, ${elecData["certified"] ?? 0} certified`, color: "bg-indigo-50 text-indigo-600 border-indigo-100", path: "/admin/elections" },
     { label: "Plenary", icon: <Gavel className="h-4 w-4" />, count: totalPlenary, detail: `${plenData["in_progress"] ?? 0} live, ${plenData["completed"] ?? 0} completed`, color: "bg-pink-50 text-pink-600 border-pink-100", path: "/admin/plenary" },
     { label: "Finance", icon: <DollarSign className="h-4 w-4" />, count: finData?.transactions ?? 0, detail: `PKR ${(finData?.totalIncome ?? 0).toLocaleString()} income`, color: "bg-amber-50 text-amber-600 border-amber-100", path: "/admin/finance" },
-    { label: "NEF/NRF", icon: <Coins className="h-4 w-4" />, count: totalNefCycles, detail: `${nefData["status_open"] ?? 0} open cycles`, color: "bg-violet-50 text-violet-600 border-violet-100", path: "/admin/nef-nrf" },
+    { label: "NEF", icon: <Coins className="h-4 w-4" />, count: totalNefCycles, detail: `${nefForms.filter((f) => f.stage === "submitted").length} waiting for a decision`, color: "bg-violet-50 text-violet-600 border-violet-100", path: "/admin/nef" },
     { label: "Documents", icon: <FileText className="h-4 w-4" />, count: totalDocs, detail: `${docData["published"] ?? 0} published, ${docData["draft"] ?? 0} drafts`, color: "bg-orange-50 text-orange-600 border-orange-100", path: "/admin/documents" },
     { label: "Communications", icon: <Megaphone className="h-4 w-4" />, count: totalAnnouncements, detail: `${commsData["sent"] ?? 0} sent, ${commsData["queued"] ?? 0} queued`, color: "bg-cyan-50 text-cyan-600 border-cyan-100", path: "/admin/communications" },
   ];

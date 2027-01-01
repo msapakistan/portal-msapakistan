@@ -1,127 +1,15 @@
 import { hasFullAccess } from "@shared/officialPositions";
 import { AssemblySeat } from "@/components/AssemblySeat";
 import { useAuth } from "@/_core/hooks/useAuth";
-import { canAccessModule, isOfficialRole, positionLabelOf, type OfficialModule } from "@/_core/access";
+import { canAccessModule, isOfficialRole, positionLabelOf } from "@/_core/access";
 import { isCouncilBoard } from "@shared/councilAccess";
-import { canEditLetter } from "@shared/letterAccess";
+import { OFFICIAL_MENU, type MenuItem } from "@/lib/officialMenu";
 import { trpc } from "@/lib/trpc";
 import { useEffect } from "react";
-import {
-  Contact,
-  AlertTriangle,
-  BarChart3,
-  Building,
-  Briefcase,
-  Calendar,
-  ChevronRight,
-  ClipboardList,
-  Coins,
-  DollarSign,
-  FileText,
-  Flag,
-  Gavel,
-  GraduationCap,
-  IdCard,
-  Inbox,
-  LayoutDashboard,
-  LifeBuoy,
-  Megaphone,
-  MessageSquare,
-  Package,
-  Plane,
-  Scale,
-  ScrollText,
-  Settings,
-  ShieldCheck,
-  UserCog,
-  Users,
-  Vote,
-} from "lucide-react";
+import { AlertTriangle, ChevronRight } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { HomeBanner, HomeLinks, HomeNumbers, HomeTitle } from "@/components/HomeParts";
-
-type ModuleCard = {
-  /** Module that gates the card; null = shown to every official. */
-  module: OfficialModule | string | null;
-  title: string;
-  description: string;
-  path: string;
-  icon: typeof LayoutDashboard;
-  /** Extra rule on top of the module check (e.g. President-only pages). */
-  show?: (user: { role?: string | null; officialPosition?: string | null }) => boolean;
-};
-
-type CardGroup = { label: string; cards: ModuleCard[] };
-
-const CAN_MANAGE_CASES = (u: { role?: string | null; officialPosition?: string | null }) =>
-  u.role === "superadmin" || u.officialPosition === "president" || u.officialPosition === "supco";
-
-/** Grouped the way officials think about their work, everyday tasks first. */
-const CARD_GROUPS: CardGroup[] = [
-  {
-    label: "Members",
-    cards: [
-      { module: "members", title: "Members Directory", description: "Find, open and edit members, and send them notices", path: "/admin/members", icon: Contact },
-      { module: null, title: "Our Members", description: "Your council's members, their records, cards, letters and certificates", path: "/admin/council-members", icon: Contact, show: isCouncilBoard },
-      { module: null, title: "Assembly Delegation", description: "Your council's voting delegates and its plenary vote at the NGA", path: "/admin/delegation", icon: Vote, show: isCouncilBoard },
-      { module: "members", title: "Membership Applications", description: "Review and approve people applying to join", path: "/admin/membership-applications", icon: Users },
-      { module: "cards", title: "Card Queue", description: "Approve member signatures and card re-issues", path: "/admin/cards", icon: IdCard },
-      { module: null, title: "Membership Letter", description: "Change the officials, signatures, text and design each term", path: "/admin/letter", icon: FileText, show: canEditLetter },
-      { module: "members", title: "Helpdesk", description: "Answer members' help requests", path: "/admin/helpdesk", icon: LifeBuoy },
-      { module: "members", title: "Feedback", description: "Read and respond to member feedback", path: "/admin/feedback", icon: MessageSquare },
-      { module: "lifecycle", title: "Membership Lifecycle", description: "Suspend, terminate or reinstate memberships", path: "/admin/lifecycle", icon: Scale },
-      { module: null, title: "Safeguarding", description: "Report a concern, or handle reports if you're the VPI, SupCo or on the COCC", path: "/admin/safeguarding", icon: ShieldCheck },
-      { module: null, title: "Disciplinary", description: "Confidential cases under bylaw 6.23", path: "/admin/disciplinary", icon: Gavel, show: CAN_MANAGE_CASES },
-    ],
-  },
-  {
-    label: "Programmes",
-    cards: [
-      { module: "activities", title: "Activities", description: "Plan, approve and report activities", path: "/admin/activities", icon: Calendar },
-      { module: "recruitment", title: "Opportunities", description: "Post positions and opportunities, and answer applications", path: "/admin/opportunities", icon: Briefcase },
-      { module: "nef-nrf", title: "NEF/NRF", description: "Enrollment and report forms for activities", path: "/admin/nef-nrf", icon: Coins },
-      { module: "events", title: "Events", description: "NGA, SGA, OGA and other events", path: "/admin/events", icon: Calendar },
-      { module: "projects", title: "Projects", description: "Projects, milestones and tasks", path: "/admin/projects", icon: ClipboardList },
-      { module: "training", title: "Training", description: "Courses and learning resources", path: "/admin/training", icon: GraduationCap },
-      { module: "chapters", title: "Chapters", description: "Local councils and their leadership", path: "/admin/chapters", icon: Building },
-    ],
-  },
-  {
-    label: "Governance",
-    cards: [
-      { module: "elections", title: "Elections", description: "Nominations, voting, results and disputes", path: "/admin/elections", icon: Vote },
-      { module: "plenary", title: "Plenary", description: "Plenary sessions, quorum and resolutions", path: "/admin/plenary", icon: Gavel },
-      { module: "nga", title: "NGA", description: "Delegations, agenda, roll call and minutes", path: "/admin/nga", icon: Flag },
-      { module: "governance", title: "Governance", description: "Positions, terms and the governance overview", path: "/admin/governance", icon: Scale },
-    ],
-  },
-  {
-    label: "Money and resources",
-    cards: [
-      { module: "finance", title: "Finance", description: "Budgets, expenses and financial reports", path: "/admin/finance", icon: DollarSign },
-      { module: null, title: "Travel", description: "Request travel funding, or decide requests", path: "/admin/travel", icon: Plane },
-      { module: "finance", title: "Inventory", description: "Equipment, loans and returns", path: "/admin/inventory", icon: Package },
-    ],
-  },
-  {
-    label: "Communication",
-    cards: [
-      { module: "communications", title: "Communications", description: "Announcements and publications", path: "/admin/communications", icon: Megaphone },
-      { module: "documents", title: "Documents", description: "Official documents and bylaw change proposals", path: "/admin/documents", icon: FileText },
-    ],
-  },
-  {
-    label: "Portal settings",
-    cards: [
-      { module: "dashboard", title: "Statistics", description: "Membership and activity numbers", path: "/admin/dashboard", icon: BarChart3 },
-      { module: "officials", title: "Officials", description: "Add officials and give them access", path: "/admin/officials", icon: UserCog },
-      { module: "config", title: "Module Permissions", description: "Who can view or edit each module", path: "/admin/module-permissions", icon: ShieldCheck, show: hasFullAccess },
-      { module: "config", title: "System Configuration", description: "Portal-wide settings", path: "/admin/config", icon: Settings, show: hasFullAccess },
-      { module: "audit", title: "Audit Log", description: "Every change officials have made", path: "/admin/audit", icon: ScrollText },
-    ],
-  },
-];
 
 /** Official Portal home. The module grid shows ONLY what this account can open. */
 export default function OfficialHome() {
@@ -146,14 +34,15 @@ export default function OfficialHome() {
   }
 
   // A module that is still closed leads nowhere, so it has no card.
-  const canSee = (card: ModuleCard) =>
+  const canSee = (card: MenuItem) => Boolean(card.description) &&
     (card.module === null || (modules.isModuleEnabled(card.module) && canAccessModule(user, card.module))) && (!card.show || card.show(user));
   const board = isCouncilBoard(user);
-  const groups = CARD_GROUPS.map((g) => ({ ...g, cards: g.cards.filter(canSee) })).filter((g) => g.cards.length > 0);
+  const groups = OFFICIAL_MENU.map((g) => ({ label: g.label, cards: g.items.filter(canSee).map((i) => ({ title: i.label, description: i.description!, path: i.path, icon: i.icon })) })).filter((g) => g.cards.length > 0);
   // Two or fewer cards don't need a heading of their own.
   const small = groups.filter((g) => g.cards.length < 3), large = groups.filter((g) => g.cards.length >= 3);
   const visibleGroups = [...large, ...(small.length ? [{ label: large.length ? "More" : board ? "Your council" : "Your pages", cards: small.flatMap((g) => g.cards) }] : [])];
   const full = hasFullAccess(user);
+  const off = full && !modules.loading ? Array.from(new Set(OFFICIAL_MENU.flatMap((g) => g.items).filter((i) => i.module && i.description && !modules.isModuleEnabled(i.module)).map((i) => i.label))) : [];
   const waiting = attention.data ?? [];
   const firstName = (user.name ?? "").replace(/^(dr|prof|mr|ms|mrs|miss)\.?\s+/i, "").split(" ")[0] || "Official";
 
@@ -201,6 +90,7 @@ export default function OfficialHome() {
           <HomeLinks items={group.cards} />
         </section>
       ))}
+      {off.length > 0 && <p className="text-sm text-[#5D7086]">Switched off, so not in the menu: {off.join(", ")}. <Link href="/admin/module-permissions" className="font-semibold text-[#106E5B] underline">Switch modules on</Link></p>}
       {!modules.loading && !full && <p className="text-sm text-[#5D7086]">Something missing? The super admin or the National President opens pages for each position.</p>}
     </div>
   );

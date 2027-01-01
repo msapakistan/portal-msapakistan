@@ -6,6 +6,7 @@ import { isNationalOfficial } from "@shared/councilProfile";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { canAccessModule } from "@/_core/access";
 import { AccessDenied } from "@/components/AccessDenied";
+import { byCouncil, councilsOf, inTerm, lcName, termsOf } from "@/components/TermCouncil";
 import { PageHeader } from "@/components/PageHeader";
 import MemberProfileSheet, { ACCESS, showDate, statusTone, type DirectoryRow } from "@/components/MemberProfileSheet";
 import { RequestQueue } from "@/components/EditRequests";
@@ -37,6 +38,8 @@ export default function AdminMembers() {
   const waiting = trpc.admin.editRequests.list.useQuery(undefined, { enabled: allowed }).data?.filter((r) => r.state === "office").length;
   const [query, setQuery] = useState("");
   const [council, setCouncil] = useState("all");
+  const [term, setTerm] = useState("all");
+  const [sort, setSort] = useState("name");
   const [programme, setProgramme] = useState("all");
   const [status, setStatus] = useState("all");
   const [access, setAccess] = useState("all");
@@ -46,7 +49,10 @@ export default function AdminMembers() {
   const [openId, setOpenId] = useState<number | null>(() => Number(new URLSearchParams(window.location.search).get("member")) || null);
   const [recipients, setRecipients] = useState<NoticeRecipient[] | null>(null);
 
-  const rows = useMemo(() => [...(list.data ?? [])].sort((a, b) => (a.name ?? "").localeCompare(b.name ?? "")), [list.data]);
+  const rows = useMemo(() => {
+    const named = [...(list.data ?? [])].sort((a, b) => (a.name ?? "").localeCompare(b.name ?? ""));
+    return sort === "council" ? byCouncil(named, (r) => r.localCouncil) : sort === "term" ? named.sort((a, b) => (b.term ?? "").localeCompare(a.term ?? "")) : named;
+  }, [list.data, sort]);
   const councils = useMemo(() => uniq(rows.map((r) => r.localCouncil)), [rows]);
   const councilList = trpc.admin.councils.list.useQuery(undefined, { enabled: allowed });
   const councilNames = useMemo(() => uniq([...councils, ...(councilList.data ?? []).map((c) => c.name)]), [councils, councilList.data]);
@@ -55,15 +61,16 @@ export default function AdminMembers() {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return rows.filter((r) =>
+      (term === "all" || inTerm(r.term, term)) &&
       (council === "all" || r.localCouncil === council) &&
       (programme === "all" || r.discipline === programme) &&
       (status === "all" || r.membershipStatus === status) &&
       (access === "all" || r.access === access) &&
       (!q || [r.name, r.membershipId, r.email, r.phone, r.institution, r.localCouncil].some((v) => String(v ?? "").toLowerCase().includes(q)))
     );
-  }, [rows, query, council, programme, status, access]);
+  }, [rows, query, term, council, programme, status, access]);
   // A selection never includes members the filters hide, so nobody gets a notice unseen.
-  useEffect(() => { setPage(0); setSelected(new Set()); }, [query, council, programme, status, access]);
+  useEffect(() => { setPage(0); setSelected(new Set()); }, [query, term, council, programme, status, access]);
 
   if (loading) return null;
   if (!allowed) return <AccessDenied />;
@@ -79,7 +86,8 @@ export default function AdminMembers() {
     return next;
   });
   const filters: [string, string, (v: string) => void, string, [string, string][]][] = [
-    ["Local council", council, setCouncil, "All local councils", councils.map((c) => [c, c])],
+    ["Term they joined in", term, setTerm, "All terms", termsOf(rows.map((r) => r.term)).map((t) => [t, `Joined in ${t}`])],
+    ["Local council", council, setCouncil, "All local councils", councilsOf(councils).map((c) => [c, lcName(c)])],
     ["Programme", programme, setProgramme, "All programmes", programmes.map((c) => [c, c])],
     ["Status", status, setStatus, "Any status", statuses.map((c) => [c, c])],
     ["Portal access", access, setAccess, "Any portal access", Object.entries(ACCESS).map(([k, v]) => [k, v.label])],
@@ -121,6 +129,10 @@ export default function AdminMembers() {
                 </SelectContent>
               </Select>
             ))}
+            <Select value={sort} onValueChange={setSort}>
+              <SelectTrigger className="h-9 w-full bg-white sm:w-44" aria-label="Sort by"><SelectValue /></SelectTrigger>
+              <SelectContent><SelectItem value="name">Sort by name</SelectItem><SelectItem value="council">Sort by council</SelectItem><SelectItem value="term">Sort by term</SelectItem></SelectContent>
+            </Select>
             <span className="text-sm text-[#5D7086]" role="status">{filtered.length} of {rows.length} members</span>
           </div>
           <Card className="overflow-hidden py-0">
@@ -128,12 +140,12 @@ export default function AdminMembers() {
               <TableHeader>
                 <TableRow className="bg-[#F6F9F8]">
                   <TableHead className="w-10"><Checkbox aria-label="Select all listed members" checked={allSelected ? true : selected.size ? "indeterminate" : false} onCheckedChange={() => setSelected(allSelected ? new Set() : new Set(filtered.map((r) => r.id)))} /></TableHead>
-                  {["Member", "Local council", "Programme", "Status", "Portal access"].map((h) => <TableHead key={h} className="font-semibold text-[#1B355E]">{h}</TableHead>)}
+                  {["Member", "Local council", "Term", "Programme", "Status", "Portal access"].map((h) => <TableHead key={h} className="font-semibold text-[#1B355E]">{h}</TableHead>)}
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {shown.length === 0 && (
-                  <TableRow><TableCell colSpan={6} className="py-12 text-center text-[#5D7086]">
+                  <TableRow><TableCell colSpan={7} className="py-12 text-center text-[#5D7086]">
                     {list.isLoading ? "Loading members…" : list.error ? <span className="text-red-700">{list.error.message}</span> : rows.length ? "No members match these filters." : "No members yet. Import your list, or approve an application, and they appear here."}
                   </TableCell></TableRow>
                 )}
@@ -145,6 +157,7 @@ export default function AdminMembers() {
                       <span className="block break-all text-xs text-[#5D7086]">{[r.membershipId, r.email].filter(Boolean).join(", ")}</span>
                     </TableCell>
                     <TableCell className="max-w-64 whitespace-normal text-[#23344E]">{r.localCouncil && isNationalOfficial(user) ? <Link href={`/admin/councils/${encodeURIComponent(r.localCouncil)}`} className="hover:underline" onClick={(e) => e.stopPropagation()}>{r.localCouncil}</Link> : r.localCouncil ?? "—"}</TableCell>
+                    <TableCell className="whitespace-nowrap text-[#23344E]">{r.term ?? "—"}</TableCell>
                     <TableCell className="text-[#23344E]">{r.discipline ?? "—"}</TableCell>
                     <TableCell><Badge className={statusTone(r.membershipStatus)}>{r.membershipStatus ?? "Unknown"}</Badge></TableCell>
                     <TableCell><Badge className={ACCESS[r.access].tone}>{ACCESS[r.access].label}</Badge></TableCell>

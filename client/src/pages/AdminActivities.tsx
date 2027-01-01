@@ -1,11 +1,10 @@
-import { CertificateExport } from "@/components/CertificateExport";
+import { byCouncil, Choose, councilsOf, inTerm, lcName, termsOf, TermSelect } from "@/components/TermCouncil";
 import { hasFullAccess } from "@shared/officialPositions";
 import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "wouter";
 import { Award, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { ACTIVITY_LEVELS, ACTIVITY_STATUSES, activityDetails, COMMITTEE_IDS, type ActivityInput } from "@shared/activities";
-import { canEditLetter } from "@shared/letterAccess";
 import { showPartialDate } from "@shared/councilProfile";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { ActivityForm, typeLabel, words, type ActivityRow } from "@/components/ActivityForm";
@@ -33,25 +32,27 @@ const selectClass = "h-9 rounded-md border border-input bg-white px-2 text-sm";
 
 const showDay = (d: Date | null, monthOnly = false) => (d ? showPartialDate(new Date(d).toISOString().slice(0, monthOnly ? 7 : 10)) : "No date");
 const Badge = ({ status }: { status: Status }) => <span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-bold ${TONE[status] ?? "bg-slate-100 text-slate-700"}`}>{words(status)}</span>;
-const shortName = (council: string) => council.replace(/^MSA-Pakistan (.+) LC$/, "$1");
+const shortName = lcName;
 
 export default function AdminActivities() {
   const { user } = useAuth();
   const query = trpc.admin.activities.list.useQuery();
-  const [filters, setFilters] = useState({ text: "", status: "", level: "", committee: "", council: "" });
+  const [filters, setFilters] = useState({ text: "", status: "", level: "", committee: "", council: "", term: "", sort: "" });
   const [limit, setLimit] = useState(PAGE);
   const [openId, setOpenId] = useState<number | null>(null);
   const [editing, setEditing] = useState<ActivityRow | "new" | null>(null);
 
   const all = useMemo(() => (query.data ?? []).map((a) => ({ ...a, details: activityDetails(a.metadata) })), [query.data]);
-  const councils = useMemo(() => Array.from(new Set(all.flatMap((a) => a.details.localCouncils))).sort(), [all]);
+  const councils = useMemo(() => councilsOf(all.flatMap((a) => a.details.localCouncils)), [all]);
   const text = filters.text.trim().toLowerCase();
-  const rows = all.filter((a) =>
+  const found = all.filter((a) =>
+    inTerm(a.term, filters.term) &&
     (!filters.status || a.status === filters.status) &&
     (!filters.level || a.activityLevel === filters.level) &&
     (!filters.committee || a.standingCommittee === filters.committee) &&
     (!filters.council || a.details.localCouncils.includes(filters.council)) &&
     `${a.title} ${a.venue ?? ""} ${a.city ?? ""} ${a.details.localCouncils.join(" ")}`.toLowerCase().includes(text));
+  const rows = filters.sort === "council" ? byCouncil(found, (a) => a.details.localCouncils[0]) : filters.sort === "title" ? [...found].sort((a, b) => a.title.localeCompare(b.title)) : found;
   const set = (patch: Partial<typeof filters>) => { setFilters((f) => ({ ...f, ...patch })); setLimit(PAGE); };
   const open = all.find((a) => a.id === openId);
 
@@ -71,18 +72,19 @@ export default function AdminActivities() {
         </div>
         <div className="flex flex-wrap gap-2">
           {hasFullAccess(user) && <Button variant="outline" asChild><Link href="/admin/bulk-import">Import a list</Link></Button>}
-          {canEditLetter(user) && <Button variant="outline" asChild><Link href="/admin/certificate-design">Certificate design</Link></Button>}
-          <CertificateExport />
+          <Button variant="outline" asChild><Link href="/admin/certificates">Certificates</Link></Button>
           <Button className="bg-[#138A73] text-white hover:bg-[#106E5B]" onClick={() => setEditing("new")}><Plus className="mr-1 h-4 w-4" aria-hidden /> Add activity</Button>
         </div>
       </div>
 
       <div className="flex flex-wrap gap-2">
         <Input aria-label="Search activities" placeholder="Search by title, place or council" value={filters.text} onChange={(e) => set({ text: e.target.value })} className="w-full sm:w-72" />
+        <TermSelect terms={termsOf(all.map((a) => a.term))} value={filters.term} onChange={(term) => set({ term })} />
         {filter("status", "All statuses", ACTIVITY_STATUSES.map((s) => [s, words(s)]))}
         {filter("level", "All levels", ACTIVITY_LEVELS.map((l) => [l, words(l)]))}
         {filter("committee", "All committees", COMMITTEE_IDS.map((c) => [c, c]))}
         {filter("council", "All councils", councils.map((c) => [c, shortName(c)]))}
+        <Choose label="Sort by" all={null} value={filters.sort} onChange={(sort) => set({ sort })} options={[["", "Newest first"], ["council", "Sort by council"], ["title", "Sort by title"]]} />
       </div>
 
       {query.error && <p role="alert" className="text-sm text-red-700">{query.error.message}</p>}

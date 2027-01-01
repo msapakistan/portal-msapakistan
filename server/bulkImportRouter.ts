@@ -7,6 +7,10 @@ import { importEngine } from "./config/importExportEngine";
 import { importProcedure } from "./memberInvitesRouter";
 import { describeKinds, KIND_IDS, planBulkImport, runBulkImport } from "./services/bulkImport";
 import { councilDocumentInput, councilProfileSchema, isNationalOfficial } from "@shared/councilProfile";
+import { activityDetails } from "@shared/activities";
+import { councilPostOf, termKey } from "@shared/councilPosts";
+import { activities } from "../drizzle/schema.modules";
+import { getDb } from "./db";
 import { letterTermFor } from "./services/letterDesignService";
 import * as councils from "./services/localCouncilService";
 import * as accounts from "./services/memberAccountService";
@@ -56,6 +60,34 @@ export const councilsRouter = router({
   list: officialProcedure.query(() => {
     const members = accounts.countMembersByCouncil();
     return councils.listCouncils().map((c) => ({ ...c, name: councils.councilName(c), status: councils.councilProfile(c.institute).status, members: members.get(councils.councilName(c).toLowerCase()) ?? 0 }));
+  }),
+  /** The list page: each council with its members, officials and activities of every term. */
+  overview: officialProcedure.query(async () => {
+    const all = councils.listCouncils(), name = (t: Date) => termKey(letterTermFor(t).name), now = name(new Date());
+    type InTerm = { members: number; officials: number; activities: number; head: string };
+    const rows = new Map(all.map((c) => [c.institute, { members: 0, terms: {} as Record<string, InTerm> }]));
+    const at = (institute: string, term: string) => (rows.get(institute)!.terms[term] ??= { members: 0, officials: 0, activities: 0, head: "" });
+    const found = new Map<string, string | null>();
+    const which = (text: string | null | undefined) => { const key = text ?? ""; if (!found.has(key)) found.set(key, councils.councilFor(key)?.institute ?? null); return found.get(key)!; };
+    for (const m of accounts.membersWithCouncil()) {
+      const c = which(m.localCouncil);
+      if (!c) continue;
+      rows.get(c)!.members++;
+      if (m.joined) at(c, name(new Date(m.joined))).members++;
+    }
+    for (const c of all) for (const o of councils.councilProfile(c.institute).officials) {
+      const t = at(c.institute, termKey(o.term)), post = councilPostOf(o.position);
+      t.officials++;
+      if (!t.head && post === "president") t.head = o.name;
+    }
+    for (const o of accounts.councilOfficialAccounts()) {
+      const c = which(o.localCouncil), post = councilPostOf(o.position);
+      if (c && post === "president") at(c, now).head ||= o.name;
+    }
+    const db = getDb();
+    if (db) for (const a of await db.select({ startDate: activities.startDate, createdAt: activities.createdAt, status: activities.status, metadata: activities.metadata }).from(activities))
+      if (!["draft", "submitted", "under_review", "rejected", "cancelled"].includes(a.status)) for (const c of Array.from(new Set(activityDetails(a.metadata).localCouncils.map(which)))) if (c) at(c, name(a.startDate ?? a.createdAt)).activities++;
+    return { term: now, councils: all.map((c) => ({ ...c, name: councils.councilName(c), status: councils.councilProfile(c.institute).status, ...rows.get(c.institute)! })) };
   }),
   /** By short name, or whatever a member's record says. */
   profile: national.input(z.object({ name: z.string().max(500) })).query(({ input }) => ({

@@ -4,7 +4,7 @@ import type { ModuleAccessResult } from "@/hooks/useModuleAccess";
  * Who a member page is for.
  *  - "everyone": every member, once its module is switched on.
  *  - "role": members given a working role in that module (an activity
- *    coordinator filing NEF/NRF or expense claims, a project lead). The
+ *    coordinator filing NEF, NRF or expense claims, a project lead). The
  *    super admin grants these per person; a plain member doesn't see them.
  *  - "delegate": NGA delegates and voting members (governance access of
  *    "comment" or more), for Plenary, NGA and Voting.

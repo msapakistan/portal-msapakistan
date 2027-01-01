@@ -28,7 +28,8 @@ export const ACCESS_AREAS: AccessArea[] = [
   { id: "lifecycle", label: "Member lifecycle", description: "Suspend, terminate or reinstate a member", module: "members" },
   { id: "recruitment", label: "Opportunities and recruitment", description: "Positions and opportunities members can apply for, and their applications", module: "recruitment", aliases: ["interviews"], members: "open" },
   { id: "activities", label: "Activities", description: "Camps, workshops and campaigns", module: "activities", members: "open" },
-  { id: "nef", label: "NEF and NRF", description: "Activity enrolment and report forms", module: "nef", aliases: ["nef-nrf"], members: "closed" },
+  { id: "nef", label: "NEF", description: "National Enrollment Form: proposing an activity and approving it", module: "nef", aliases: ["nef-nrf"], members: "closed" },
+  { id: "nrf", label: "NRF", description: "National Report Form: reporting an activity after it took place", module: "nrf", aliases: ["nef-nrf"], members: "closed" },
   { id: "events", label: "Events", description: "Conferences, assemblies and other events", module: "events", members: "open" },
   { id: "projects", label: "Projects", description: "Projects, tasks and milestones", module: "projects", members: "closed" },
   { id: "training", label: "Training", description: "Courses and enrolment", module: "training", members: "open" },
@@ -49,7 +50,8 @@ export const ACCESS_AREAS: AccessArea[] = [
   { id: "audit", label: "Audit log", description: "Who changed what", module: "settings" },
 ];
 
-const BY_NAME = new Map(ACCESS_AREAS.flatMap((a) => [a.id, ...(a.aliases ?? [])].map((name) => [name, a] as const)));
+/** NEF and NRF were one area called nef-nrf; on its own that name means NEF. */
+const BY_NAME = new Map([...ACCESS_AREAS].reverse().flatMap((a) => [a.id, ...(a.aliases ?? [])].map((name) => [name, a] as const)));
 export const accessArea = (name: string): AccessArea | undefined => BY_NAME.get(name);
 
 /** Parts of the website and of a member's own record run on these, so they are never closed by standard. */

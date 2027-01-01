@@ -1,13 +1,9 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import { canAccessModule } from "@/_core/access";
-import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import {
   Card,
   CardContent,
-  CardHeader,
-  CardTitle,
-  CardDescription,
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,7 +11,6 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Select,
   SelectContent,
@@ -31,7 +26,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import {
   Scale,
@@ -51,7 +46,6 @@ import {
   ChevronUp,
   Loader2,
   Sparkles,
-  Info,
 } from "lucide-react";
 import { AccessDenied } from "@/components/AccessDenied";
 
@@ -67,6 +61,9 @@ const DOMAIN_ICONS: Record<string, React.ElementType> = {
   Document: FileText,
   Security: Shield,
 };
+
+const ORDER = ["Governance", "Membership", "Local Councils", "Elections", "Plenary", "Document", "Notifications", "Security", "Terminology"];
+const NAMES: Record<string, string> = { Governance: "Boards and terms", Elections: "Elections", Plenary: "Plenary and quorum", Document: "Documents", Terminology: "Names and titles" };
 
 // ── Config entry type (mirrors server) ────────────────────────────
 interface ConfigEntry {
@@ -180,7 +177,7 @@ function ConfigRow({
   };
 
   return (
-    <div className="grid gap-2 sm:grid-cols-[240px_1fr_100px] sm:items-center py-3 border-b border-[#E7F4F0] last:border-0">
+    <div className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-center py-3 border-b border-[#E7F4F0] last:border-0">
       <div>
         <div className="flex items-center gap-2">
           <Label className="text-sm font-medium text-[#1B355E]">
@@ -189,14 +186,13 @@ function ConfigRow({
           {entry.value !== entry.defaultValue && (
             <Badge
               variant="outline"
-              className="text-[9px] bg-amber-50 text-amber-700 border-amber-200"
+              className="border-amber-200 bg-amber-50 text-xs text-amber-800"
             >
-              Modified
+              Changed
             </Badge>
           )}
         </div>
-        <p className="text-[11px] text-[#8A9BAE] mt-0.5">{entry.description}</p>
-        <p className="text-[10px] text-[#B0BEC5] font-mono mt-0.5">{entry.key}</p>
+        <p className="mt-0.5 text-xs text-[#5D7086]">{entry.description}</p>
       </div>
       <div>{renderInput()}</div>
       <div className="flex gap-1 justify-end">
@@ -259,7 +255,7 @@ function SimulationDialog({
         <DialogHeader>
           <DialogTitle className="text-[#1B355E] flex items-center gap-2">
             <Sparkles className="h-5 w-5 text-[#138A73]" />
-            Rule Simulator
+            Ask about a rule
           </DialogTitle>
           <DialogDescription>
             Ask a question about the current governance rules to see how they
@@ -344,16 +340,16 @@ function SimulationDialog({
 // ── Main Page ─────────────────────────────────────────────────────
 export default function AdminGovernanceConfig() {
   const { user, loading } = useAuth();
-  const [, navigate] = useLocation();
   const [searchQuery, setSearchQuery] = useState("");
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [simOpen, setSimOpen] = useState(false);
+  const [chosen, setChosen] = useState("Governance");
 
   // ── Queries ─────────────────────────────────────────────────────
   const configQuery =
-    trpc.enterprise.governanceConfig.listGrouped.useQuery();
+    trpc.enterprise.governanceConfig.listGrouped.useQuery(undefined, { retry: false });
   const domainsQuery =
-    trpc.enterprise.governanceConfig.domains.useQuery();
+    trpc.enterprise.governanceConfig.domains.useQuery(undefined, { retry: false });
 
   // ── Mutations ───────────────────────────────────────────────────
   const updateMutation =
@@ -431,178 +427,57 @@ export default function AdminGovernanceConfig() {
     );
   };
 
-  const totalEntries = Object.values(grouped).flat().length;
-  const modifiedEntries = Object.values(grouped)
-    .flat()
-    .filter((e) => e.value !== e.defaultValue).length;
+  const changedIn = (key: string) => (grouped[key] ?? []).filter((e) => e.value !== e.defaultValue).length;
+  // The rules people look for first come first; what things are called comes last.
+  const sections = [...domains].sort((a, b) => ORDER.indexOf(a.key) - ORDER.indexOf(b.key));
+  const section = sections.find((d) => d.key === chosen) ?? sections[0];
+  const searching = searchQuery.trim() !== "";
+  const shown = searching ? sections.map((d) => ({ d, entries: filterEntries(grouped[d.key] ?? []) })).filter((x) => x.entries.length) : section ? [{ d: section, entries: grouped[section.key] ?? [] }] : [];
 
   return (
-    <div>
-      <div className="">
-        {/* Header */}
-        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#1B355E] mb-2 flex items-center gap-3">
-              <Scale className="h-8 w-8 text-[#106E5B]" />
-              Governance Configuration
-            </h1>
-            <p className="text-[#66788D]">
-              Configure all governance parameters without changing code.{" "}
-              {totalEntries} parameters across {domains.length} domains.
-              {modifiedEntries > 0 && (
-                <span className="text-amber-600 font-medium">
-                  {" "}
-                  {modifiedEntries} modified from defaults.
-                </span>
-              )}
-            </p>
-          </div>
-          <div className="flex gap-2">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#8A9BAE]" />
-              <Input
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                aria-label="Search parameters" placeholder="Search parameters..."
-                className="pl-9 w-56 text-sm"
-              />
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setSimOpen(true)}
-              className="gap-2"
-            >
-              <Sparkles className="h-4 w-4" />
-              Simulator
-            </Button>
-          </div>
+    <div className="space-y-5 py-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold text-[#1B355E]">Governance rules</h1>
+          <p className="text-sm text-[#5D7086]">The numbers and limits the portal uses, such as quorum, terms and voting. A change counts from the moment you save it.</p>
         </div>
-
-        {/* Domain Tabs */}
-        {configQuery.isLoading ? (
-          <div className="flex justify-center py-12">
-            <Loader2 className="h-8 w-8 animate-spin text-[#138A73]" />
-          </div>
-        ) : (
-          <Tabs defaultValue={domains[0]?.key ?? "Terminology"} className="space-y-6">
-            <TabsList className="bg-white border border-[#D9E4E1] p-1 flex flex-wrap">
-              {domains.map((domain) => {
-                const Icon = DOMAIN_ICONS[domain.key] ?? Settings;
-                const domainEntries = grouped[domain.key] ?? [];
-                const modified = domainEntries.filter(
-                  (e) => e.value !== e.defaultValue
-                ).length;
+        <Button variant="outline" onClick={() => setSimOpen(true)}><Sparkles className="mr-1.5 h-4 w-4" aria-hidden /> Ask about a rule</Button>
+      </div>
+      <div className="relative max-w-md">
+        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5D7086]" aria-hidden />
+        <Input aria-label="Search rules" placeholder="Search every section" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="bg-white pl-9" />
+      </div>
+      {configQuery.error && <p role="alert" className="text-sm text-red-700">{configQuery.error.message}</p>}
+      {configQuery.isLoading && <div className="h-64 animate-pulse rounded-xl bg-white" />}
+      {sections.length > 0 && (
+        <div className="grid gap-5 lg:grid-cols-[14rem_minmax(0,1fr)] lg:items-start">
+          <nav aria-label="Sections" className="rounded-xl border border-[#D9E4E1] bg-white p-2">
+            <ul className="grid grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-1">
+              {sections.map((d) => {
+                const Icon = DOMAIN_ICONS[d.key] ?? Settings, on = !searching && d.key === section?.key, changed = changedIn(d.key);
                 return (
-                  <TabsTrigger
-                    key={domain.key}
-                    value={domain.key}
-                    className="gap-1.5 text-xs"
-                  >
-                    <Icon className="h-3.5 w-3.5" />
-                    {domain.label}
-                    <Badge
-                      variant="secondary"
-                      className="ml-1 text-[9px] px-1.5 py-0"
-                    >
-                      {domain.count}
-                    </Badge>
-                    {modified > 0 && (
-                      <Badge className="ml-0.5 text-[9px] px-1.5 py-0 bg-amber-100 text-amber-700">
-                        {modified}
-                      </Badge>
-                    )}
-                  </TabsTrigger>
+                  <li key={d.key}><button type="button" aria-current={on ? "true" : undefined} onClick={() => { setChosen(d.key); setSearchQuery(""); }} className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold ${on ? "bg-[#E7F4F0] text-[#106E5B]" : "text-[#1B355E] hover:bg-[#F3FAF7]"}`}>
+                    <Icon className="h-4 w-4 shrink-0" aria-hidden /><span className="min-w-0 flex-1">{NAMES[d.key] ?? d.label}</span>{changed > 0 && <span className="text-xs font-bold text-amber-800" title="Changed rules">{changed}</span>}
+                  </button></li>
                 );
               })}
-            </TabsList>
-
-            {domains.map((domain) => {
-              const entries = filterEntries(grouped[domain.key] ?? []);
-              const domainEntries = grouped[domain.key] ?? [];
-              const modified = domainEntries.filter(
-                (e) => e.value !== e.defaultValue
-              ).length;
-
-              return (
-                <TabsContent key={domain.key} value={domain.key}>
-                  <Card className="card-cinematic">
-                    <CardHeader>
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <CardTitle className="text-lg text-[#1B355E] flex items-center gap-2">
-                            {(() => {
-                              const Icon = DOMAIN_ICONS[domain.key] ?? Settings;
-                              return <Icon className="h-5 w-5 text-[#106E5B]" />;
-                            })()}
-                            {domain.label} Configuration
-                          </CardTitle>
-                          <CardDescription>
-                            {entries.length} parameters
-                            {modified > 0 && (
-                              <span className="text-amber-600">
-                                {" "}
-                                · {modified} modified
-                              </span>
-                            )}
-                          </CardDescription>
-                        </div>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            if (
-                              confirm(
-                                `Reset all ${domain.label} settings to defaults?`
-                              )
-                            ) {
-                              resetDomainMutation.mutateAsync({
-                                domain: domain.key,
-                              });
-                            }
-                          }}
-                          disabled={resetDomainMutation.isPending}
-                          className="gap-1.5 text-xs"
-                        >
-                          <RotateCcw className="h-3.5 w-3.5" />
-                          Reset Domain
-                        </Button>
-                      </div>
-                    </CardHeader>
-                    <CardContent>
-                      {entries.length === 0 ? (
-                        <div className="py-8 text-center text-[#8A9BAE]">
-                          <Info className="h-8 w-8 mx-auto mb-2 opacity-40" />
-                          <p className="text-sm">
-                            {searchQuery
-                              ? "No parameters match your search."
-                              : "No parameters in this domain."}
-                          </p>
-                        </div>
-                      ) : (
-                        <div>
-                          {entries.map((entry) => (
-                            <ConfigRow
-                              key={entry.key}
-                              entry={entry}
-                              onSave={handleSave}
-                              onReset={handleReset}
-                              saving={savingKey === entry.key}
-                            />
-                          ))}
-                        </div>
-                      )}
-                    </CardContent>
-                  </Card>
-                </TabsContent>
-              );
-            })}
-          </Tabs>
-        )}
-
-        {/* Simulation Dialog */}
-        <SimulationDialog open={simOpen} onClose={() => setSimOpen(false)} />
-      </div>
+            </ul>
+          </nav>
+          <div className="space-y-5">
+            {!shown.length && <p className="rounded-xl border border-[#D9E4E1] bg-white p-10 text-center text-sm text-[#5D7086]">No rule matches.</p>}
+            {shown.map(({ d, entries }) => (
+              <section key={d.key} className="rounded-xl border border-[#D9E4E1] bg-white p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-lg font-bold text-[#1B355E]">{NAMES[d.key] ?? d.label}</h2>
+                  {!searching && changedIn(d.key) > 0 && <Button variant="outline" size="sm" disabled={resetDomainMutation.isPending} onClick={() => { if (confirm(`Set every ${(NAMES[d.key] ?? d.label).toLowerCase()} rule back to its standard value?`)) resetDomainMutation.mutate({ domain: d.key }); }}><RotateCcw className="mr-1.5 h-3.5 w-3.5" aria-hidden /> Back to standard</Button>}
+                </div>
+                {entries.map((entry) => <ConfigRow key={entry.key} entry={entry} onSave={handleSave} onReset={handleReset} saving={savingKey === entry.key} />)}
+              </section>
+            ))}
+          </div>
+        </div>
+      )}
+      <SimulationDialog open={simOpen} onClose={() => setSimOpen(false)} />
     </div>
   );
 }

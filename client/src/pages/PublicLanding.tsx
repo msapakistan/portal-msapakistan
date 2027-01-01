@@ -35,7 +35,7 @@ const FEATURES = [
   { icon: Shield, title: "Governance Engine", desc: "Constitution, bylaws, rules engine — all configurable, not hardcoded" },
   { icon: Vote, title: "Elections & Voting", desc: "Secret ballots, weighted voting, eligibility, results certification" },
   { icon: FileText, title: "Document Management", desc: "Version control, approval workflows, policy library, retention" },
-  { icon: Calendar, title: "Events & Activities", desc: "Conferences, workshops, NEF/NRF, check-in, certificates" },
+  { icon: Calendar, title: "Events & Activities", desc: "Conferences, workshops, NEF, NRF, check-in, certificates" },
   { icon: BarChart3, title: "Analytics & Reports", desc: "Dashboards, KPIs, member engagement, financial reporting" },
   { icon: Bell, title: "Notifications", desc: "Multi-channel: in-app, email, SMS, push. Templates and queues" },
   { icon: Settings, title: "Fully Configurable", desc: "Positions, terminology, workflows, forms — change without code" },

@@ -3,14 +3,16 @@ import { personKey as nameKey } from "@shared/councilProfile";
 import { termKey } from "@shared/councilPosts";
 import { listNationalOfficials } from "./services/nationalOfficialService";
 import { TRPCError } from "@trpc/server";
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
-import { CERTIFICATE_ROLE_IDS, CERTIFICATE_ROLES, certificateDesignSchema, certificateRole, certificateWhen, signatorySchema, startingStyle, type CertificateRole, type ParticipantDetails } from "@shared/certificates";
+import { CERTIFICATE_ROLE_IDS, CERTIFICATE_ROLES, certificateDesignSchema, certificateRole, certificateWhen, signatorySchema, type CertificateRole, type ParticipantDetails } from "@shared/certificates";
 import { activityDetails, COMMITTEE_IDS } from "@shared/activities";
+import { nefDetails } from "@shared/activityForms";
 import { canEditLetter } from "@shared/letterAccess";
 import { activities, activityParticipants } from "../drizzle/schema.modules";
 import { officialModuleProcedure, rateLimitedProcedure, router } from "./_core/trpc";
 import { logAuditForUser } from "./config/auditService";
+import { reportedLate } from "./activityFormsRouter";
 import { getDb } from "./db";
 import * as certs from "./services/certificateService";
 import { portalBaseUrl } from "./services/documentService";
@@ -156,6 +158,21 @@ export const activityCertificatesRouter = router({
     };
   }),
 
+  /** Activities that took place or already have people on their list. */
+  overview: staff.query(async ({ ctx }) => {
+    const db = database(), people = new Map<number, { people: number; issued: number }>();
+    for (const r of await db.select().from(activityParticipants)) {
+      if (r.status === "cancelled" || r.status === "no_show") continue;
+      const at = people.get(r.activityId) ?? { people: 0, issued: 0 };
+      people.set(r.activityId, { people: at.people + 1, issued: at.issued + (certs.isIssued(r) ? 1 : 0) });
+    }
+    const rows = (await db.select().from(activities).orderBy(desc(activities.startDate), desc(activities.id)).limit(10_000)).filter((a) => a.status === "completed" || people.has(a.id));
+    return {
+      mayDesign: canEditLetter(ctx.user),
+      activities: rows.map((a) => ({ id: a.id, title: a.title, status: a.status, when: certificateWhen(a).trim(), term: certs.termOfActivity(a).name, committee: a.standingCommittee, councils: activityDetails(a.metadata).localCouncils, ready: certs.hasSigners(a), ...(people.get(a.id) ?? { people: 0, issued: 0 }) })),
+    };
+  }),
+
   /** How many there are to export, in all and by term. */
   exportCounts: staff.query(async () => {
     const list = await issuedCertificates();
@@ -229,6 +246,11 @@ export const activityCertificatesRouter = router({
   issue: staff.input(z.object({ activityId: id, ids, email: z.boolean() })).mutation(async ({ ctx, input }) => {
     const activity = await activityOrThrow(input.activityId);
     if (activity.status !== "completed") throw new TRPCError({ code: "BAD_REQUEST", message: "Mark the activity as completed first. Certificates are only for activities that took place." });
+    // Bylaws 16.10 and 16.13, for activities proposed with an NEF in the portal.
+    if (nefDetails(activity.metadata)) {
+      if (!activity.nrfApprovedAt) throw new TRPCError({ code: "BAD_REQUEST", message: "Certificates follow an approved report. Send the NRF of this activity first (bylaws 16.10)." });
+      if (reportedLate(activity)) throw new TRPCError({ code: "BAD_REQUEST", message: "This activity was reported after the term in which it was proposed, so no national certificates can be issued (bylaws 16.13)." });
+    }
     const term = certs.termOfActivity(activity);
     if (!certs.hasSigners(activity)) throw new TRPCError({ code: "BAD_REQUEST", message: `The ${term.name} ${activityDetails(activity.metadata).nga ? "certificate has no signature of the next VPM" : "certificate has no signatures"} yet. The super admin or the National President adds them under Design and signatures.` });
     const by = ctx.user!.name?.trim() || "National Office";
@@ -272,7 +294,6 @@ export const activityCertificatesRouter = router({
       terms: terms.map(({ id: t, name }) => ({ id: t, name, ready: Boolean(certs.certificateDesign(t)) })),
       saved: certs.certificateDesign(termId),
       wording: certs.DEFAULT_WORDING,
-      style: startingStyle(terms.find((t) => t.id === termId)?.name ?? ""),
       /** Activity certificates are signed by the term's President and VPA, those of the NGA by the next VPM. */
       signers: [signer(/^president/i, name, "President, MSA-Pakistan"), signer(/vice.president.*activit/i, name, "Vice President for Activities, MSA-Pakistan")],
       next, nextVpm: signer(/vice.president.*members/i, next, `Vice President for Members, MSA-Pakistan${next ? `, ${next}` : ""}`),

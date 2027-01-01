@@ -10,6 +10,7 @@ import { CouncilApplicants } from "@/components/CouncilApplicants";
 import { ChangeList, FieldInputs, StateBadge, useFieldDraft } from "@/components/EditRequests";
 import { RecordSections } from "@/components/MemberRecord";
 import { Rows, Section, showDate, statusTone } from "@/components/MemberProfileSheet";
+import { inTerm, termsOf, TermSelect } from "@/components/TermCouncil";
 import { PageHeader } from "@/components/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -44,12 +45,12 @@ export default function AdminCouncilMembers() {
     onSuccess: () => { toast.success("Request withdrawn."); void utils.admin.councilMembers.invalidate(); },
     onError: (e) => toast.error(e.message),
   });
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(""), [term, setTerm] = useState("");
   const [openId, setOpenId] = useState<number | null>(null);
   const d = list.data;
   const rows = useMemo(() => [...(d?.members ?? [])].sort((a, b) => (a.name ?? "").localeCompare(b.name ?? "")), [d]);
   const q = query.trim().toLowerCase();
-  const shown = q ? rows.filter((m) => [m.name, m.membershipId, m.email, m.phone].some((v) => String(v ?? "").toLowerCase().includes(q))) : rows;
+  const shown = rows.filter((m) => inTerm(m.term, term) && (!q || [m.name, m.membershipId, m.email, m.phone].some((v) => String(v ?? "").toLowerCase().includes(q))));
 
   if (loading) return null;
   if (!allowed) return <AccessDenied />;
@@ -76,6 +77,7 @@ export default function AdminCouncilMembers() {
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-[#5D7086]" aria-hidden />
               <Input aria-label="Search members" placeholder="Name, ID, email or phone" value={query} onChange={(e) => setQuery(e.target.value)} className="h-9 bg-white pl-8" />
             </div>
+            <TermSelect terms={termsOf(rows.map((m) => m.term))} value={term} onChange={setTerm} />
             <span className="text-sm text-[#5D7086]" role="status">{shown.length} of {rows.length} members</span>
           </div>
           <Card className="overflow-hidden py-0">

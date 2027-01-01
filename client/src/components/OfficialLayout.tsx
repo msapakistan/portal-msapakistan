@@ -8,9 +8,6 @@ import {
   isOfficialRole,
   positionLabelOf,
 } from "@/_core/access";
-import { isCouncilBoard } from "@shared/councilAccess";
-import { isNationalOfficial } from "@shared/councilProfile";
-import { canEditLetter } from "@shared/letterAccess";
 import { MSAPLogo } from "@/components/MSAPLogo";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -21,73 +18,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useIsMobile } from "@/hooks/useMobile";
-import {
-  Contact,
-  BarChart3,
-  Bug,
-  Bell,
-  Briefcase,
-  Building,
-  Calendar,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  ClipboardList,
-  Coins,
-  DollarSign,
-  FileText,
-  FileTextIcon,
-  Flag,
-  Gavel,
-  GitBranch,
-  GraduationCap,
-  Headphones,
-  HelpCircle,
-  IdCard,
-  LayoutDashboard,
-  LifeBuoy,
-  LogOut,
-  Megaphone,
-  MessageSquare,
-  Package,
-  Plane,
-  ScrollText,
-  Scale,
-  Settings,
-  Shield,
-  ShieldCheck,
-  ToggleRight,
-  UserCog,
-  UserPlus,
-  Users,
-  Vote,
-  Menu,
-  Globe,
-  Lock,
-  Handshake,
-  Smartphone,
-  Languages,
-  Server,
-  Accessibility,
-  Rocket,
-  Building2,
-  Layout,
-  Cloud,
-  Table2,
-  FileSpreadsheet,
-} from "lucide-react";
-import { useCallback, useEffect, useMemo, useState, Suspense } from "react";
+import { ChevronDown, ChevronLeft, ChevronRight, LayoutDashboard, LogOut, ShieldCheck, Menu } from "lucide-react";
+import { OFFICIAL_MENU, type MenuGroup } from "@/lib/officialMenu";
+import { useCallback, useEffect, useState, Suspense } from "react";
 import { PageLoading } from "@/components/PageLoading";
 import { useLocation } from "wouter";
-
-type NavItem = {
-  module: string | null;
-  label: string;
-  path: string;
-  icon: typeof LayoutDashboard;
-  /** Extra rule on top of the module check. */
-  show?: (user: Parameters<typeof canEditLetter>[0]) => boolean;
-};
 
 /**
  * Technical settings pages: shown only to the super admin and the IT
@@ -125,110 +60,6 @@ const mayOpenTechnical = (user: Parameters<typeof hasFullAccess>[0] & object, pa
   hasFullAccess(user) || !SUPER_ADMIN_ONLY_PATHS.has(path) ||
   (user.officialPosition === "it-manager" && !NOT_FOR_IT.has(path));
 
-type NavGroup = {
-  label: string;
-  items: NavItem[];
-};
-
-const NAV_GROUPS: NavGroup[] = [
-  {
-    label: "Overview",
-    items: [
-      { module: null, label: "Home", path: "/official", icon: LayoutDashboard },
-      { module: "dashboard", label: "Dashboard", path: "/admin/dashboard", icon: BarChart3 },
-      { module: "cards", label: "Card Queue", path: "/admin/cards", icon: IdCard },
-      { module: null, label: "Membership Letter", path: "/admin/letter", icon: FileText, show: canEditLetter },
-      { module: null, label: "Letters and MOUs", path: "/admin/registry", icon: ScrollText },
-      { module: "members", label: "Members Directory", path: "/admin/members", icon: Contact },
-      { module: null, label: "Our Members", path: "/admin/council-members", icon: Contact, show: isCouncilBoard },
-      { module: null, label: "Assembly Delegation", path: "/admin/delegation", icon: Vote, show: isCouncilBoard },
-      { module: null, label: "Local Councils", path: "/admin/councils", icon: Building, show: isNationalOfficial },
-      { module: null, label: "National Officials", path: "/admin/national-officials", icon: Users, show: isNationalOfficial },
-      { module: "members", label: "Membership Applications", path: "/admin/membership-applications", icon: Users },
-    ],
-  },
-  {
-    label: "Modules",
-    items: [
-      { module: "activities", label: "Activities", path: "/admin/activities", icon: Calendar },
-      { module: "recruitment", label: "Opportunities", path: "/admin/opportunities", icon: Briefcase },
-      { module: "events", label: "Events", path: "/admin/events", icon: Calendar },
-      { module: "elections", label: "Elections", path: "/admin/elections", icon: Vote },
-      { module: "finance", label: "Finance", path: "/admin/finance", icon: DollarSign },
-      { module: "documents", label: "Documents", path: "/admin/documents", icon: FileText },
-      { module: "communications", label: "Communications", path: "/admin/communications", icon: Megaphone },
-      { module: "plenary", label: "Plenary", path: "/admin/plenary", icon: Gavel },
-      { module: "nef-nrf", label: "NEF/NRF", path: "/admin/nef-nrf", icon: Coins },
-      { module: "chapters", label: "Chapters", path: "/admin/chapters", icon: Building },
-      { module: "projects", label: "Projects", path: "/admin/projects", icon: ClipboardList },
-      { module: "training", label: "Training", path: "/admin/training", icon: GraduationCap },
-    ],
-  },
-  {
-    label: "NGA",
-    items: [
-      { module: "nga", label: "NGA Dashboard", path: "/admin/nga", icon: Flag },
-      { module: "nga", label: "Delegations", path: "/admin/nga/delegations", icon: Users },
-      { module: "nga", label: "Agenda", path: "/admin/nga/agenda", icon: ScrollText },
-      { module: "nga", label: "Roll Call", path: "/admin/nga/roll-call", icon: ClipboardList },
-      { module: "nga", label: "CCC Review", path: "/admin/nga/ccc", icon: ShieldCheck },
-      { module: "nga", label: "Decisions", path: "/admin/nga/decisions", icon: Gavel },
-      { module: "nga", label: "Minutes", path: "/admin/nga/minutes", icon: FileText },
-    ],
-  },
-  {
-    label: "Automation",
-    items: [
-      { module: "config", label: "Workflows", path: "/admin/workflows", icon: GitBranch },
-      { module: "config", label: "Forms Builder", path: "/admin/forms", icon: FileTextIcon },
-      { module: "config", label: "Notifications", path: "/admin/notifications", icon: Bell },
-      { module: null, label: "Bulk Import", path: "/admin/bulk-import", icon: ClipboardList, show: hasFullAccess },
-      { module: "config", label: "Analytics", path: "/admin/analytics", icon: BarChart3 },
-      { module: "config", label: "Feature Flags", path: "/admin/feature-flags", icon: ToggleRight },
-      { module: "config", label: "I18n / Localization", path: "/admin/i18n", icon: Languages },
-      { module: null, label: "Page Builder", path: "/admin/page-builder", icon: Layout },
-      { module: null, label: "Google Drive", path: "/admin/google-drive", icon: Cloud },
-      { module: "members", label: "Import & Invite Members", path: "/admin/member-invites", icon: UserPlus },
-      { module: "members", label: "Bulk Data Manager", path: "/admin/bulk-data", icon: Table2 },
-    ],
-  },
-  {
-    label: "Operations",
-    items: [
-      { module: null, label: "Disciplinary", path: "/admin/disciplinary", icon: Gavel },
-      { module: null, label: "Safeguarding", path: "/admin/safeguarding", icon: ShieldCheck },
-      { module: "members", label: "Feedback", path: "/admin/feedback", icon: MessageSquare },
-      { module: "members", label: "Helpdesk", path: "/admin/helpdesk", icon: LifeBuoy },
-      { module: "finance", label: "Inventory", path: "/admin/inventory", icon: Package },
-      { module: null, label: "Travel", path: "/admin/travel", icon: Plane },
-      { module: "config", label: "Error Log", path: "/admin/errors", icon: Bug },
-      { module: "config", label: "Ops & DevOps", path: "/admin/ops", icon: Server },
-    ],
-  },
-  {
-    label: "Administration",
-    items: [
-      { module: "lifecycle", label: "Lifecycle", path: "/admin/lifecycle", icon: Scale },
-      { module: "officials", label: "Officials", path: "/admin/officials", icon: UserCog },
-      { module: "config", label: "Institutions", path: "/admin/institutions", icon: Building2 },
-      { module: "config", label: "Privacy", path: "/admin/privacy", icon: Lock },
-      { module: "config", label: "Consent", path: "/admin/consent", icon: Handshake },
-      { module: "config", label: "MFA", path: "/admin/mfa", icon: Smartphone },
-      { module: "config", label: "Impersonation", path: "/admin/impersonation", icon: UserCog },
-      { module: "config", label: "Accessibility", path: "/admin/accessibility", icon: Accessibility },
-      { module: "config", label: "Module Permissions", path: "/admin/module-permissions", icon: Shield },
-      { module: "config", label: "Config", path: "/admin/config", icon: Settings },
-      { module: "governance", label: "Governance", path: "/admin/governance", icon: Scale },
-      { module: "modules", label: "Modules", path: "/admin/modules", icon: Settings },
-      { module: "governance-config", label: "Governance Config", path: "/admin/governance-config", icon: Settings },
-      { module: "config", label: "SaaS & Federation", path: "/admin/saas", icon: Rocket },
-      { module: "audit", label: "Audit Log", path: "/admin/audit", icon: ScrollText },
-    ],
-  },
-];
-
-
-
 /** Marks the modules someone can open but not change. */
 const readOnlyLevel = (user: Parameters<typeof officialLevel>[0], module: string | null) => {
   const level = module ? officialLevel(user, module) : "edit";
@@ -263,7 +94,7 @@ export default function OfficialLayout({
   // Filter groups to only show accessible items — must be before the useEffect
   // that references it, so it cannot live after the early returns.
   const visibleGroups = user
-    ? NAV_GROUPS.map((group) => ({
+    ? OFFICIAL_MENU.map((group) => ({
         ...group,
         items: group.items.filter(
           (item) =>
@@ -292,7 +123,7 @@ export default function OfficialLayout({
 
   // Auto-expand the group containing the active page
   const activePath = location.split("?")[0];
-  const activeNavItem = NAV_GROUPS.flatMap((group) => group.items).find(
+  const activeNavItem = OFFICIAL_MENU.flatMap((group) => group.items).find(
     (item) => item.path === activePath
   );
   const moduleUnavailable =
@@ -617,7 +448,7 @@ function SidebarNav({
   collapsed,
   moduleAccess,
 }: {
-  groups: NavGroup[];
+  groups: MenuGroup[];
   activePath: string;
   expandedGroups: Set<string>;
   toggleGroup: (label: string) => void;

@@ -1,7 +1,6 @@
 import { hasFullAccess } from "@shared/officialPositions";
 import { useState } from "react";
 import { Link } from "wouter";
-import { Download } from "lucide-react";
 import { toast } from "sonner";
 import type { inferRouterOutputs } from "@trpc/server";
 import type { AppRouter } from "../../../server/routers";
@@ -14,7 +13,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { downloadCsv } from "@/lib/readSpreadsheet";
 
 type Overview = inferRouterOutputs<AppRouter>["admin"]["bulkImport"]["overview"];
 type KindId = Overview["kinds"][number]["id"];
@@ -127,13 +125,9 @@ function Importer({ kind }: { kind: Overview["kinds"][number] }) {
             ))}
           </ul>
         </details>
-        <SpreadsheetInput label={`${kind.label} list`} text={text} checking={preview.isPending}
+        <SpreadsheetInput label={`${kind.label} list`} sample={{ name: `sample-${kind.id}`, rows: [kind.columns.map((c) => c.label), kind.columns.map((c) => c.example)] }} text={text} checking={preview.isPending}
           onText={(t, name) => { setText(t); setFileName(name); preview.reset(); }}
-          onCheck={(t) => preview.mutate({ kind: kind.id, text: t })}>
-          <Button type="button" variant="ghost" onClick={() => downloadCsv(`${kind.id}-example.csv`, [kind.columns.map((c) => c.label), kind.columns.map((c) => c.example)])}>
-            <Download className="mr-1 h-4 w-4" aria-hidden /> Example file
-          </Button>
-        </SpreadsheetInput>
+          onCheck={(t) => preview.mutate({ kind: kind.id, text: t })} />
 
         {plan?.error && <p role="alert" className="text-sm text-red-700">{plan.error}</p>}
         {plan && !plan.error && (

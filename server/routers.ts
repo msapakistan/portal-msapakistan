@@ -37,6 +37,7 @@ import { adminOpportunityRouter, councilApplicationsRouter, opportunityRouter } 
 import { cvRouter } from "./cvRouter";
 import { adminEditRequestsRouter, councilMembersRouter, memberEditRequestsRouter, mySeatRouter } from "./councilMembersRouter";
 import { adminActivitiesRouter } from "./adminActivitiesRouter";
+import { nefRouter, nrfRouter } from "./activityFormsRouter";
 import { bulkImportRouter, councilsRouter } from "./bulkImportRouter";
 import { officialLevels } from "./config/modulePermissionService";
 import { modulePermissionsRouter } from "./modulePermissionsRouter";
@@ -1209,38 +1210,8 @@ export const appRouter = router({
     }),
   }),
 
-  nefNrf: router({
-    // ── NEF (National Enrollment Form) — member routes §16.1-16.3 ──
-    nefSubmissions: officialModuleProcedure("nef").input(z.object({ status: z.string().optional(), limit: z.number().optional() }).optional()).query(async ({ input }) => {
-      const { nefNrfEngine } = await import("./config/nefNrfEngine");
-      return nefNrfEngine.listNefSubmissions(input ?? {});
-    }),
-    getNefSubmission: officialModuleProcedure("nef").input(z.object({ activityId: z.number() })).query(async ({ input }) => {
-      const { nefNrfEngine } = await import("./config/nefNrfEngine");
-      return nefNrfEngine.getNefSubmission(input.activityId);
-    }),
-    submitNef: moduleEditProcedure("nef").input(z.object({ activityId: z.number().optional(), title: z.string(), description: z.string(), activityLevel: z.enum(["local", "national", "regional", "international"]), standingCommittee: z.string().optional(), coordinators: z.array(z.number()).optional(), startDate: z.date().optional(), endDate: z.date().optional(), venue: z.string().optional(), city: z.string().optional(), mode: z.enum(["in_person", "online", "hybrid"]).optional(), maxParticipants: z.number().optional(), budget: z.number().optional() })).mutation(async ({ ctx, input }) => {
-      const { nefNrfEngine } = await import("./config/nefNrfEngine");
-      return nefNrfEngine.submitNef({ ...input, submittedById: ctx.user!.id });
-    }),
-    myNefSubmissions: protectedProcedure.query(async ({ ctx }) => {
-      const { nefNrfEngine } = await import("./config/nefNrfEngine");
-      return nefNrfEngine.getMyNefSubmissions(ctx.user!.id);
-    }),
-    // ── NRF (National Report Form) — member routes §16.11-16.12 ──
-    submitNrf: moduleEditProcedure("nef").input(z.object({ activityId: z.number(), content: z.object({ summary: z.string(), participants: z.number().optional(), impact: z.string().optional(), photos: z.array(z.string()).optional(), feedback: z.string().optional(), outcomes: z.string().optional(), budgetActual: z.number().optional(), challenges: z.string().optional(), recommendations: z.string().optional() }) })).mutation(async ({ ctx, input }) => {
-      const { nefNrfEngine } = await import("./config/nefNrfEngine");
-      return nefNrfEngine.submitNrf({ ...input, submittedById: ctx.user!.id });
-    }),
-    myNrfReports: protectedProcedure.query(async ({ ctx }) => {
-      const { nefNrfEngine } = await import("./config/nefNrfEngine");
-      return nefNrfEngine.getMyNrfReports(ctx.user!.id);
-    }),
-    mySummary: protectedProcedure.query(async ({ ctx }) => {
-      const { nefNrfEngine } = await import("./config/nefNrfEngine");
-      return nefNrfEngine.getMemberSummary(ctx.user!.id);
-    }),
-  }),
+  nef: nefRouter,
+  nrf: nrfRouter,
 
   // ============ MEMBER CHAPTER/PROJECT/TRAINING ROUTES ============
   chapters: router({
@@ -2456,84 +2427,6 @@ export const appRouter = router({
         const { plenaryEngine } = await import("./config/plenaryEngine");
         return plenaryEngine.getStats();
       }),
-    }),
-
-    nefNrf: router({
-      // ── NEF (National Enrollment Form) — §16.1-16.3 ──
-      listNefSubmissions: officialModuleProcedure("config").input(z.object({ status: z.string().optional(), activityLevel: z.string().optional(), standingCommittee: z.string().optional(), limit: z.number().optional() }).optional()).query(async ({ input }) => {
-        const { nefNrfEngine } = await import("./config/nefNrfEngine");
-        return nefNrfEngine.listNefSubmissions(input ?? {});
-      }),
-      getNefSubmission: officialModuleProcedure("config").input(z.object({ activityId: z.number() })).query(async ({ input }) => {
-        const { nefNrfEngine } = await import("./config/nefNrfEngine");
-        return nefNrfEngine.getNefSubmission(input.activityId);
-      }),
-      reviewNef: officialModuleProcedure("config").input(z.object({ activityId: z.number(), decision: z.enum(["accepted", "rejected", "revision_needed"]), notes: z.string().optional() })).mutation(async ({ ctx, input }) => {
-        const { nefNrfEngine } = await import("./config/nefNrfEngine");
-        return nefNrfEngine.reviewNef(input.activityId, input.decision, ctx.user!.id, input.notes);
-      }),
-      // ── NRF (National Report Form) — §16.11-16.12 ──
-      listNrfReports: officialModuleProcedure("config").input(z.object({ activityId: z.number().optional(), status: z.string().optional(), limit: z.number().optional() }).optional()).query(async ({ input }) => {
-        const { nefNrfEngine } = await import("./config/nefNrfEngine");
-        return nefNrfEngine.listNrfReports(input ?? {});
-      }),
-      getNrfReport: officialModuleProcedure("config").input(z.object({ reportId: z.number() })).query(async ({ input }) => {
-        const { nefNrfEngine } = await import("./config/nefNrfEngine");
-        return nefNrfEngine.getNrfReport(input.reportId);
-      }),
-      approveNrf: officialModuleProcedure("config").input(z.object({ reportId: z.number(), activityId: z.number() })).mutation(async ({ ctx, input }) => {
-        const { nefNrfEngine } = await import("./config/nefNrfEngine");
-        return nefNrfEngine.approveNrf(input.reportId, input.activityId, ctx.user!.id);
-      }),
-      issueCertificate: officialModuleProcedure("config").input(z.object({ activityId: z.number() })).mutation(async ({ input }) => {
-        const { nefNrfEngine } = await import("./config/nefNrfEngine");
-        return nefNrfEngine.issueCertificate(input.activityId);
-      }),
-      approveBudget: officialModuleProcedure("config").input(z.object({ activityId: z.number() })).mutation(async ({ ctx, input }) => {
-        const { nefNrfEngine } = await import("./config/nefNrfEngine");
-        return nefNrfEngine.approveBudget(input.activityId, ctx.user!.id);
-      }),
-      stats: officialModuleProcedure("config").query(async () => {
-        const { nefNrfEngine } = await import("./config/nefNrfEngine");
-        return nefNrfEngine.getStats();
-      }),
-
-      // ── Persisted Workflow Routes (replaces spreadsheet tracking) ──
-      submitWorkflow: officialModuleProcedure("config")
-        .input(z.object({
-          title: z.string().min(3),
-          description: z.string().min(10),
-          type: z.enum(["nef", "nrf"]).default("nef"),
-          category: z.string().optional(),
-          budget: z.number().optional(),
-          venue: z.string().optional(),
-          city: z.string().optional(),
-        }))
-        .mutation(async ({ ctx, input }) => {
-          const { submitNEFActivity } = await import("./config/nefWorkflowService");
-          return submitNEFActivity({ ...input, createdBy: ctx.user?.id });
-        }),
-
-      reviewVpa: officialModuleProcedure("config")
-        .input(z.object({ activityId: z.number(), decision: z.enum(["approve", "reject", "needs_revision"]), notes: z.string().optional() }))
-        .mutation(async ({ ctx, input }) => {
-          const { reviewNEFatVPA } = await import("./config/nefWorkflowService");
-          return reviewNEFatVPA(input.activityId, ctx.user!.id, input.decision, input.notes);
-        }),
-
-      reviewVpf: officialModuleProcedure("config")
-        .input(z.object({ activityId: z.number(), decision: z.enum(["approve", "reject", "needs_revision"]), notes: z.string().optional() }))
-        .mutation(async ({ ctx, input }) => {
-          const { reviewNEFatVPF } = await import("./config/nefWorkflowService");
-          return reviewNEFatVPF(input.activityId, ctx.user!.id, input.decision, input.notes);
-        }),
-
-      approvePresident: officialModuleProcedure("config")
-        .input(z.object({ activityId: z.number(), notes: z.string().optional() }))
-        .mutation(async ({ ctx, input }) => {
-          const { approveNEFByPresident } = await import("./config/nefWorkflowService");
-          return approveNEFByPresident(input.activityId, ctx.user!.id, input.notes);
-        }),
     }),
 
     // ── Chapters (§21-27) ──────────────────────────────────────────────

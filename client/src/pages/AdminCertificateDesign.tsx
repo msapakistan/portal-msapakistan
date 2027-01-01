@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { ArrowLeft, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { CERTIFICATE_ROLE_IDS, CERTIFICATE_ROLES, CERTIFICATE_STYLES, certificateDesignSchema, type CertificateDesign, type CertificateRole, type CertificateStyle, type Signatory } from "@shared/certificates";
+import { CERTIFICATE_ROLE_IDS, CERTIFICATE_ROLES, certificateDesignSchema, type CertificateDesign, type CertificateRole, type Signatory } from "@shared/certificates";
 import { COMMITTEE_IDS } from "@shared/activities";
 import { canEditLetter } from "@shared/letterAccess";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -27,7 +27,7 @@ export default function AdminCertificateDesign() {
   const d = query.data;
   return (
     <div className="space-y-5 py-6">
-      <Link href="/admin/activities" className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#106E5B] hover:underline"><ArrowLeft className="h-4 w-4" aria-hidden /> Activities</Link>
+      <Link href="/admin/certificates" className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#106E5B] hover:underline"><ArrowLeft className="h-4 w-4" aria-hidden /> Certificates</Link>
       <div>
         <h1 className="text-2xl font-bold text-[#1B355E]">Certificate design and signatures</h1>
         <p className="max-w-2xl text-sm text-[#5D7086]">A certificate carries the officials of the term in which the activity took place. Changes also apply when an issued certificate is opened again.</p>
@@ -38,7 +38,7 @@ export default function AdminCertificateDesign() {
           <div className="flex flex-wrap gap-2" role="group" aria-label="Term">
             {d.terms.map((t) => <Button key={t.id} size="sm" variant="outline" aria-pressed={t.id === d.termId} className={t.id === d.termId ? "border-[#138A73] bg-[#E7F4F0] hover:bg-[#E7F4F0]" : ""} onClick={() => setTermId(t.id)}>{t.name}{t.ready ? "" : " (not ready)"}</Button>)}
           </div>
-          <Editor key={d.termId} termId={d.termId} term={d.terms.find((t) => t.id === d.termId)?.name ?? ""} saved={d.saved} start={{ signatories: d.signers, nga: null, background: null, wording: d.wording, style: d.style }} copied={!d.saved && d.signers.some((s) => s.name)} next={d.next} nextVpm={d.nextVpm} />
+          <Editor key={d.termId} termId={d.termId} term={d.terms.find((t) => t.id === d.termId)?.name ?? ""} saved={d.saved} start={{ signatories: d.signers, nga: null, background: null, wording: d.wording }} copied={!d.saved && d.signers.some((s) => s.name)} next={d.next} nextVpm={d.nextVpm} />
         </>
       )}
     </div>
@@ -50,7 +50,6 @@ function Editor({ termId, term, saved, start, copied, next, nextVpm }: { next: s
   const [draft, setDraft] = useState<CertificateDesign>(saved ?? start);
   const [role, setRole] = useState<CertificateRole>("participant");
   const [committee, setCommittee] = useState<CommitteeId | "">("SCOPH");
-  const style = draft.style ?? "classic";
   const [pdf, setPdf] = useState<string | null>(null);
   const sample = trpc.admin.activities.certificates.sample.useMutation({ onSuccess: setPdf });
   const save = trpc.admin.activities.certificates.saveDesign.useMutation({
@@ -70,17 +69,6 @@ function Editor({ termId, term, saved, start, copied, next, nextVpm }: { next: s
     <div className="grid gap-5 xl:grid-cols-2 xl:items-start">
       <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); if (!checked.success) return void toast.error(checked.error.issues[0].message); save.mutate({ termId, design: checked.data }); }}>
         {copied && <p className="rounded-lg bg-[#E7F4F0] p-3 text-sm text-[#1B355E]">These names come from the list of national officials for {term}. Add their signatures, then save.</p>}
-        <section className={box}>
-          <h2 className="font-bold text-[#1B355E]">Design</h2>
-          <div className="space-y-2" role="radiogroup" aria-label="Design">
-            {(Object.keys(CERTIFICATE_STYLES) as CertificateStyle[]).map((s) => (
-              <label key={s} className={`flex cursor-pointer items-center gap-3 rounded-lg border p-3 text-sm font-semibold text-[#1B355E] ${style === s ? "border-[#138A73] bg-[#E7F4F0]" : "border-[#D9E4E1]"}`}>
-                <input type="radio" name="certificate-style" className="accent-[#106E5B]" checked={style === s} onChange={() => setDraft((d) => ({ ...d, style: s }))} /> {CERTIFICATE_STYLES[s]}
-              </label>
-            ))}
-          </div>
-          <p className="text-xs text-[#5D7086]">The committee designs take the colour and name of the activity's standing committee.</p>
-        </section>
         <section className={box}>
           <h2 className="font-bold text-[#1B355E]">Signatories</h2>
           {draft.signatories.map((s, i) => (

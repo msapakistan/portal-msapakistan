@@ -26,14 +26,7 @@ export type Signatory = z.infer<typeof signatorySchema>;
 const wordingSchema = z.object({ line: text(60).min(1, "Enter the line under Certificate"), opening: text(200).min(1, "Enter how the sentence starts") });
 export type CertificateWording = z.infer<typeof wordingSchema>;
 
-export const CERTIFICATE_STYLES = { committee: "Committee designs, one for each role", classic: "2025-26 design, the same for everyone" } as const;
-export type CertificateStyle = keyof typeof CERTIFICATE_STYLES;
-/** A term keeps the look it was issued in. */
-export const startingStyle = (term: string): CertificateStyle => (/^2025\D(20)?26$/.test(term) ? "classic" : "committee");
-
 export const certificateDesignSchema = z.object({
-  /** Missing on designs saved before there was a choice: those are classic. */
-  style: z.enum(["committee", "classic"]).optional(),
   signatories: z.array(signatorySchema).min(1, "Add at least one signatory").max(3),
   /** The next term's VPM, who signs certificates of the National General Assembly. */
   nga: signatorySchema.nullable().optional(),

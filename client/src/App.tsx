@@ -1,7 +1,7 @@
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/NotFound";
-import { Route, Switch, useLocation } from "wouter";
+import { Redirect, Route, Switch, useLocation } from "wouter";
 import { lazy, Suspense } from "react";
 import { PageLoading } from "./components/PageLoading";
 import ErrorBoundary from "./components/ErrorBoundary";
@@ -57,7 +57,10 @@ const MemberElections = lazy(() => import("./pages/MemberElections"));
 const MemberFinance = lazy(() => import("./pages/MemberFinance"));
 const MemberCommunications = lazy(() => import("./pages/MemberCommunications"));
 const AdminPlenary = lazy(() => import("./pages/AdminPlenary"));
-const AdminNEF = lazy(() => import("./pages/AdminNEF"));
+const Nef = lazy(() => import("./pages/Nef"));
+const Nrf = lazy(() => import("./pages/Nrf"));
+const AdminCertificatesHome = lazy(() => import("./pages/AdminCertificatesHome"));
+const AdminPartnerships = lazy(() => import("./pages/AdminPartnerships"));
 const AdminChapters = lazy(() => import("./pages/AdminChapters"));
 const AdminProjects = lazy(() => import("./pages/AdminProjects"));
 const AdminTraining = lazy(() => import("./pages/AdminTraining"));
@@ -103,7 +106,6 @@ const AdminBulkData = lazy(() => import("./pages/AdminBulkData"));
 const AdminMemberInvites = lazy(() => import("./pages/AdminMemberInvites"));
 const NgaPortal = lazy(() => import("./pages/NgaPortal"));
 const MemberPlenary = lazy(() => import("./pages/MemberPlenary"));
-const MemberNEF = lazy(() => import("./pages/MemberNEF"));
 const MemberChapters = lazy(() => import("./pages/MemberChapters"));
 const MemberProjects = lazy(() => import("./pages/MemberProjects"));
 const MemberTraining = lazy(() => import("./pages/MemberTraining"));
@@ -223,9 +225,15 @@ function Router() {
           <MemberPlenary />
         </MemberLayout>
       </Route>
-      <Route path={"/nef-nrf"}>
+      <Route path={"/nef-nrf"}><Redirect to="/nef" replace /></Route>
+      <Route path={"/nef"}>
         <MemberLayout>
-          <MemberNEF />
+          <Nef />
+        </MemberLayout>
+      </Route>
+      <Route path={"/nrf"}>
+        <MemberLayout>
+          <Nrf />
         </MemberLayout>
       </Route>
       <Route path={"/finance"}>
@@ -424,9 +432,25 @@ function Router() {
           <AdminPlenary />
         </OfficialLayout>
       </Route>
-      <Route path={"/admin/nef-nrf"}>
+      <Route path={"/admin/nef-nrf"}><Redirect to="/admin/nef" replace /></Route>
+      <Route path={"/admin/nef"}>
         <OfficialLayout>
-          <AdminNEF />
+          <Nef />
+        </OfficialLayout>
+      </Route>
+      <Route path={"/admin/nrf"}>
+        <OfficialLayout>
+          <Nrf />
+        </OfficialLayout>
+      </Route>
+      <Route path={"/admin/certificates"}>
+        <OfficialLayout>
+          <AdminCertificatesHome />
+        </OfficialLayout>
+      </Route>
+      <Route path={"/admin/partnerships"}>
+        <OfficialLayout>
+          <AdminPartnerships />
         </OfficialLayout>
       </Route>
       <Route path={"/admin/chapters"}>

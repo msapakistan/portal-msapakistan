@@ -438,7 +438,8 @@ export const OFFICIAL_MODULES = [
   "documents",
   "communications",
   "plenary",
-  "nef-nrf",
+  "nef",
+  "nrf",
   "modules",
   "governance",
   "governance-config",
@@ -456,7 +457,8 @@ export const OFFICIAL_MODULE_LABELS: Record<string, string> = {
   documents: "Documents",
   communications: "Communications",
   plenary: "Plenary",
-  "nef-nrf": "NEF/NRF",
+  nef: "NEF",
+  nrf: "NRF",
   config: "System Configuration",
   modules: "Modules",
   governance: "Governance",
@@ -496,8 +498,8 @@ export function canAccessModule(
       canAccessSingleModule(user, "cards")
     );
   }
-  // The NEF/NRF API checks "nef"; positions and grants say "nef-nrf".
-  if (module === "nef") module = "nef-nrf";
+  // Accounts ticked before NEF and NRF were two modules keep both.
+  if ((module === "nef" || module === "nrf") && canAccessSingleModule(user, "nef-nrf")) return true;
   return canAccessSingleModule(user, module);
 }
 
@@ -552,7 +554,7 @@ function toOfficialListEntry(user: StoredUser): OfficialListEntry {
     officialPosition: user.role === "superadmin" ? null : user.officialPosition ?? null,
     domain: user.domain ?? null,
     localCouncil: user.localCouncil ?? null,
-    moduleAccess: user.moduleAccess ?? [],
+    moduleAccess: (user.moduleAccess ?? []).flatMap((m) => (m === "nef-nrf" ? ["nef", "nrf"] : [m])),
     active: user.active !== false,
     passwordSetupRequired: Boolean(user.passwordSetupRequired),
     lastSignedIn: user.lastSignedIn,

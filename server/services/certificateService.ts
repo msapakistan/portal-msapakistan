@@ -107,7 +107,7 @@ export async function drawSample(design: CertificateDesign, mayUse: string[], ro
   if (picturesOf(design).some((p) => !p.startsWith("data:") && !mayUse.includes(p))) throw new CertificateError("A picture in this design is missing. Please add it again.");
   try {
     return await renderCertificatePdf({
-      role, style: design.style ?? "classic", number: certificateNumber(0, role, committee, 2026), verifyUrl: `${portalBaseUrl()}/verify?c=sample&t=sample`,
+      role, number: certificateNumber(0, role, committee, 2026), verifyUrl: `${portalBaseUrl()}/verify?c=sample&t=sample`,
       name: "Ayesha Khan", wording: design.wording[role], sentence: certificateSentence({ ...SAMPLE, standingCommittee: committee }, design.wording[role].opening), committee, issuedOn: new Date(), signatories: await withPictures(design.signatories), background: await bytes(design.background),
     });
   } catch {
@@ -131,7 +131,7 @@ export async function drawCertificate(activity: ActivityRecord, row: Participant
   const wording = design.wording[certificateRole(row.role)];
   const lead = leadOf(activity);
   return renderCertificatePdf({
-    role: certificateRole(row.role), style: design.style ?? "classic",
+    role: certificateRole(row.role),
     number: live?.number ?? null,
     verifyUrl: live ? `${portalBaseUrl()}/verify?c=${encodeURIComponent(live.number)}&t=${live.token}` : null,
     name: live?.name ?? nameOfRow(row),

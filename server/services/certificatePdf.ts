@@ -4,10 +4,10 @@ import path from "path";
 import PDFDocument from "pdfkit";
 import QRCode from "qrcode";
 import { COMMITTEES } from "@shared/activities";
-import type { CertificateRole, CertificateStyle, CertificateWording } from "@shared/certificates";
+import type { CertificateRole, CertificateWording } from "@shared/certificates";
 import { drawCommitteeDesign } from "./certificateArt";
 import { MSAP_ASSETS_DIR } from "./documentService";
-import { EMBLEM_BOX, LOGO_BOX, LOGO_PATHS } from "./letterArt";
+import { LOGO_BOX, LOGO_PATHS } from "./letterArt";
 
 const PAGE: [number, number] = [841.89, 595.28];
 const W = 2000, H = 1414, K = PAGE[0] / W;
@@ -17,7 +17,6 @@ export type FontKey = keyof typeof FONTS;
 
 export type CertificateContent = {
   role: CertificateRole;
-  style: CertificateStyle;
   /** Null on a preview. */
   number: string | null;
   verifyUrl: string | null;
@@ -131,30 +130,12 @@ export async function renderCertificatePdf(c: CertificateContent): Promise<Buffe
   };
 
   doc.scale(K);
-  if (!c.background && c.style === "committee") {
+  if (!c.background) {
     drawCommitteeDesign({ doc, c, put, centred, fit, widthOf, fade, logo, qr, sentence, signatures });
     doc.end();
     return done;
   }
-  if (c.background) {
-    doc.image(c.background, 0, 0, { width: W, height: H });
-  } else {
-    doc.rect(0, 0, W, H).fill("#FAFAFA");
-    doc.save().translate(455, 215).scale(1090 / EMBLEM_BOX.w).translate(-EMBLEM_BOX.x, -EMBLEM_BOX.y).fillOpacity(0.07);
-    LOGO_PATHS.slice(0, 13).forEach(([colour, d]) => doc.path(d).fill(colour));
-    doc.restore();
-    doc.path("M0 0H1420C1400 30 1375 42 1330 42H0Z").fill(fade(0, 0, 1420, 0, [0, NAVY], [0.45, INK], [1, "#FAFAFA"]));
-    doc.path(`M${W} ${H}H580C600 1384 625 1372 670 1372H${W}Z`).fill(fade(580, 0, 1420, 0, [0, "#FAFAFA"], [0.55, INK], [1, NAVY]));
-    // The same corner twice; the second time turned half round.
-    for (const turned of [false, true]) {
-      doc.save();
-      if (turned) doc.rotate(180, { origin: [W / 2, H / 2] });
-      poly([1505, 0], [1710, 0], [W, 290], [W, 493]).fill(NAVY);
-      poly([1710, 0], [1840, 0], [W, 160], [W, 290]).fill(fade(1775, 0, W, 225, [0, "#A9DAD6"], [0.7, TEAL], [1, "#17999C"]));
-      poly([1840, 0], [1985, 0], [W, 15], [W, 160]).fill(fade(1880, 0, W, 120, [0, "#F4FAF9"], [1, "#9AD3D0"]));
-      doc.restore();
-    }
-  }
+  doc.image(c.background, 0, 0, { width: W, height: H });
 
   logo(835, 62, 330);
 

@@ -63,7 +63,7 @@ describe("activity certificates", () => {
     await expect(as("superadmin").admin.activities.certificates.sample({ termId: 4, role: "participant", design: { ...design, background: key } })).rejects.toMatchObject({ code: "BAD_REQUEST" });
     const pdf = await as("superadmin").admin.activities.certificates.sample({ termId, role: "coordinator", design: { ...design, background: null } });
     for (const r of ["coordinator", "committee", "participant"] as const) for (const committee of ["SCOWA", null] as const) {
-      const made = await as("superadmin").admin.activities.certificates.sample({ termId, role: r, committee, design: { ...design, style: "committee" } });
+      const made = await as("superadmin").admin.activities.certificates.sample({ termId, role: r, committee, design: design });
       expect(Buffer.from(made, "base64").subarray(0, 5).toString()).toBe("%PDF-");
     }
     expect(Buffer.from(pdf, "base64").subarray(0, 5).toString()).toBe("%PDF-");

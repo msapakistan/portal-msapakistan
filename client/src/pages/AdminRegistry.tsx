@@ -1,12 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Link, useSearch } from "wouter";
+import { Link, Redirect, useSearch } from "wouter";
 import { showPartialDate } from "@shared/councilProfile";
 import { DOCUMENT_STATUS, DOCUMENT_TYPE_IDS, DOCUMENT_TYPES, SERVICE_TYPES, SIGNED_BY, type DocumentInput, type DocumentStatus, type DocumentType } from "@shared/registry";
 import { DocumentDialog } from "@/components/registry/DocumentDialog";
 import { BulkLetters, DocumentEditor } from "@/components/registry/DocumentEditor";
-import { Partners } from "@/components/registry/Partners";
 import { primary, selectClass, SignatureDialog, STATUS_TONE, todayHere, type DocumentRow, type Home } from "@/components/registry/parts";
+import { byCouncil, Choose, councilsOf, CouncilSelect, inTerm, termsOf, TermSelect } from "@/components/TermCouncil";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,8 +19,8 @@ type View = { at: "list" } | { at: "edit"; id: number | null; start?: DocumentIn
 export default function AdminRegistry() {
   const home = trpc.registry.home.useQuery(undefined, { retry: false });
   const utils = trpc.useUtils();
-  const tab = new URLSearchParams(useSearch()).get("tab") ?? "documents";
-  const [view, setView] = useState<View>({ at: "list" }), [openId, setOpenId] = useState<number | null>(null), [pen, setPen] = useState(false);
+  const params = new URLSearchParams(useSearch()), tab = params.get("tab") ?? "documents";
+  const [view, setView] = useState<View>(params.get("new") === "signed" ? { at: "signed" } : params.get("new") ? { at: "edit", id: null } : { at: "list" }), [openId, setOpenId] = useState<number | null>(null), [pen, setPen] = useState(false);
   const d = home.data;
   const edit = async (id: number) => {
     try {
@@ -30,12 +30,15 @@ export default function AdminRegistry() {
       setView({ at: "edit", id, start: { type, on, term, title, body, recipient, position, council, group, partnerId, from, until, signerId } });
     } catch (e) { toast.error((e as Error).message); }
   };
+  // Partnerships opens drafts here.
+  useEffect(() => { const id = Number(params.get("edit")); if (id && d) void edit(id); }, [Boolean(d)]);
+  if (tab === "partners") return <Redirect to="/admin/partnerships" replace />;
   const saved = (id: number) => { setView({ at: "list" }); setOpenId(id); };
-  const tabs = [["documents", "Documents"], ["partners", "Partners and MOUs"], ["permissions", "Who may issue"]].filter(([k]) => k !== "partners" || (d && (d.all || d.types.includes("mou"))));
+  const tabs = [["documents", "Documents"], ["permissions", "Who may issue"]];
   return (
     <div className="mx-auto max-w-6xl space-y-5 px-4 py-8 sm:px-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0"><h1 className="text-2xl font-bold text-[#1B355E]">Official letters and MOUs</h1><p className="text-sm text-[#5D7086]">Every document gets a number, is signed by the right officials and is kept here with its signed PDF.</p></div>
+        <div className="min-w-0"><h1 className="text-2xl font-bold text-[#1B355E]">Official letters</h1><p className="text-sm text-[#5D7086]">Every document gets a number, is signed by the right officials and is kept here with its signed PDF.</p></div>
         <Button variant="outline" onClick={() => setPen(true)}>{d?.signature ? "Your signature" : "Add your signature"}</Button>
       </div>
       {home.error && <p role="alert" className="text-sm text-red-700">{home.error.message}</p>}
@@ -43,10 +46,10 @@ export default function AdminRegistry() {
       {d && view.at === "list" && (
         <>
           <nav aria-label="Register" className="flex gap-1 overflow-x-auto border-b border-[#D9E4E1]">{tabs.map(([k, l]) => <Link key={k} href={`/admin/registry?tab=${k}`} aria-current={tab === k ? "page" : undefined} className={`whitespace-nowrap border-b-2 px-3 py-2 text-sm font-semibold ${tab === k ? "border-[#138A73] text-[#106E5B]" : "border-transparent text-[#5D7086]"}`}>{l}</Link>)}</nav>
-          {tab === "partners" ? <Partners onOpen={setOpenId} /> : tab === "permissions" ? <Permissions full={d.full} /> : <Documents d={d} onOpen={setOpenId} setView={setView} />}
+          {tab === "permissions" ? <Permissions full={d.full} /> : <Documents d={d} onOpen={setOpenId} setView={setView} />}
         </>
       )}
-      {d && view.at === "edit" && <DocumentEditor key={view.id ?? "new"} home={d} id={view.id} start={view.start} onClose={() => setView({ at: "list" })} onSaved={saved} />}
+      {d && view.at === "edit" && <DocumentEditor key={view.id ?? "new"} home={d} id={view.id} type={params.get("new") === "mou" ? "mou" : undefined} start={view.start} onClose={() => setView({ at: "list" })} onSaved={saved} />}
       {d && view.at === "signed" && <DocumentEditor key="signed" home={d} id={null} signed onClose={() => setView({ at: "list" })} onSaved={saved} />}
       {d && view.at === "bulk" && <BulkLetters home={d} onClose={() => setView({ at: "list" })} />}
       {openId !== null && <DocumentDialog key={openId} id={openId} onClose={() => setOpenId(null)} onEdit={edit} />}
@@ -58,8 +61,9 @@ export default function AdminRegistry() {
 const PAGE = 100;
 function Documents({ d, onOpen, setView }: { d: Home; onOpen: (id: number) => void; setView: (v: View) => void }) {
   const utils = trpc.useUtils();
-  const [text, setText] = useState(""), [type, setType] = useState<DocumentType | "">(""), [status, setStatus] = useState<DocumentStatus | "mine" | "">(d.documents.some((x) => x.toSign) ? "mine" : ""), [ticked, setTicked] = useState<Set<number>>(new Set()), [most, setMost] = useState(PAGE);
-  const shown = d.documents.filter((x) => (!type || x.type === type) && (!status || (status === "mine" ? x.toSign : x.status === status)) && `${x.number ?? ""} ${x.title} ${x.recipient} ${x.council}`.toLowerCase().includes(text.trim().toLowerCase()));
+  const [text, setText] = useState(""), [type, setType] = useState<DocumentType | "">(""), [status, setStatus] = useState<DocumentStatus | "mine" | "">(d.documents.some((x) => x.toSign) ? "mine" : ""), [term, setTerm] = useState(""), [council, setCouncil] = useState(""), [sort, setSort] = useState(""), [ticked, setTicked] = useState<Set<number>>(new Set()), [most, setMost] = useState(PAGE);
+  const found = d.documents.filter((x) => inTerm(x.term, term) && (!council || x.council === council) && (!type || x.type === type) && (!status || (status === "mine" ? x.toSign : x.status === status)) && `${x.number ?? ""} ${x.title} ${x.recipient} ${x.council}`.toLowerCase().includes(text.trim().toLowerCase()));
+  const shown = sort === "council" ? byCouncil(found, (x) => x.council) : found;
   const chosen = shown.filter((x) => ticked.has(x.id)), drafts = chosen.filter((x) => x.status === "draft"), mine = chosen.filter((x) => x.toSign);
   const ok = (words: string) => ({ onSuccess: () => { toast.success(words); setTicked(new Set()); void utils.registry.invalidate(); }, onError: (e: { message: string }) => { toast.error(e.message); void utils.registry.invalidate(); } });
   const send = trpc.registry.send.useMutation(ok("Sent for signing.")), sign = trpc.registry.sign.useMutation(ok("Signed."));
@@ -75,10 +79,15 @@ function Documents({ d, onOpen, setView }: { d: Home; onOpen: (id: number) => vo
         {d.all && <Button variant="outline" onClick={website}>List for the website</Button>}
       </div>
       {!d.types.length && <p className="text-sm text-[#5D7086]">Your position can&apos;t issue documents. The President can allow it under Who may issue. Documents you have to sign appear here.</p>}
-      <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_14rem_12rem]">
+      <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_14rem_12rem] sm:[&>*]:w-full">
         <Input aria-label="Search documents" placeholder="Search by number, subject or name" className="bg-white" value={text} onChange={(e) => setText(e.target.value)} />
         <select aria-label="Kind" className={selectClass} value={type} onChange={(e) => setType(e.target.value as DocumentType | "")}><option value="">All kinds</option>{DOCUMENT_TYPE_IDS.map((t) => <option key={t} value={t}>{DOCUMENT_TYPES[t].label}</option>)}</select>
         <select aria-label="Status" className={selectClass} value={status} onChange={(e) => setStatus(e.target.value as DocumentStatus | "mine" | "")}><option value="">Any status</option><option value="mine">Waiting for you</option>{Object.entries(DOCUMENT_STATUS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <TermSelect terms={termsOf(d.documents.map((x) => x.term))} value={term} onChange={setTerm} />
+        <CouncilSelect councils={councilsOf(d.documents.map((x) => x.council))} value={council} onChange={setCouncil} />
+        <Choose label="Sort by" all={null} value={sort} onChange={setSort} options={[["", "Newest first"], ["council", "Sort by council"]]} />
       </div>
       {shown.some(can) && (
         <div className="flex flex-wrap items-center gap-2 text-sm text-[#1B355E]">

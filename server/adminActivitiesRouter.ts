@@ -9,6 +9,7 @@ import { officialModuleProcedure, router } from "./_core/trpc";
 import { logAuditForUser } from "./config/auditService";
 import { activitiesEngine } from "./config/activitiesEngine";
 import { getDb } from "./db";
+import { letterTermFor } from "./services/letterDesignService";
 
 const procedure = officialModuleProcedure("activities");
 const id = z.number().int().positive();
@@ -41,7 +42,7 @@ export function activityColumns(input: ActivityInput, before?: { startDate: Date
 
 export const adminActivitiesRouter = router({
   certificates: activityCertificatesRouter,
-  list: procedure.query(() => database().select().from(activities).orderBy(desc(activities.startDate), desc(activities.id)).limit(5_000)),
+  list: procedure.query(async () => (await database().select().from(activities).orderBy(desc(activities.startDate), desc(activities.id)).limit(5_000)).map((a) => ({ ...a, term: letterTermFor(a.startDate ?? a.createdAt).name }))),
   stats: procedure.query(() => activitiesEngine.getStats()),
   create: procedure.input(activityInput).mutation(async ({ ctx, input }) => {
     const [result] = await database().insert(activities).values({ ...activityColumns(input), organizedBy: ctx.user!.id, createdBy: ctx.user!.id });

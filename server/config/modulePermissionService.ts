@@ -41,7 +41,8 @@ export const MODULE_LIST = [
   { id: "projects",     label: "Projects",     description: "Project tracking, tasks, milestones" },
   { id: "meetings",     label: "Meetings",     description: "Meeting schedules, minutes, agendas" },
   { id: "communications", label: "Communications", description: "Announcements, notifications, messaging" },
-  { id: "nef",          label: "NEF/NRF",      description: "National Execution Fund / National Response Fund" },
+  { id: "nef",          label: "NEF",          description: "National Enrollment Form: proposing an activity and approving it" },
+  { id: "nrf",          label: "NRF",          description: "National Report Form: reporting an activity after it took place" },
   { id: "credentials",  label: "Credentials",  description: "Credential verification, certificates" },
   { id: "volunteer",    label: "Volunteer",    description: "Volunteer opportunities, sign-ups" },
   { id: "recognition",  label: "Recognition",  description: "Awards, achievements, recognition" },
@@ -61,8 +62,10 @@ type State = {
   /** Position to area to level, only where it differs from the standard. */
   positions: Record<string, Levels>;
   enabledModules: Partial<Record<ModuleId, boolean>>;
+  /** NEF and NRF were one module; what was set for it counts for both until one is changed. */
+  nrfSplit?: boolean;
 };
-const initial = (): State => ({ permissions: {}, positions: {}, enabledModules: {} });
+const initial = (): State => ({ permissions: {}, positions: {}, enabledModules: {}, nrfSplit: true });
 let state = initial();
 
 /**
@@ -70,7 +73,11 @@ let state = initial();
  * old page changed it from any module's row, so it is left behind.
  */
 const restore = (saved: Partial<State>) => {
-  state = { permissions: saved.permissions ?? {}, positions: saved.positions ?? {}, enabledModules: saved.enabledModules ?? {} };
+  state = { permissions: saved.permissions ?? {}, positions: saved.positions ?? {}, enabledModules: saved.enabledModules ?? {}, nrfSplit: true };
+  if (saved.nrfSplit) return;
+  for (const [key, level] of Object.entries(state.permissions)) if (key.endsWith(":nef")) state.permissions[key.replace(/nef$/, "nrf")] ??= level;
+  for (const levels of Object.values(state.positions)) if (levels.nef) levels.nrf ??= levels.nef;
+  if (state.enabledModules.nef !== undefined) state.enabledModules.nrf ??= state.enabledModules.nef;
 };
 try {
   if (fs.existsSync(STORE_PATH)) restore(JSON.parse(fs.readFileSync(STORE_PATH, "utf8")));

@@ -1,12 +1,14 @@
 import { useState, type ChangeEvent, type ReactNode } from "react";
-import { Upload } from "lucide-react";
+import { Download, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { readSpreadsheet, type SheetText } from "@/lib/readSpreadsheet";
+import { downloadCsv, readSpreadsheet, type SheetText } from "@/lib/readSpreadsheet";
 
 /** Paste cells or choose a file. A workbook with several sheets asks which one to use. */
-export function SpreadsheetInput({ text, onText, onCheck, checking, label, children }: {
+export function SpreadsheetInput({ text, onText, onCheck, checking, label, sample, children }: {
+  /** Every list shows a file that can be filled in: its heading row and example rows. */
+  sample: { name: string; rows: string[][] };
   text: string;
   /** fileName is empty for pasted cells. */
   onText: (text: string, fileName: string) => void;
@@ -41,6 +43,10 @@ export function SpreadsheetInput({ text, onText, onCheck, checking, label, child
 
   return (
     <div className="space-y-3">
+      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[#5D7086]">
+        <Button type="button" variant="outline" size="sm" onClick={() => downloadCsv(`${sample.name}.csv`, sample.rows)}><Download className="mr-1 h-4 w-4" aria-hidden /> Download sample file</Button>
+        Open it in Excel, replace the example rows, then choose it here.
+      </p>
       {file ? (
         <div className="space-y-2 rounded-xl border border-[#D9E4E1] p-3 text-sm text-[#1B355E]">
           <div className="flex flex-wrap items-center justify-between gap-2">

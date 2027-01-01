@@ -1,5 +1,5 @@
 import { hasFullAccess } from "@shared/officialPositions";
-import { useMemo, useState, type ChangeEvent } from "react";
+import { useMemo, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { canAccessModule } from "@/_core/access";
@@ -12,16 +12,14 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Textarea } from "@/components/ui/textarea";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { AlertTriangle, Copy, Download, Mail, Search, Upload } from "lucide-react";
+import { AlertTriangle, Copy, Mail, Search } from "lucide-react";
 import { toast } from "sonner";
 import { MEMBERSHIP_ID_EXAMPLE } from "@shared/localCouncils";
 import { SpreadsheetInput } from "@/components/SpreadsheetInput";
-import { downloadCsv } from "@/lib/readSpreadsheet";
 
 // Import existing members, then send each one a link to choose a password.
 // Importing never sends anything; see server/services/memberInvitationService.ts.
@@ -167,11 +165,7 @@ export default function AdminMemberInvites() {
             <input id="assign-ids" type="checkbox" className="mt-1 accent-[#106E5B]" checked={assignIds} onChange={e => { setAssignIds(e.target.checked); preview.reset(); }} />
             <label htmlFor="assign-ids">Give members without an ID the next free one of their council. <span className="text-[#5D7086]">The year comes from the join date. Use this only for a list of accepted members.</span></label>
           </div>
-          <SpreadsheetInput label="Member list" text={text} checking={preview.isPending} onText={t => { setText(t); preview.reset(); }} onCheck={t => preview.mutate({ text: t, assignIds })}>
-            <Button type="button" variant="ghost" onClick={() => downloadCsv("member-list-example.csv", EXAMPLE)}>
-              <Download className="mr-1 h-4 w-4" aria-hidden /> Example file
-            </Button>
-          </SpreadsheetInput>
+          <SpreadsheetInput label="Member list" sample={{ name: "sample-members", rows: EXAMPLE }} text={text} checking={preview.isPending} onText={t => { setText(t); preview.reset(); }} onCheck={t => preview.mutate({ text: t, assignIds })} />
 
           {plan?.error && <p role="alert" className="text-sm text-red-700">{plan.error}</p>}
           {plan && !plan.error && (

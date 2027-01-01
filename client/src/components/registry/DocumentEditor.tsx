@@ -11,9 +11,9 @@ import { Field, PersonPick, primary, readPdf, selectClass, todayHere, type Home,
 const blank = (type: DocumentType, term: string): DocumentInput => ({ type, on: todayHere(), term, title: STARTING_TEXT[type].title, body: STARTING_TEXT[type].body, recipient: { name: "", detail: "", userId: null }, position: "", council: "", group: isService(type) ? "council" : null, partnerId: null, from: null, until: null, signerId: null });
 
 /** Writes one document. With `signed`, adds one that already has its signatures, as a PDF. */
-export function DocumentEditor({ home, id, start, signed = false, onClose, onSaved }: { home: Home; id: number | null; start?: DocumentInput; signed?: boolean; onClose: () => void; onSaved: (id: number) => void }) {
+export function DocumentEditor({ home, id, type, start, signed = false, onClose, onSaved }: { home: Home; id: number | null; /** The kind a new document starts as. */ type?: DocumentInput["type"]; start?: DocumentInput; signed?: boolean; onClose: () => void; onSaved: (id: number) => void }) {
   const utils = trpc.useUtils();
-  const [d, setD] = useState<DocumentInput>(() => start ?? blank(home.types[0], home.term));
+  const [d, setD] = useState<DocumentInput>(() => start ?? blank(type && home.types.includes(type) ? type : home.types[0], home.term));
   const [who, setWho] = useState<Person | null>(start?.recipient.userId ? { id: start.recipient.userId, name: start.recipient.name, position: "" } : null);
   const [signer, setSigner] = useState<Person | null>(start?.signerId ? { id: start.signerId, name: "The person chosen before", position: "" } : null);
   const [number, setNumber] = useState(""), [signers, setSigners] = useState(""), [file, setFile] = useState<{ name: string; data: string } | null>(null);

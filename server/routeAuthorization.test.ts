@@ -69,8 +69,9 @@ describe("member data routes", () => {
     await denied(appRouter.createCaller(ctxFor("user")).enterprise.documents.search({ query: "a" }));
   });
 
-  it("does not let members list every NEF submission", async () => {
-    await denied(appRouter.createCaller(ctxFor("user")).nefNrf.nefSubmissions());
+  it("does not let signed-out visitors list NEF and NRF forms", async () => {
+    await denied(appRouter.createCaller(ctxFor(null)).nef.list());
+    await denied(appRouter.createCaller(ctxFor(null)).nrf.list());
   });
 });
 

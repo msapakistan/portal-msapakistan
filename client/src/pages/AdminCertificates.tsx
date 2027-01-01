@@ -24,6 +24,12 @@ type Data = inferRouterOutputs<AppRouter>["admin"]["activities"]["certificates"]
 type Person = Data["people"][number];
 const primary = "bg-[#138A73] text-white hover:bg-[#106E5B]";
 const selectClass = "h-9 rounded-md border border-input bg-white px-2 text-sm";
+const SAMPLE = [
+  ["Name", "Email", "Membership ID", "Role", "Institution"],
+  ["Ayesha Example", "ayesha@example.com", "", "Participant", "Example Medical College"],
+  ["Bilal Example", "", "MSAP-F2-0000/2026", "Organizing Committee", ""],
+  ["Sara Example", "sara@example.com", "", "Activity Coordinator", "Example Dental College"],
+];
 const inForce = (p: Person) => Boolean(p.certificate && !p.certificate.cancelledAt);
 const onError = (e: { message: string }) => toast.error(e.message);
 
@@ -44,7 +50,7 @@ export default function AdminCertificates() {
   const d = query.data;
   return (
     <div className="space-y-5 py-6">
-      <Link href="/admin/activities" className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#106E5B] hover:underline"><ArrowLeft className="h-4 w-4" aria-hidden /> Activities</Link>
+      <Link href="/admin/certificates" className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#106E5B] hover:underline"><ArrowLeft className="h-4 w-4" aria-hidden /> Certificates</Link>
       {query.error && <p role="alert" className="text-sm text-red-700">{query.error.message}</p>}
       {query.isLoading && <div className="h-64 animate-pulse rounded-xl bg-white" />}
       {d && <Page data={d} mayEdit={mayEdit} />}
@@ -205,7 +211,7 @@ function AddPeople({ activityId, listed, onClose, onAdded }: { activityId: numbe
           </TabsContent>
           <TabsContent value="list" className="space-y-3">
             <p className="text-sm text-[#5D7086]">Columns: Name, Email, Membership ID, Role, Institution. Only the name is needed. A row without a role is added as {CERTIFICATE_ROLES[role].toLowerCase()}. A membership ID or a member&apos;s email puts the certificate on their record.</p>
-            <SpreadsheetInput text={text} onText={(t) => { setText(t); check.reset(); }} onCheck={(t) => check.mutate({ activityId, role, text: t })} checking={check.isPending} label="List of people" />
+            <SpreadsheetInput text={text} onText={(t) => { setText(t); check.reset(); }} onCheck={(t) => check.mutate({ activityId, role, text: t })} checking={check.isPending} label="List of people" sample={{ name: "sample-certificate-list", rows: SAMPLE }} />
             {lines.length > 0 && (
               <>
                 <p className="text-sm font-semibold text-[#1B355E]" role="status">{good.length} ready, {good.filter((l) => l.member).length} of them members. {lines.length - good.length ? `${lines.length - good.length} will be skipped.` : ""}</p>

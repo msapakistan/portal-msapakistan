@@ -23,6 +23,7 @@ import { requestsWhere } from "./services/memberEditRequestService";
 import { listNationalOfficials } from "./services/nationalOfficialService";
 import { delegationOf, openAssembly } from "./services/ngaDelegationService";
 import { officialAccess } from "./config/modulePermissionService";
+import { formsWaiting } from "./activityFormsRouter";
 import * as db from "./db";
 
 export type AttentionItem = {
@@ -121,6 +122,7 @@ export const attentionRouter = router({
       const t = assets.travelStats();
       add({ key: "travel", label: "Travel requests", count: t.submitted, detail: "Waiting for a decision", path: "/admin/travel" });
     }
+    (await formsWaiting(user)).forEach(add);
     return items;
   }),
 });

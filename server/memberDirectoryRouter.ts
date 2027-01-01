@@ -8,6 +8,7 @@ import * as accounts from "./services/memberAccountService";
 import { MEMBERSHIP_ID_EXAMPLE, MEMBERSHIP_ID_FORMAT } from "@shared/localCouncils";
 import { pakistanDay } from "@shared/letterTerms";
 import { councilFor, councilName, membershipIdIssuer } from "./services/localCouncilService";
+import { letterTermFor } from "./services/letterDesignService";
 import * as notices from "./services/memberNoticeService";
 
 const staff = officialModuleProcedure("members");
@@ -53,6 +54,7 @@ export const adminMemberDirectoryRouter = router({
       const user = accounts.findUserById(row.id)!;
       return {
         ...row,
+        term: row.joinDate ? letterTermFor(new Date(row.joinDate)).name : null,
         access: user.passwordHash || user.loginMethod === "google" ? "joined" as const : user.setupTokenHash ? "invited" as const : "not-invited" as const,
         lastSignedIn: user.lastSignedIn ?? null,
         canEmail: notices.canEmailMember(user),

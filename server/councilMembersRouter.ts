@@ -8,6 +8,7 @@ import { logAuditForUser } from "./config/auditService";
 import { applyMemberEdit, editableFields } from "./memberDirectoryRouter";
 import { councilFor, councilName, listCouncils } from "./services/localCouncilService";
 import * as accounts from "./services/memberAccountService";
+import { letterTermFor } from "./services/letterDesignService";
 import * as requests from "./services/memberEditRequestService";
 import * as delegations from "./services/ngaDelegationService";
 import { memberRecord, recordFile } from "./services/memberRecordService";
@@ -135,7 +136,7 @@ export const councilMembersRouter = router({
     return {
       mayRequest: canStartEdit(ctx.user),
       council: { name: councilName(ctx.council), short: ctx.council.short, code: ctx.council.code },
-      members: accounts.listMembersForBulkEdit().filter((m) => ours(m.localCouncil ?? m.institution)),
+      members: accounts.listMembersForBulkEdit().filter((m) => ours(m.localCouncil ?? m.institution)).map((m) => ({ ...m, term: m.joinDate ? letterTermFor(new Date(m.joinDate)).name : null })),
       requests: requests.requestsWhere((r) => r.council === ctx.council.institute).map(withMember),
     };
   }),

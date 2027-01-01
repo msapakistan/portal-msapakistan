@@ -7,6 +7,7 @@ import { isNationalOfficial } from "@shared/councilProfile";
 import { NATIONAL_GROUPS, type NationalGroup, type NationalOfficial } from "@shared/nationalOfficials";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { AccessDenied } from "@/components/AccessDenied";
+import { councilsOf, CouncilSelect, inTerm, termsOf, TermSelect } from "@/components/TermCouncil";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -19,14 +20,14 @@ export default function AdminNationalOfficials() {
   const allowed = isNationalOfficial(user);
   const canEdit = hasFullAccess(user);
   const query = trpc.admin.nationalOfficials.list.useQuery(undefined, { enabled: allowed });
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(""), [term, setTerm] = useState(""), [council, setCouncil] = useState("");
   const [editing, setEditing] = useState<NationalOfficial | "new" | null>(null);
 
   if (loading) return null;
   if (!allowed) return <AccessDenied />;
   const all = query.data?.officials ?? [];
   const find = search.trim().toLowerCase();
-  const shown = all.filter((o) => `${o.term} ${o.group} ${o.name} ${o.position} ${o.council}`.toLowerCase().includes(find));
+  const shown = all.filter((o) => inTerm(o.term, term) && (!council || o.council === council) && `${o.term} ${o.group} ${o.name} ${o.position} ${o.council}`.toLowerCase().includes(find));
   const terms = Array.from(new Set(shown.map((o) => o.term)));
 
   return (
@@ -43,7 +44,11 @@ export default function AdminNationalOfficials() {
           </div>
         )}
       </div>
-      <Input aria-label="Search national officials" placeholder="Search by name, position or term" value={search} onChange={(e) => setSearch(e.target.value)} className="max-w-sm" />
+      <div className="flex flex-wrap gap-2">
+        <Input aria-label="Search national officials" placeholder="Search by name or position" value={search} onChange={(e) => setSearch(e.target.value)} className="w-full bg-white sm:w-72" />
+        <TermSelect terms={termsOf(all.map((o) => o.term))} value={term} onChange={setTerm} />
+        <CouncilSelect councils={councilsOf(all.map((o) => o.council))} value={council} onChange={setCouncil} />
+      </div>
       {query.error && <p role="alert" className="text-sm text-red-700">{query.error.message}</p>}
       {query.isLoading && <div className="h-64 animate-pulse rounded-xl bg-white" />}
       {query.data && !shown.length && <p className="rounded-xl border border-[#D9E4E1] bg-white p-8 text-center text-sm text-[#5D7086]">{all.length ? "No official matches." : "No officials recorded yet."}</p>}
