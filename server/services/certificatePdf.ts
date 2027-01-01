@@ -1,20 +1,23 @@
-/** Draws an activity certificate: A4 landscape, in the 2025-26 design. Coordinates are a 2000 x 1414 grid. */
+/** Draws an activity certificate: A4 landscape. Coordinates are a 2000 x 1414 grid. The 2025-26 page is here, the committee designs in certificateArt.ts. */
 import fs from "fs";
 import path from "path";
 import PDFDocument from "pdfkit";
 import QRCode from "qrcode";
 import { COMMITTEES } from "@shared/activities";
-import type { CertificateWording } from "@shared/certificates";
+import type { CertificateRole, CertificateStyle, CertificateWording } from "@shared/certificates";
+import { drawCommitteeDesign } from "./certificateArt";
 import { MSAP_ASSETS_DIR } from "./documentService";
 import { EMBLEM_BOX, LOGO_BOX, LOGO_PATHS } from "./letterArt";
 
 const PAGE: [number, number] = [841.89, 595.28];
 const W = 2000, H = 1414, K = PAGE[0] / W;
 const NAVY = "#02375A", TEAL = "#1CA6A8", INK = "#1B355E", LINE = "#93A9B9";
-const FONTS = { title: "Almendra-Bold", name: "Italianno-Regular", text: "Fraunces-Light", bold: "Fraunces-Bold", caps: "NotoSerif-Regular", capsBold: "NotoSerif-Bold" };
-type FontKey = keyof typeof FONTS;
+const FONTS = { title: "Almendra-Bold", name: "Italianno-Regular", text: "Fraunces-Light", bold: "Fraunces-Bold", caps: "NotoSerif-Regular", capsBold: "NotoSerif-Bold", head: "BebasNeue-Regular", sans: "NunitoSans-Medium", sansBold: "NunitoSans-ExtraBold" };
+export type FontKey = keyof typeof FONTS;
 
 export type CertificateContent = {
+  role: CertificateRole;
+  style: CertificateStyle;
   /** Null on a preview. */
   number: string | null;
   verifyUrl: string | null;
@@ -27,6 +30,20 @@ export type CertificateContent = {
   background: Buffer | null;
 };
 
+export type Pen = {
+  doc: PDFKit.PDFDocument;
+  c: CertificateContent;
+  put: (t: string, x: number, y: number, font: FontKey, size: number, colour: string, spacing?: number) => void;
+  centred: (t: string, cx: number, y: number, font: FontKey, size: number, colour: string, spacing?: number) => void;
+  fit: (t: string, font: FontKey, size: number, width: number, least: number) => number;
+  widthOf: (t: string, font: FontKey, size: number, spacing?: number) => number;
+  fade: (x1: number, y1: number, x2: number, y2: number, ...stops: Array<[number, string, number?]>) => PDFKit.Mixins.ColorValue;
+  logo: (x: number, y: number, width: number) => void;
+  qr: (x: number, y: number, side: number, colour: string) => void;
+  sentence: (o: { x: number; y: number; width: number; height: number; size: number; centre: boolean; text: FontKey; bold: FontKey; colour: string; boldColour?: string }) => void;
+  signatures: (o: { places: number[]; width: number; y: number; name: FontKey; nameSize: number; text: FontKey; colour: string; nameColour: string; line: string; thick: number; last: number }) => void;
+};
+
 export async function renderCertificatePdf(c: CertificateContent): Promise<Buffer> {
   const doc = new PDFDocument({ size: PAGE, margin: 0, info: { Title: `Certificate - ${c.name}`, Author: "MSA-Pakistan", Subject: "Activity certificate" } });
   const chunks: Buffer[] = [];
@@ -36,8 +53,9 @@ export async function renderCertificatePdf(c: CertificateContent): Promise<Buffe
     doc.on("error", reject);
   });
   for (const [key, file] of Object.entries(FONTS)) {
-    const found = path.join(MSAP_ASSETS_DIR, "certificate-fonts", `${file}.ttf`);
-    doc.registerFont(key, fs.existsSync(found) ? found : key.toLowerCase().includes("bold") || key === "title" ? "Times-Bold" : "Times-Roman");
+    const found = path.join(MSAP_ASSETS_DIR, file.startsWith("Nunito") ? "letter-fonts" : "certificate-fonts", `${file}.ttf`);
+    const plain = key.startsWith("sans") || key === "head" ? ["Helvetica", "Helvetica-Bold"] : ["Times-Roman", "Times-Bold"];
+    doc.registerFont(key, fs.existsSync(found) ? found : plain[/bold|title|head/i.test(key) ? 1 : 0]);
   }
   const widthOf = (t: string, font: FontKey, size: number, spacing = 0) => doc.font(font).fontSize(size).widthOfString(t, { characterSpacing: spacing });
   const put = (t: string, x: number, y: number, font: FontKey, size: number, colour: string, spacing = 0) =>
@@ -54,7 +72,70 @@ export async function renderCertificatePdf(c: CertificateContent): Promise<Buffe
     return g;
   };
 
+  const logo = (x: number, y: number, width: number) => {
+    doc.save().translate(x, y).scale(width / LOGO_BOX.w).translate(-LOGO_BOX.x, -LOGO_BOX.y);
+    for (const [colour, d] of LOGO_PATHS) doc.path(d).fill(colour);
+    doc.restore();
+  };
+  const qr = (x: number, y: number, side: number, colour: string) => {
+    if (!c.verifyUrl) return;
+    const code = QRCode.create(c.verifyUrl, { errorCorrectionLevel: "M" }).modules, m = side / code.size;
+    for (let r = 0; r < code.size; r++) for (let i = 0; i < code.size; i++) if (code.get(r, i)) doc.rect(x + i * m, y + r * m, m * 1.03, m * 1.03);
+    doc.fill(colour);
+  };
+  /** The sentence in as many lines as fit the height; the title and the councils print bold. */
+  const sentence = (o: { x: number; y: number; width: number; height: number; size: number; centre: boolean; text: FontKey; bold: FontKey; colour: string; boldColour?: string }) => {
+    const words: Array<{ t: string; bold: boolean; glued: boolean }> = [];
+    let glued = false;
+    for (const piece of c.sentence) {
+      for (const bit of piece.t.split(/(\s+)/)) {
+        if (!bit) continue;
+        if (/^\s+$/.test(bit)) { glued = false; continue; }
+        words.push({ t: bit, bold: piece.bold, glued });
+        glued = true;
+      }
+    }
+    const wrap = (size: number) => {
+      const gap = widthOf(" ", o.text, size);
+      const lines: Array<{ items: Array<{ t: string; bold: boolean; x: number }>; w: number }> = [{ items: [], w: 0 }];
+      for (let i = 0; i < words.length;) {
+        const group = [words[i++]];
+        while (i < words.length && words[i].glued) group.push(words[i++]);
+        const widths = group.map((g) => widthOf(g.t, g.bold ? o.bold : o.text, size));
+        const total = widths.reduce((a, b) => a + b, 0);
+        let at = lines[lines.length - 1];
+        if (at.items.length && at.w + gap + total > o.width) lines.push((at = { items: [], w: 0 }));
+        let x = at.items.length ? at.w + gap : 0;
+        group.forEach((g, n) => { at.items.push({ ...g, x }); x += widths[n]; });
+        at.w = x;
+      }
+      return lines;
+    };
+    let size = o.size;
+    while (size > 20 && wrap(size).length * size * 1.3 > o.height) size -= 1;
+    wrap(size).forEach((l, i) => l.items.forEach((w) => put(w.t, (o.centre ? o.x - l.w / 2 : o.x) + w.x, o.y + i * size * 1.3, w.bold ? o.bold : o.text, size, (w.bold && o.boldColour) || o.colour)));
+  };
+  const signatures = (o: { places: number[]; width: number; y: number; name: FontKey; nameSize: number; text: FontKey; colour: string; nameColour: string; line: string; thick: number; last: number }) => {
+    c.signatories.slice(0, 3).forEach((s, i) => {
+      const cx = o.places[i];
+      if (s.stamp) doc.image(s.stamp, cx - 96, o.y - 129, { fit: [150, 150], align: "center", valign: "center" });
+      if (s.signature) doc.image(s.signature, cx - 120, o.y - 122, { fit: [240, 130], align: "center", valign: "bottom" });
+      doc.rect(cx - o.width / 2, o.y, o.width, o.thick).fill(o.line);
+      centred(s.name, cx, o.y + 48 + o.thick, o.name, fit(s.name, o.name, o.nameSize, o.width + 30, 20), o.nameColour);
+      let row = "", y = o.y + 89 + o.thick;
+      for (const word of s.title.split(/\s+/)) {
+        if (row && widthOf(`${row} ${word}`, o.text, 25) > o.width + 10) { centred(row, cx, y, o.text, 25, o.colour); y += 33; row = word; } else row = row ? `${row} ${word}` : word;
+      }
+      if (row && y < o.last) centred(row, cx, y, o.text, 25, o.colour);
+    });
+  };
+
   doc.scale(K);
+  if (!c.background && c.style === "committee") {
+    drawCommitteeDesign({ doc, c, put, centred, fit, widthOf, fade, logo, qr, sentence, signatures });
+    doc.end();
+    return done;
+  }
   if (c.background) {
     doc.image(c.background, 0, 0, { width: W, height: H });
   } else {
@@ -75,16 +156,11 @@ export async function renderCertificatePdf(c: CertificateContent): Promise<Buffe
     }
   }
 
-  doc.save().translate(835, 62).scale(330 / LOGO_BOX.w).translate(-LOGO_BOX.x, -LOGO_BOX.y);
-  for (const [colour, d] of LOGO_PATHS) doc.path(d).fill(colour);
-  doc.restore();
+  logo(835, 62, 330);
 
   put(`ID: ${c.number ?? "given when issued"}`, 40, 96, "text", 32, NAVY);
   if (c.verifyUrl) {
-    const qr = QRCode.create(c.verifyUrl, { errorCorrectionLevel: "M" }).modules;
-    const size = 150, x = 40, y = 122, m = size / qr.size;
-    for (let r = 0; r < qr.size; r++) for (let i = 0; i < qr.size; i++) if (qr.get(r, i)) doc.rect(x + i * m, y + r * m, m * 1.03, m * 1.03);
-    doc.fill(NAVY);
+    qr(40, 122, 150, NAVY);
     put("Scan to verify", 40, 300, "text", 22, NAVY);
   }
 
@@ -102,55 +178,8 @@ export async function renderCertificatePdf(c: CertificateContent): Promise<Buffe
   centred(c.name, 1000, 730, "name", nameSize, INK);
   doc.rect(382, 791, 1236, 7).fill(LINE);
 
-  // ---------- The sentence, in up to four lines ----------
-  const words: Array<{ t: string; bold: boolean; glued: boolean }> = [];
-  let glued = false;
-  for (const piece of c.sentence) {
-    for (const bit of piece.t.split(/(\s+)/)) {
-      if (!bit) continue;
-      if (/^\s+$/.test(bit)) { glued = false; continue; }
-      words.push({ t: bit, bold: piece.bold, glued });
-      glued = true;
-    }
-  }
-  const wrap = (size: number) => {
-    const gap = widthOf(" ", "text", size);
-    const lines: Array<{ items: Array<{ t: string; bold: boolean; x: number }>; w: number }> = [{ items: [], w: 0 }];
-    for (let i = 0; i < words.length;) {
-      const group = [words[i++]];
-      while (i < words.length && words[i].glued) group.push(words[i++]);
-      const widths = group.map((g) => widthOf(g.t, g.bold ? "bold" : "text", size));
-      const total = widths.reduce((a, b) => a + b, 0);
-      let at = lines[lines.length - 1];
-      if (at.items.length && at.w + gap + total > 1690) lines.push((at = { items: [], w: 0 }));
-      let x = at.items.length ? at.w + gap : 0;
-      group.forEach((g, n) => { at.items.push({ ...g, x }); x += widths[n]; });
-      at.w = x;
-    }
-    return lines;
-  };
-  let size = 41;
-  while (size > 22 && wrap(size).length * size * 1.27 > 165) size -= 1;
-  const lines = wrap(size);
-  lines.forEach((l, i) => l.items.forEach((w) => put(w.t, 1000 - l.w / 2 + w.x, 852 + i * size * 1.27, w.bold ? "bold" : "text", size, NAVY)));
-
-  // ---------- Signatures ----------
-  const places = { 1: [1000], 2: [581, 1419], 3: [500, 1000, 1500] }[c.signatories.length] ?? [];
-  c.signatories.slice(0, 3).forEach((s, i) => {
-    const cx = places[i];
-    const width = c.signatories.length === 3 ? 360 : 398;
-    if (s.stamp) doc.image(s.stamp, cx - 96, 1003, { fit: [150, 150], align: "center", valign: "center" });
-    if (s.signature) doc.image(s.signature, cx - 100, 1010, { fit: [240, 130], align: "center", valign: "bottom" });
-    doc.rect(cx - width / 2, 1132, width, 7).fill(LINE);
-    centred(s.name, cx, 1187, "capsBold", fit(s.name, "capsBold", 42, width + 40, 24), TEAL);
-    const rows = doc.font("text").fontSize(26);
-    let row = "", y = 1235;
-    for (const word of s.title.split(/\s+/)) {
-      if (row && rows.widthOfString(`${row} ${word}`) > width + 10) { centred(row, cx, y, "text", 26, NAVY); y += 34; row = word; } else row = row ? `${row} ${word}` : word;
-      doc.font("text").fontSize(26);
-    }
-    if (row && y < 1310) centred(row, cx, y, "text", 26, NAVY);
-  });
+  sentence({ x: 1000, y: 852, width: 1690, height: 168, size: 41, centre: true, text: "text", bold: "bold", colour: NAVY });
+  signatures({ places: { 1: [1000], 2: [581, 1419], 3: [500, 1000, 1500] }[c.signatories.length] ?? [], width: c.signatories.length === 3 ? 360 : 398, y: 1132, name: "capsBold", nameSize: 42, text: "text", colour: NAVY, nameColour: TEAL, line: LINE, thick: 7, last: 1310 });
 
   centred(`Issued : ${c.issuedOn.toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Asia/Karachi" })}`, 1000, 1357, "text", 34, NAVY);
   if (c.committee && Object.hasOwn(COMMITTEES, c.committee)) {

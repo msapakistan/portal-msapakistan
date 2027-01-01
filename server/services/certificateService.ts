@@ -99,18 +99,18 @@ const SAMPLE = {
   startDate: new Date("2026-04-17T00:00:00Z"), endDate: null, metadata: { localCouncils: ["MSA-Pakistan KEMU LC", "MSA-Pakistan RMU LC"] },
 };
 /** The design as the editor has it, with made-up details. */
-export async function drawSample(design: CertificateDesign, mayUse: string[], role: CertificateRole = "participant"): Promise<Buffer> {
+export async function drawSample(design: CertificateDesign, mayUse: string[], role: CertificateRole = "participant", committee: string | null = SAMPLE.standingCommittee): Promise<Buffer> {
   if (picturesOf(design).some((p) => !p.startsWith("data:") && !mayUse.includes(p))) throw new CertificateError("A picture in this design is missing. Please add it again.");
   try {
     return await renderCertificatePdf({
-      number: null, verifyUrl: null, name: "Ayesha Khan", wording: design.wording[role], sentence: certificateSentence(SAMPLE, design.wording[role].opening),
-      committee: SAMPLE.standingCommittee, issuedOn: new Date(), signatories: await withPictures(design.signatories), background: await bytes(design.background),
+      role, style: design.style ?? "classic", number: certificateNumber(0, role, committee, 2026), verifyUrl: `${portalBaseUrl()}/verify?c=sample&t=sample`,
+      name: "Ayesha Khan", wording: design.wording[role], sentence: certificateSentence({ ...SAMPLE, standingCommittee: committee }, design.wording[role].opening), committee, issuedOn: new Date(), signatories: await withPictures(design.signatories), background: await bytes(design.background),
     });
   } catch {
     throw new CertificateError("One of the pictures can't be used. Try saving it again as PNG.");
   }
 }
-export const sampleFor = (termId: number, design: CertificateDesign, role: CertificateRole) => drawSample(design, picturesOf(certificateDesign(termId)), role);
+export const sampleFor = (termId: number, design: CertificateDesign, role: CertificateRole, committee: string | null) => drawSample(design, picturesOf(certificateDesign(termId)), role, committee);
 
 export const nameOfRow = (row: ParticipantRow): string => (row.userId ? accounts.findUserById(row.userId)?.name : detailsOf(row).name)?.trim() || "";
 export const emailOfRow = (row: ParticipantRow): string | null => (row.userId ? accounts.findUserById(row.userId)?.email : detailsOf(row).email) || null;
@@ -126,6 +126,7 @@ export async function drawCertificate(activity: ActivityRecord, row: Participant
   const wording = design.wording[certificateRole(row.role)];
   const lead = leadOf(activity);
   return renderCertificatePdf({
+    role: certificateRole(row.role), style: design.style ?? "classic",
     number: live?.number ?? null,
     verifyUrl: live ? `${portalBaseUrl()}/verify?c=${encodeURIComponent(live.number)}&t=${live.token}` : null,
     name: live?.name ?? nameOfRow(row),
@@ -143,14 +144,20 @@ export const newCertificate = (row: ParticipantRow, activity: ActivityRecord, is
 
 /** The certificate a number and its code belong to, cancelled ones included; null when they don't match. */
 export async function findCertificate(number: string, token: string) {
+  const found = await certificateByNumber(number);
+  if (!found) return null;
+  const a = Buffer.from(found.certificate.token), b = Buffer.from(token);
+  return a.length === b.length && timingSafeEqual(a, b) ? found : null;
+}
+
+/** By the printed number alone: enough to compare with the paper, not to download it. */
+export async function certificateByNumber(number: string) {
   const id = certificateRowId(number);
   const db = getDb();
   if (!id || !db) return null;
   const [row] = await db.select().from(activityParticipants).where(eq(activityParticipants.id, id)).limit(1);
   const certificate = row && detailsOf(row).certificate;
   if (!certificate || certificate.number !== number.trim().toUpperCase()) return null;
-  const a = Buffer.from(certificate.token), b = Buffer.from(token);
-  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
   const [activity] = await db.select().from(activities).where(eq(activities.id, row.activityId)).limit(1);
   return activity ? { row, activity, certificate } : null;
 }

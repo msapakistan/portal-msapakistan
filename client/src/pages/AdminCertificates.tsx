@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import type { inferRouterOutputs } from "@trpc/server";
 import { CERTIFICATE_ROLE_IDS, CERTIFICATE_ROLES, signatorySchema, type CertificateRole, type Signatory } from "@shared/certificates";
 import type { AppRouter } from "../../../server/routers";
+import { ExportLinks } from "@/components/CertificateExport";
 import LetterPreview from "@/components/LetterPreview";
 import { showDate } from "@/components/MemberProfileSheet";
 import { EMPTY_SIGNATORY, SignatoryFields } from "@/components/SignatoryFields";
@@ -86,6 +87,7 @@ function Page({ data: d, mayEdit }: { data: Data; mayEdit: boolean }) {
           <p className="text-sm text-[#5D7086]">People and certificates{d.activity.when ? `, held ${d.activity.when}` : ""}. Signed by the {d.term.name} officials.</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {mayEdit && d.people.some(inForce) && <ExportLinks query={`activity=${activityId}`} files={d.term.ready ? d.people.filter(inForce).length : 0} />}
           {d.mayDesign && <Button variant="outline" asChild><Link href="/admin/certificate-design">Design and signatures</Link></Button>}
           {mayEdit && <Button className={primary} onClick={() => setAdding(true)}><Plus className="mr-1 h-4 w-4" aria-hidden /> Add people</Button>}
         </div>

@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { ArrowLeft, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { CERTIFICATE_ROLE_IDS, CERTIFICATE_ROLES, certificateDesignSchema, type CertificateDesign, type CertificateRole } from "@shared/certificates";
+import { CERTIFICATE_ROLE_IDS, CERTIFICATE_ROLES, CERTIFICATE_STYLES, certificateDesignSchema, type CertificateDesign, type CertificateRole, type CertificateStyle } from "@shared/certificates";
+import { COMMITTEE_IDS } from "@shared/activities";
 import { canEditLetter } from "@shared/letterAccess";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { AccessDenied } from "@/components/AccessDenied";
@@ -12,6 +13,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { trpc } from "@/lib/trpc";
+
+type CommitteeId = (typeof COMMITTEE_IDS)[number];
 
 /** Each term's certificate: who signs it, the wording, and its own artwork if it has any. */
 export default function AdminCertificateDesign() {
@@ -35,7 +38,7 @@ export default function AdminCertificateDesign() {
           <div className="flex flex-wrap gap-2" role="group" aria-label="Term">
             {d.terms.map((t) => <Button key={t.id} size="sm" variant="outline" aria-pressed={t.id === d.termId} className={t.id === d.termId ? "border-[#138A73] bg-[#E7F4F0] hover:bg-[#E7F4F0]" : ""} onClick={() => setTermId(t.id)}>{t.name}{t.ready ? "" : " (not ready)"}</Button>)}
           </div>
-          <Editor key={d.termId} termId={d.termId} term={d.terms.find((t) => t.id === d.termId)?.name ?? ""} saved={d.saved} start={{ signatories: d.fromLetter.length ? d.fromLetter : [EMPTY_SIGNATORY], background: null, wording: d.wording }} copied={!d.saved && d.fromLetter.length > 0} />
+          <Editor key={d.termId} termId={d.termId} term={d.terms.find((t) => t.id === d.termId)?.name ?? ""} saved={d.saved} start={{ signatories: d.fromLetter.length ? d.fromLetter : [EMPTY_SIGNATORY], background: null, wording: d.wording, style: d.style }} copied={!d.saved && d.fromLetter.length > 0} />
         </>
       )}
     </div>
@@ -46,6 +49,8 @@ function Editor({ termId, term, saved, start, copied }: { termId: number; term: 
   const utils = trpc.useUtils();
   const [draft, setDraft] = useState<CertificateDesign>(saved ?? start);
   const [role, setRole] = useState<CertificateRole>("participant");
+  const [committee, setCommittee] = useState<CommitteeId | "">("SCOPH");
+  const style = draft.style ?? "classic";
   const [pdf, setPdf] = useState<string | null>(null);
   const sample = trpc.admin.activities.certificates.sample.useMutation({ onSuccess: setPdf });
   const save = trpc.admin.activities.certificates.saveDesign.useMutation({
@@ -56,15 +61,26 @@ function Editor({ termId, term, saved, start, copied }: { termId: number; term: 
   useEffect(() => {
     if (!checked.success) return;
     const design = checked.data;
-    const timer = setTimeout(() => sample.mutate({ termId, design, role }), 500);
+    const timer = setTimeout(() => sample.mutate({ termId, design, role, committee: committee || null }), 500);
     return () => clearTimeout(timer);
-  }, [draft, role, termId]);
+  }, [draft, role, committee, termId]);
   const setSigner = (i: number, s: CertificateDesign["signatories"][number]) => setDraft((d) => ({ ...d, signatories: d.signatories.map((x, n) => (n === i ? s : x)) }));
   const box = "space-y-3 rounded-xl border border-[#D9E4E1] bg-white p-5";
   return (
     <div className="grid gap-5 xl:grid-cols-2 xl:items-start">
       <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); if (!checked.success) return void toast.error(checked.error.issues[0].message); save.mutate({ termId, design: checked.data }); }}>
         {copied && <p className="rounded-lg bg-[#E7F4F0] p-3 text-sm text-[#1B355E]">These are the officials from the {term} membership letter. Check them, then save.</p>}
+        <section className={box}>
+          <h2 className="font-bold text-[#1B355E]">Design</h2>
+          <div className="space-y-2" role="radiogroup" aria-label="Design">
+            {(Object.keys(CERTIFICATE_STYLES) as CertificateStyle[]).map((s) => (
+              <label key={s} className={`flex cursor-pointer items-center gap-3 rounded-lg border p-3 text-sm font-semibold text-[#1B355E] ${style === s ? "border-[#138A73] bg-[#E7F4F0]" : "border-[#D9E4E1]"}`}>
+                <input type="radio" name="certificate-style" className="accent-[#106E5B]" checked={style === s} onChange={() => setDraft((d) => ({ ...d, style: s }))} /> {CERTIFICATE_STYLES[s]}
+              </label>
+            ))}
+          </div>
+          <p className="text-xs text-[#5D7086]">The committee designs take the colour and name of the activity's standing committee.</p>
+        </section>
         <section className={box}>
           <h2 className="font-bold text-[#1B355E]">Signatories</h2>
           {draft.signatories.map((s, i) => (
@@ -96,7 +112,11 @@ function Editor({ termId, term, saved, start, copied }: { termId: number; term: 
         <div className="flex justify-end"><Button type="submit" disabled={save.isPending} className="bg-[#138A73] text-white hover:bg-[#106E5B]">{save.isPending ? "Saving…" : `Save for ${term}`}</Button></div>
       </form>
       <div className="space-y-3 xl:sticky xl:top-20">
-        <div className="flex flex-wrap gap-2">{CERTIFICATE_ROLE_IDS.map((r) => <Button key={r} size="sm" variant="outline" aria-pressed={role === r} className={role === r ? "border-[#138A73] bg-[#E7F4F0] hover:bg-[#E7F4F0]" : ""} onClick={() => setRole(r)}>{CERTIFICATE_ROLES[r]}</Button>)}</div>
+        <div className="flex flex-wrap gap-2">{CERTIFICATE_ROLE_IDS.map((r) => <Button key={r} size="sm" variant="outline" aria-pressed={role === r} className={role === r ? "border-[#138A73] bg-[#E7F4F0] hover:bg-[#E7F4F0]" : ""} onClick={() => setRole(r)}>{CERTIFICATE_ROLES[r]}</Button>)}
+          <select aria-label="Committee on the preview" className="h-8 rounded-md border border-input bg-white px-2 text-sm" value={committee} onChange={(e) => setCommittee(e.target.value as CommitteeId | "")}>
+            {COMMITTEE_IDS.map((c) => <option key={c} value={c}>{c}</option>)}
+            <option value="">No committee</option>
+          </select></div>
         <LetterPreview pdf={pdf} busy={sample.isPending} label="certificate" landscape />
         {!checked.success && <p className="text-sm text-amber-800">{checked.error.issues[0].message} to see the preview.</p>}
         {sample.error && <p role="alert" className="text-sm text-red-700">{sample.error.message}</p>}

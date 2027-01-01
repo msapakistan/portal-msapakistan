@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { certificateList, zip, type ExportEntry } from "./certificateExport";
 import { certificateNumber, certificateRole, certificateRowId, certificateSentence, DEFAULT_WORDING, type CertificateDesign } from "../shared/certificates";
 import type { OfficialPosition } from "../shared/officialPositions";
 import type { TrpcContext } from "./_core/context";
@@ -61,7 +62,39 @@ describe("activity certificates", () => {
     await as("official", "president").admin.activities.certificates.saveDesign({ termId, design: { ...design, signatories: [{ ...design.signatories[0], signature: key }] } });
     await expect(as("superadmin").admin.activities.certificates.sample({ termId: 4, role: "participant", design: { ...design, background: key } })).rejects.toMatchObject({ code: "BAD_REQUEST" });
     const pdf = await as("superadmin").admin.activities.certificates.sample({ termId, role: "coordinator", design: { ...design, background: null } });
+    for (const r of ["coordinator", "committee", "participant"] as const) for (const committee of ["SCOWA", null] as const) {
+      const made = await as("superadmin").admin.activities.certificates.sample({ termId, role: r, committee, design: { ...design, style: "committee" } });
+      expect(Buffer.from(made, "base64").subarray(0, 5).toString()).toBe("%PDF-");
+    }
     expect(Buffer.from(pdf, "base64").subarray(0, 5).toString()).toBe("%PDF-");
     await expect(as("superadmin").admin.activities.certificates.sample({ termId, role: "participant", design: { ...design, background: "data:image/png;base64,AAAA" } })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+});
+
+describe("certificate export", () => {
+  const entry = (id: number, name: string, cancelledAt: string | null = null) => ({
+    activity: { ...activity, id: 1, startDate: new Date("2026-04-17"), endDate: null, createdAt: new Date() }, row: { id, role: "participant", activityId: 1 },
+    certificate: { number: certificateNumber(id, "participant", "SCOPH", 2026), token: "secret-token", name, issuedAt: "2026-05-01T20:00:00Z", issuedBy: "x", cancelledAt, emailedAt: null },
+  }) as unknown as ExportEntry;
+
+  it("lists what the website shows, without codes, and is safe to open in a spreadsheet", () => {
+    const text = certificateList([entry(1, '=HYPERLINK("x")'), entry(2, "Ayesha, Khan", "2026-06-01T00:00:00Z")]);
+    const [head, first, second] = text.slice(1).split("\r\n");
+    expect(head).toContain('"Reference Number"');
+    expect(first).toContain(`"'=HYPERLINK(""x"")"`);
+    expect(first).toContain('"2026-05-02"');
+    expect(second).toContain('"Ayesha, Khan"');
+    expect(second).toContain('"Revoked"');
+    expect(text).not.toContain("secret-token");
+  });
+
+  it("writes a ZIP with an index of its files", async () => {
+    const chunks: Buffer[] = [];
+    const files = async function* () { yield { name: "a.csv", data: Buffer.from("h\u00e9llo") }; yield { name: "pdf/b.pdf", data: Buffer.alloc(70_000, 7) }; };
+    for await (const c of zip(files())) chunks.push(c);
+    const all = Buffer.concat(chunks);
+    // The end record points at the directory, and the directory at each file.
+    const end = all.subarray(-22), at = end.readUInt32LE(16);
+    expect([end.readUInt32LE(0), end.readUInt16LE(10), all.readUInt32LE(at), all.readUInt32LE(all.readUInt32LE(at + 42))]).toEqual([0x06054b50, 2, 0x02014b50, 0x04034b50]);
   });
 });

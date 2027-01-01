@@ -3,7 +3,10 @@ import { MSAPLogo } from "@/components/MSAPLogo";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { CheckCircle2, Loader2, ShieldCheck, ShieldX } from "lucide-react";
-import { useSearch } from "wouter";
+import { useState } from "react";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Link, useLocation, useSearch } from "wouter";
 
 /**
  * Public card verification (the URL encoded in the card's QR code).
@@ -21,9 +24,10 @@ export default function VerifyCard() {
     { retry: false, enabled: Boolean(membershipId && token) }
   );
 
-  if (number && token) return <VerifyCertificate number={number} token={token} />;
+  if (token !== "sample" && number) return <VerifyCertificate number={number} token={token || undefined} />;
+  if (!membershipId && !token) return <AskNumber />;
 
-  if (!membershipId || !token) {
+  if (token !== "sample" && (!membershipId || !token)) {
     return (
       <Shell>
         <ResultIcon tone="error">
@@ -43,9 +47,9 @@ export default function VerifyCard() {
         <ResultIcon tone="ok">
           <ShieldCheck className="h-10 w-10" />
         </ResultIcon>
-        <h1 className="mt-5 text-2xl font-extrabold tracking-tight text-[#1B355E]">This is a sample letter</h1>
+        <h1 className="mt-5 text-2xl font-extrabold tracking-tight text-[#1B355E]">This is a sample</h1>
         <p className="mt-2 text-sm text-[#5D7086]">
-          The QR code works. On a member's own letter or card it opens that member's record.
+          The QR code works. On a real letter, card or certificate it opens the official record.
         </p>
       </Shell>
     );
@@ -147,7 +151,7 @@ export default function VerifyCard() {
 }
 
 /** A certificate's own page: genuine or not, and the download for its holder. */
-function VerifyCertificate({ number, token }: { number: string; token: string }) {
+function VerifyCertificate({ number, token }: { number: string; token?: string }) {
   const { data: d, error, isLoading } = trpc.certificate.verify.useQuery({ number, token }, { retry: false });
   if (isLoading) return <Shell note="Certificate verification"><Loader2 className="mx-auto h-8 w-8 animate-spin text-[#106E5B]" /><h1 className="mt-5 text-2xl font-extrabold text-[#1B355E]">Checking the certificate…</h1></Shell>;
   const ok = d?.valid && !d.cancelled;
@@ -163,8 +167,26 @@ function VerifyCertificate({ number, token }: { number: string; token: string })
             <div key={k}><dt className="text-xs text-[#5D7086]">{k}</dt><dd className="break-words font-semibold text-[#1B355E]">{v}</dd></div>
           ))}
         </dl>
-      ) : <p className="mt-3 text-sm text-[#5D7086]">{error ? error.message : "The number and code don't match a certificate issued by MSA-Pakistan. Scan the QR code again, or ask the holder for the original."}</p>}
+      ) : <p className="mt-3 text-sm text-[#5D7086]">{error ? error.message : token ? "The number and code don't match a certificate issued by MSA-Pakistan. Scan the QR code again, or ask the holder for the original." : `No certificate has the number ${number}. Check that you typed it exactly as printed.`}</p>}
+      {ok && !token && <p className="mt-3 text-sm text-[#5D7086]">Compare the name, activity and date with the certificate you have.</p>}
+      {!d?.valid && !token && !error && <Button asChild variant="outline" className="mt-5"><Link href="/verify">Try another number</Link></Button>}
       {d?.valid && d.url && <Button asChild className="mt-5 bg-[#138A73] text-white hover:bg-[#106E5B]"><a href={d.url.replace("&inline=1", "")}>Download the certificate</a></Button>}
+    </Shell>
+  );
+}
+
+function AskNumber() {
+  const [, go] = useLocation();
+  const [number, setNumber] = useState("");
+  return (
+    <Shell note="Certificate verification">
+      <h1 className="text-2xl font-extrabold tracking-tight text-[#1B355E]">Verify a certificate</h1>
+      <p className="mt-2 text-sm text-[#5D7086]">Type the reference number printed on the certificate, or scan its QR code with your phone.</p>
+      <form className="mt-6 space-y-3 text-left" onSubmit={(e) => { e.preventDefault(); if (number.trim()) go(`/verify?c=${encodeURIComponent(number.trim().toUpperCase())}`); }}>
+        <Label htmlFor="certificate-number">Reference number</Label>
+        <Input id="certificate-number" value={number} onChange={(e) => setNumber(e.target.value)} placeholder="MSAP-P-PH-00020-26" maxLength={60} autoComplete="off" required />
+        <Button type="submit" className="w-full bg-[#138A73] text-white hover:bg-[#106E5B]">Verify</Button>
+      </form>
     </Shell>
   );
 }

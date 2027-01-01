@@ -2,7 +2,8 @@
 import { TRPCError } from "@trpc/server";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { CERTIFICATE_ROLE_IDS, CERTIFICATE_ROLES, certificateDesignSchema, certificateRole, certificateWhen, signatorySchema, type CertificateRole, type ParticipantDetails } from "@shared/certificates";
+import { CERTIFICATE_ROLE_IDS, CERTIFICATE_ROLES, certificateDesignSchema, certificateRole, certificateWhen, signatorySchema, startingStyle, type CertificateRole, type ParticipantDetails } from "@shared/certificates";
+import { COMMITTEE_IDS } from "@shared/activities";
 import { canEditLetter } from "@shared/letterAccess";
 import { activities, activityParticipants } from "../drizzle/schema.modules";
 import { officialModuleProcedure, rateLimitedProcedure, router } from "./_core/trpc";
@@ -14,6 +15,7 @@ import { queueCertificateEmail } from "./services/emailService";
 import { letterAssetUrl, letterDesignForEditing, savedLetterDesign } from "./services/letterDesignService";
 import { councilFor, councilName } from "./services/localCouncilService";
 import * as accounts from "./services/memberAccountService";
+import { EXPORT_PART, issuedCertificates, withPdf } from "./certificateExport";
 import { parseTable } from "./services/memberImport";
 import { emailsInLastDay, getInvitationSettings } from "./services/memberInvitationService";
 
@@ -150,6 +152,18 @@ export const activityCertificatesRouter = router({
     };
   }),
 
+  /** How many there are to export, in all and by term. */
+  exportCounts: staff.query(async () => {
+    const list = await issuedCertificates();
+    const terms = new Map<number, { id: number; name: string; listed: number; files: number }>();
+    const ready = new Set(withPdf(list));
+    for (const e of list) {
+      const t = certs.termOfActivity(e.activity), at = terms.get(t.id) ?? { id: t.id, name: t.name, listed: 0, files: 0 };
+      terms.set(t.id, { ...at, listed: at.listed + 1, files: at.files + (ready.has(e) ? 1 : 0) });
+    }
+    return { listed: list.length, files: ready.size, part: EXPORT_PART, terms: Array.from(terms.values()).sort((a, b) => b.id - a.id) };
+  }),
+
   /** Just enough to pick the right member. */
   findMembers: staff.input(z.object({ text: z.string().trim().min(2).max(100) })).query(({ input }) =>
     accounts.searchAccounts(input.text, 40).filter((u) => u.role !== "superadmin").slice(0, 20)
@@ -247,13 +261,14 @@ export const activityCertificatesRouter = router({
       terms: terms.map(({ id: t, name }) => ({ id: t, name, ready: Boolean(certs.certificateDesign(t)) })),
       saved: certs.certificateDesign(termId),
       wording: certs.DEFAULT_WORDING,
+      style: startingStyle(terms.find((t) => t.id === termId)?.name ?? ""),
       /** The officials on that term's membership letter, to start from. */
       fromLetter: (letter?.officials ?? []).slice(0, 3).map((o) => ({
         name: o.name, title: o.title.replaceAll("{term}", letter!.term), signature: o.signature && letterAssetUrl(o.signature), stamp: o.stamp && letterAssetUrl(o.stamp),
       })),
     };
   }),
-  sample: designers.input(designInput.extend({ role })).mutation(({ input }) => problem(async () => (await certs.sampleFor(input.termId, input.design, input.role)).toString("base64"))),
+  sample: designers.input(designInput.extend({ role, committee: z.enum(COMMITTEE_IDS).nullable().optional() })).mutation(({ input }) => problem(async () => (await certs.sampleFor(input.termId, input.design, input.role, input.committee === undefined ? "SCOPH" : input.committee)).toString("base64"))),
   saveDesign: designers.input(designInput).mutation(async ({ ctx, input }) => {
     if (!letterDesignForEditing().terms.some((t) => t.id === input.termId)) throw new TRPCError({ code: "NOT_FOUND", message: "That term no longer exists. Please reload the page." });
     await problem(() => certs.saveCertificateDesign(input.termId, input.design));
@@ -261,15 +276,15 @@ export const activityCertificatesRouter = router({
   }),
 });
 
-/** Anyone with the code on a certificate can check it. */
+/** Anyone can check a certificate by its number. The code in its QR also opens the PDF. */
 export const certificateRouter = router({
-  verify: rateLimitedProcedure(40, 15 * 60 * 1000).input(z.object({ number: z.string().min(1).max(60), token: z.string().min(1).max(64) })).query(async ({ input }) => {
-    const found = await certs.findCertificate(input.number, input.token);
+  verify: rateLimitedProcedure(40, 15 * 60 * 1000).input(z.object({ number: z.string().min(1).max(60), token: z.string().min(1).max(64).optional() })).query(async ({ input }) => {
+    const found = input.token ? await certs.findCertificate(input.number, input.token) : await certs.certificateByNumber(input.number);
     if (!found) return { valid: false as const };
     const { certificate: c, activity, row } = found;
     return {
       valid: true as const, cancelled: Boolean(c.cancelledAt), number: c.number, name: c.name, role: CERTIFICATE_ROLES[certificateRole(row.role)],
-      activity: activity.title, when: certificateWhen(activity).trim(), issuedAt: c.issuedAt, url: c.cancelledAt ? null : certs.certificateUrl(c),
+      activity: activity.title, when: certificateWhen(activity).trim(), issuedAt: c.issuedAt, url: c.cancelledAt || !input.token ? null : certs.certificateUrl(c),
     };
   }),
 });

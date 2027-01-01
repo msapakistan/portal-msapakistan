@@ -33,6 +33,7 @@ import {
 } from "../services/documentService";
 import { memberOfBoard } from "../councilMembersRouter";
 import { drawCertificate, findCertificate } from "../services/certificateService";
+import { registerCertificateExport } from "../certificateExport";
 import { logAuditForUser } from "../config/auditService";
 import { generateMembershipLetterPdf } from "../services/letterPdf";
 import {
@@ -232,6 +233,8 @@ async function startServer() {
       res.status(500).send("Could not generate the certificate.");
     }
   });
+
+  registerCertificateExport(app);
 
   // tRPC API
   app.use(
