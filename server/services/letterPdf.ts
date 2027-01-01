@@ -21,7 +21,8 @@ import {
   portalBaseUrl,
 } from "./documentService";
 import { BISMILLAH_BOX, BISMILLAH_PATHS, EMBLEM_BOX, EMBLEM_PATHS, LOGO_BOX, LOGO_PATHS } from "./letterArt";
-import { letterAssetBuffer, savedLetterDesign } from "./letterDesignService";
+import { TEMPLATE_TERM_ID, letterDateFor } from "@shared/letterTerms";
+import { letterAssetBuffer, letterTermFor, savedLetterDesign } from "./letterDesignService";
 
 const PAGE_W = 595.28, PAGE_H = 841.89;
 const LEFT = 150.3, RIGHT = 504.9;
@@ -95,7 +96,7 @@ function wordsOf(text: string): Word[][] {
   });
 }
 
-export function sampleLetterMember(): MemberCardData {
+export function sampleLetterMember(joined = new Date()): MemberCardData {
   return {
     memberName: "Ayesha Khan",
     membershipId: "MSAP-LHR-2026-0142",
@@ -109,7 +110,8 @@ export function sampleLetterMember(): MemberCardData {
     role: "user",
     issued: true,
     version: 1,
-    issuedAt: new Date(),
+    joinedAt: joined,
+    issuedAt: joined,
     expiresAt: new Date("2029-12-31T12:00:00Z"),
     verificationToken: "sample",
     dataChangedSinceIssuance: false,
@@ -222,7 +224,7 @@ export async function renderLetterPdf(design: LetterDesign, card: MemberCardData
     put(label, 149.2, y, fonts.text, 11, C.text);
     put(value, 149.2 + (label ? widthOf(label, fonts.text, 11) + 3.5 : 0), y, fonts.text, 11, C.text);
   };
-  meta(fill(design.dateLabel), formatDatePdf(card.issuedAt ?? new Date()), 262.3);
+  meta(fill(design.dateLabel), formatDatePdf(letterDateFor(card.joinedAt)), 262.3);
   meta(fill(design.referenceLabel), letterReferenceOf(card.membershipId || "", design.term, design.referencePrefix), 275.4);
   put(fill(design.opening), LEFT, 316.4, fonts.italic, 11, C.text, fonts.slantItalic);
   const name = card.memberName || "Member";
@@ -241,7 +243,7 @@ export async function renderLetterPdf(design: LetterDesign, card: MemberCardData
     programme: programme || "—",
     localCouncil: card.localCouncil || "—",
     validUntil: formatDatePdf(card.expiresAt),
-    issued: formatDatePdf(card.issuedAt),
+    issued: formatDatePdf(letterDateFor(card.joinedAt)),
     name,
   };
   const styles: Record<Style, [string, string]> = {
@@ -376,16 +378,20 @@ export async function renderLetterPdf(design: LetterDesign, card: MemberCardData
   return { pdf: await done, fits };
 }
 
-/** A member's own letter, in the saved design. */
+/** A member's own letter, in the design of the term they joined in. */
 export async function generateMembershipLetterPdf(card: MemberCardData): Promise<Buffer> {
-  const design = savedLetterDesign();
-  // Until a design is saved in the portal, the picture template is used if the server has it.
   if (card.status !== "Active") {
     throw new LetterUnavailableError("The membership letter is available once membership is active.");
   }
   if (!card.membershipId) {
     throw new LetterUnavailableError("Your membership letter will be ready once the National Office gives you a membership ID.");
   }
-  if (!design) return generateTemplateMembershipLetterPdf(card);
+  const term = letterTermFor(card.joinedAt);
+  const design = savedLetterDesign(term.id);
+  if (!design) {
+    // The picture template carries one term's signatures, so only that term may use it.
+    if (term.id === TEMPLATE_TERM_ID) return generateTemplateMembershipLetterPdf(card);
+    throw new LetterUnavailableError("Your membership letter is being prepared by the National Office. Please check back soon.");
+  }
   return (await renderLetterPdf(design, card)).pdf;
 }

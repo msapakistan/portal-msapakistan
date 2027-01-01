@@ -5,6 +5,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { letterDesignSchema, letterFileSchema } from "@shared/letterDesign";
+import { letterDateFor, letterTermsSchema, termUntil } from "@shared/letterTerms";
 import { officialProcedure, router } from "./_core/trpc";
 import { logAuditForUser } from "./config/auditService";
 import * as letters from "./services/letterDesignService";
@@ -27,8 +28,23 @@ function call<T>(fn: () => T): T {
   }
 }
 
+const termId = z.number().int().positive();
+const draft = z.object({ termId, design: letterDesignSchema });
+
 export const adminLetterRouter = router({
-  get: editor.query(() => letters.letterDesignForEditing()),
+  /** Without a term: the one running today. */
+  get: editor.input(z.object({ termId: termId.optional() }).optional()).query(({ input }) => call(() => letters.letterDesignForEditing(input?.termId))),
+
+  saveTerms: editor.input(letterTermsSchema).mutation(async ({ ctx, input }) => {
+    const before = letters.letterDesignForEditing().terms.map(({ name, from }) => ({ name, from }));
+    call(() => letters.saveLetterTerms(input));
+    await logAuditForUser(ctx.user, "letter.terms_saved", {
+      category: "config",
+      entityType: "letter_design",
+      before: { terms: before },
+      after: { terms: input.map(({ name, from }) => ({ name, from })) },
+    });
+  }),
 
   version: editor.input(z.object({ id: z.number().int().positive() })).query(({ input }) => {
     const design = letters.letterVersion(input.id);
@@ -42,19 +58,24 @@ export const adminLetterRouter = router({
     .input(z.object({ kind: z.enum(["image", "font"]), dataUrl: z.string().max(4_000_000, "That file is too large. Please use one under 3 MB.") }))
     .mutation(({ input }) => ({ id: call(() => letters.addLetterAsset(input.dataUrl, input.kind)) })),
 
-  preview: editor.input(letterDesignSchema).mutation(async ({ input }) => {
-    const { pdf, fits } = await renderLetterPdf(input, sampleLetterMember());
+  preview: editor.input(draft).mutation(async ({ input }) => {
+    const { terms } = call(() => letters.letterDesignForEditing(input.termId));
+    // Dated today, or on the last day of a term that is over.
+    const until = termUntil(terms, input.termId);
+    const joined = letterDateFor(new Date(Math.min(Date.now(), until ? Date.parse(`${until}T07:00:00Z`) : Infinity)));
+    const { pdf, fits } = await renderLetterPdf(input.design, sampleLetterMember(joined));
     return { pdf: pdf.toString("base64"), fits };
   }),
 
-  save: editor.input(letterDesignSchema).mutation(async ({ ctx, input }) => {
-    call(() => letters.saveLetterDesign(input, ctx.user.name?.trim() || ctx.user.email || "National Office"));
+  save: editor.input(draft).mutation(async ({ ctx, input }) => {
+    call(() => letters.saveLetterDesign(input.termId, input.design, ctx.user.name?.trim() || ctx.user.email || "National Office"));
+    const saved = letters.letterDesignForEditing(input.termId);
     await logAuditForUser(ctx.user, "letter.design_saved", {
       category: "config",
       entityType: "letter_design",
-      after: { term: input.term, officials: input.officials.map((o) => o.name) },
+      after: { term: saved.design.term, officials: input.design.officials.map((o) => o.name) },
     });
-    return letters.letterDesignForEditing();
+    return saved;
   }),
 
   exportFile: editor.input(letterDesignSchema).mutation(async ({ ctx, input }) => {

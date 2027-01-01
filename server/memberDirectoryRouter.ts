@@ -5,6 +5,7 @@ import { officialModuleProcedure, protectedProcedure, router, superAdminProcedur
 import { logAuditForUser } from "./config/auditService";
 import * as accounts from "./services/memberAccountService";
 import { MEMBERSHIP_ID_EXAMPLE, MEMBERSHIP_ID_FORMAT } from "@shared/localCouncils";
+import { pakistanDay } from "@shared/letterTerms";
 import { councilFor, councilName, membershipIdIssuer } from "./services/localCouncilService";
 import * as notices from "./services/memberNoticeService";
 
@@ -126,6 +127,24 @@ export const adminMemberDirectoryRouter = router({
         });
       }
       return { changed: result === "changed" };
+    }),
+
+  /** The joining date decides which term's officials sign the membership letter. */
+  changeJoinDate: staff
+    .input(
+      z.object({
+        userId,
+        joinDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Enter the date the member joined.")
+          .transform((d) => new Date(`${d}T07:00:00Z`))
+          .refine((d) => d.getTime() > Date.UTC(1990, 0) && pakistanDay(d) <= pakistanDay(new Date()), "The joining date can't be in the future."),
+      })
+    )
+    .mutation(({ ctx, input }) => {
+      const before = accounts.joinedAt(memberOrThrow(input.userId));
+      accounts.changeJoinDate(input.userId, input.joinDate);
+      void logAuditForUser(ctx.user!, "member.join_date_changed", {
+        category: "member", entityType: "member", entityId: input.userId, before: { joinDate: pakistanDay(before) }, after: { joinDate: pakistanDay(input.joinDate) },
+      });
     }),
 
   sendNotice: staff

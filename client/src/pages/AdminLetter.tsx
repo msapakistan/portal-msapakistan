@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { ArrowDown, ArrowUp, Download, FileDown, FileUp, History, ImagePlus, PenLine, Plus, Save, Trash2, Undo2 } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarDays, Download, FileDown, FileUp, History, ImagePlus, PenLine, Plus, Save, Trash2, Undo2 } from "lucide-react";
 import {
   DEFAULT_LETTER_DESIGN,
   LETTER_COLOURS,
@@ -13,6 +13,7 @@ import {
   type LetterField,
   type LetterFont,
 } from "@shared/letterDesign";
+import type { LetterTerm } from "@shared/letterTerms";
 import { canEditLetter } from "@shared/letterAccess";
 import goldenSeal from "@/assets/msap/golden-seal.png";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -42,7 +43,10 @@ export default function AdminLetter() {
 
 function LetterEditor() {
   const utils = trpc.useUtils();
-  const query = trpc.admin.letter.get.useQuery(undefined, { refetchOnWindowFocus: false });
+  const [chosen, setChosen] = useState<number | undefined>();
+  const query = trpc.admin.letter.get.useQuery({ termId: chosen }, { refetchOnWindowFocus: false });
+  const termId = query.data?.termId;
+  const [managing, setManaging] = useState(false);
   const [draft, setDraft] = useState<LetterDesign | null>(null);
   const [preview, setPreview] = useState<{ pdf: string; fits: boolean } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -69,18 +73,22 @@ function LetterEditor() {
 
   // Redraw shortly after the last change; an older answer never replaces a newer one.
   useEffect(() => {
-    if (!draft) return;
+    if (!draft || !termId) return;
     const checked = letterDesignSchema.safeParse(draft);
     if (!checked.success) {
       setProblem(checked.error.issues[0].message);
       return;
     }
-    setProblem(null);
+    if (draft.officials.some((o) => DEFAULT_LETTER_DESIGN.officials.some((d) => d.name === o.name))) {
+      setProblem("Enter the names of this term's officials");
+    } else {
+      setProblem(null);
+    }
     let live = true;
     const timer = setTimeout(async () => {
       setDrawing(true);
       try {
-        const next = await render(checked.data);
+        const next = await render({ termId, design: checked.data });
         if (live) setPreview(next);
       } catch (e) {
         if (live) setProblem(messageOf(e));
@@ -92,7 +100,7 @@ function LetterEditor() {
       live = false;
       clearTimeout(timer);
     };
-  }, [draft, render]);
+  }, [draft, termId, render]);
 
   if (query.error) {
     return (
@@ -101,7 +109,7 @@ function LetterEditor() {
       </div>
     );
   }
-  if (!draft || !query.data) return <div className="h-64 animate-pulse rounded-xl bg-white" />;
+  if (!draft || !query.data || !termId) return <div className="h-64 animate-pulse rounded-xl bg-white" />;
 
   const set = (patch: Partial<LetterDesign>) => setDraft((d) => (d ? { ...d, ...patch } : d));
   const setOfficial = (i: number, patch: Partial<Official>) =>
@@ -115,12 +123,33 @@ function LetterEditor() {
     }
   };
 
+  const term = query.data.terms.find((t) => t.id === termId)!;
+  const saveFirst = () => toast.error("Save or undo your changes to this term first.");
+  const openTerm = (id: number, next: LetterDesign | null = null) => {
+    setPreview(null);
+    setProblem(null);
+    setDraft(next);
+    setChosen(id);
+  };
+  // The layout and the position stamps carry over; names and signatures never do.
+  const copyFrom = async (id: number) => {
+    try {
+      const { design } = await utils.admin.letter.get.fetch({ termId: id });
+      const blank = DEFAULT_LETTER_DESIGN.officials;
+      setDraft({ ...design, term: term.name, officials: design.officials.map((o, i) => ({ ...o, name: blank[Math.min(i, 1)].name, signature: null, signatureSize: 100 })) });
+      toast.success("Design copied. Add this term's officials and signatures.");
+    } catch (e) {
+      toast.error(messageOf(e));
+    }
+  };
+
   const publish = async () => {
     try {
-      const next = await save.mutateAsync(draft);
-      utils.admin.letter.get.setData(undefined, next);
+      const next = await save.mutateAsync({ termId, design: draft });
+      utils.admin.letter.get.setData({ termId: chosen }, next);
+      void utils.admin.letter.get.invalidate();
       setDraft(next.design);
-      toast.success("Saved. Members' letters now use this design.");
+      toast.success(`Saved. Members who joined in term ${term.name} now get this letter.`);
     } catch (e) {
       toast.error(messageOf(e));
     }
@@ -139,8 +168,12 @@ function LetterEditor() {
     try {
       const parsed = letterFileSchema.safeParse(JSON.parse(await file.text()));
       if (!parsed.success) throw new Error("bad file");
-      setDraft(await importFile.mutateAsync(parsed.data));
-      toast.success("Design opened. Check the preview, then save it.");
+      const owner = query.data.terms.find((t) => t.name === parsed.data.design.term);
+      if (owner && owner.id !== termId && changed) return saveFirst();
+      const design = await importFile.mutateAsync(parsed.data);
+      if (owner && owner.id !== termId) openTerm(owner.id, design);
+      else setDraft({ ...design, term: term.name });
+      toast.success(owner ? `Design for term ${owner.name} opened. Check the preview, then save it.` : `That file's term isn't in your list, so it was opened for term ${term.name}. Check the officials before saving.`);
     } catch (e) {
       toast.error(e instanceof SyntaxError || messageOf(e) === "bad file" ? "That isn't a letter design file." : messageOf(e));
     }
@@ -164,8 +197,37 @@ function LetterEditor() {
         description="Change the officials, signatures, text and design. Nothing changes for members until you save."
       />
 
+      <section className="flex flex-wrap items-end gap-3 rounded-xl border border-[#D9E4E1] bg-white p-5">
+        <label className="min-w-56">
+          <span className="mb-1 block text-sm font-semibold text-[#1B355E]">Term</span>
+          <select aria-label="Term" value={termId} onChange={(e) => (changed ? saveFirst() : openTerm(Number(e.target.value)))} className="h-9 w-full rounded-md border border-input bg-white px-2 text-sm">
+            {[...query.data.terms].reverse().map((t) => <option key={t.id} value={t.id}>{t.name}{t.saved ? "" : " (no letter yet)"}</option>)}
+          </select>
+        </label>
+        <p className="grow pb-2 text-sm text-[#1B355E]">For members who joined {spanOf(term.from, term.until)}</p>
+        <Button variant="outline" onClick={() => (changed ? saveFirst() : setManaging(true))}><CalendarDays className="mr-1.5 h-4 w-4" aria-hidden /> Terms and dates</Button>
+      </section>
+      <Dialog open={managing} onOpenChange={setManaging}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto">
+          <TermsForm terms={query.data.terms} onDone={(ids) => {
+            setManaging(false);
+            if (!ids.includes(termId)) openTerm(ids[ids.length - 1]);
+            // Names can have changed, so take the fresh design once it is here.
+            void utils.admin.letter.get.invalidate().then(() => ids.includes(termId) && setDraft(null));
+          }} />
+        </DialogContent>
+      </Dialog>
+
       {!query.data.saved && (
-        <Notice>No letter design has been saved yet, so members can&apos;t get the new letter. Open your design file under Versions, or fill in the officials, then press &quot;Save and use&quot;.</Notice>
+        <Notice>
+          Term {term.name} has no letter yet, so its members are told it is being prepared. Open the term&apos;s design file under Versions, or fill in the officials, then press &quot;Save and use&quot;.
+          {query.data.terms.some((t) => t.saved) && (
+            <span className="mt-2 flex flex-wrap items-center gap-2">
+              Copy the design of
+              {query.data.terms.filter((t) => t.saved).map((t) => <Button key={t.id} size="sm" variant="outline" onClick={() => copyFrom(t.id)}>{t.name}</Button>)}
+            </span>
+          )}
+        </Notice>
       )}
 
       <div className="sticky top-0 z-20 flex flex-wrap items-center gap-2 rounded-xl border border-[#D9E4E1] bg-white/95 p-3 shadow-sm backdrop-blur">
@@ -195,11 +257,6 @@ function LetterEditor() {
           </TabsList>
 
           <TabsContent value="officials" className="space-y-4">
-            <Panel title="Term">
-              <Field label="Term" hint="Also fills the side band, the reference number and every {term} below.">
-                <Input value={draft.term} onChange={(e) => set({ term: e.target.value })} placeholder="2027-28" />
-              </Field>
-            </Panel>
             {draft.officials.map((o, i) => (
               <OfficialPanel
                 key={i}
@@ -230,7 +287,7 @@ function LetterEditor() {
           </TabsContent>
 
           <TabsContent value="versions" className="space-y-4">
-            <Panel title="Saved versions" hint="The last 15 are kept. Opening one doesn't change members' letters until you save it.">
+            <Panel title="Saved versions" hint="The last 15 of this term are kept. Opening one doesn't change members' letters until you save it.">
               {query.data.versions.length === 0 ? (
                 <p className="text-sm text-[#5D7086]">Nothing saved yet.</p>
               ) : (
@@ -238,7 +295,7 @@ function LetterEditor() {
                   {query.data.versions.map((v, i) => (
                     <li key={v.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
                       <span className="text-sm text-[#1B355E]">
-                        <span className="font-semibold">Term {v.term}</span>
+                        <span className="font-semibold">Term {term.name}</span>
                         {i === 0 && <span className="ml-2 rounded-full bg-[#E7F4F0] px-2 py-0.5 text-xs font-bold text-[#106E5B]">In use</span>}
                         <span className="block text-xs text-[#5D7086]">{new Date(v.savedAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}, {v.savedBy}</span>
                       </span>
@@ -258,7 +315,7 @@ function LetterEditor() {
                 <Button variant="outline" onClick={() => fileRef.current?.click()} disabled={importFile.isPending}>
                   <FileUp className="mr-1.5 h-4 w-4" aria-hidden /> {importFile.isPending ? "Opening…" : "Open design file"}
                 </Button>
-                <Button variant="ghost" onClick={() => setDraft(DEFAULT_LETTER_DESIGN)}>Start from the 2026-27 design</Button>
+                <Button variant="ghost" onClick={() => setDraft({ ...DEFAULT_LETTER_DESIGN, term: term.name })}>Start from the standard design</Button>
                 <input ref={fileRef} type="file" accept=".json,application/json" className="hidden" aria-label="Design file" onChange={(e) => { void open(e.target.files?.[0]); e.target.value = ""; }} />
               </div>
             </Panel>
@@ -278,8 +335,43 @@ function LetterEditor() {
   );
 }
 
+const dayName = (d: string) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+const spanOf = (from: string | null, until: string | null) =>
+  from && until ? `from ${dayName(from)} to ${dayName(until)}` : from ? `from ${dayName(from)} onwards` : until ? `up to ${dayName(until)}` : "at any time";
+
+function TermsForm({ terms, onDone }: { terms: Array<LetterTerm & { saved: boolean }>; onDone: (ids: number[]) => void }) {
+  const [rows, setRows] = useState(() => terms.map(({ id, name, from, saved }) => ({ id, name, from, saved })));
+  const save = trpc.admin.letter.saveTerms.useMutation({ onSuccess: () => { toast.success("Terms saved."); onDone(rows.map((r) => r.id)); }, onError: (e) => toast.error(messageOf(e)) });
+  const set = (i: number, patch: Partial<LetterTerm>) => setRows((all) => all.map((r, n) => (n === i ? { ...r, ...patch } : r)));
+  return (
+    <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(rows.map(({ id, name, from }) => ({ id, name, from }))); }}>
+      <DialogHeader>
+        <DialogTitle>Terms and dates</DialogTitle>
+        <DialogDescription>A member&apos;s letter is signed by the officials of the term they joined in. Each term runs until the day before the next one starts.</DialogDescription>
+      </DialogHeader>
+      <ul className="space-y-2">
+        {rows.map((r, i) => (
+          <li key={r.id} className="grid grid-cols-[1fr_1fr_2.25rem] items-center gap-2">
+            <Input aria-label={`Name of term ${i + 1}`} value={r.name} maxLength={20} required placeholder="2027-28" onChange={(e) => set(i, { name: e.target.value })} />
+            {i === 0
+              ? <span className="text-sm text-[#5D7086]">Everyone before the next term</span>
+              : <Input aria-label={`First day of term ${r.name || i + 1}`} type="date" required value={r.from ?? ""} onChange={(e) => set(i, { from: e.target.value })} />}
+            {i > 0 && !r.saved && (
+              <Button type="button" size="icon" variant="ghost" aria-label={`Remove term ${r.name || i + 1}`} onClick={() => setRows(rows.filter((_, n) => n !== i))}><Trash2 className="h-4 w-4 text-red-700" /></Button>
+            )}
+          </li>
+        ))}
+      </ul>
+      <div className="flex flex-wrap justify-between gap-2">
+        <Button type="button" variant="outline" onClick={() => setRows([...rows, { id: Math.max(...rows.map((r) => r.id)) + 1, name: "", from: "", saved: false }])}><Plus className="mr-1.5 h-4 w-4" aria-hidden /> Add a term</Button>
+        <Button type="submit" disabled={save.isPending} className="bg-[#106E5B] text-white hover:bg-[#0E5D4D]">{save.isPending ? "Saving…" : "Save terms"}</Button>
+      </div>
+    </form>
+  );
+}
+
 function Notice({ children }: { children: ReactNode }) {
-  return <p className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">{children}</p>;
+  return <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">{children}</div>;
 }
 
 function Panel({ title, hint, action, children }: { title: string; hint?: string; action?: ReactNode; children: ReactNode }) {

@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { pakistanDay } from "@shared/letterTerms";
 import { MEMBERSHIP_ID_EXAMPLE } from "@shared/localCouncils";
 import CardMediaEditor from "./CardMediaEditor";
 import { Crop, Mail, Pencil, Scale, Send } from "lucide-react";
@@ -174,9 +175,12 @@ function EditForm({ member, councils, onDone, onSaved }: { member: DirectoryRow;
   const [membershipId, setMembershipId] = useState(member.membershipId ?? "");
   const suggested = trpc.admin.members.directory.nextMembershipId.useQuery({ localCouncil: draft.localCouncil, institution: draft.institution }, { retry: false });
   const changeId = trpc.admin.members.directory.changeMembershipId.useMutation();
+  const savedJoinDate = pakistanDay(new Date(member.joinDate));
+  const [joinDate, setJoinDate] = useState(savedJoinDate);
+  const changeJoinDate = trpc.admin.members.directory.changeJoinDate.useMutation();
   const update = trpc.admin.members.directory.update.useMutation();
   const changeEmail = trpc.admin.members.directory.changeEmail.useMutation();
-  const saving = update.isPending || changeEmail.isPending || changeId.isPending;
+  const saving = update.isPending || changeEmail.isPending || changeId.isPending || changeJoinDate.isPending;
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -195,8 +199,10 @@ function EditForm({ member, councils, onDone, onSaved }: { member: DirectoryRow;
       // The ID and email first: they are the parts that can be refused.
       const e0 = idChanged ? await changeId.mutateAsync({ userId: member.id, membershipId: newId }) : null;
       const e1 = emailChanged ? await changeEmail.mutateAsync({ userId: member.id, email: newEmail }) : null;
+      const joinChanged = joinDate !== savedJoinDate;
+      if (joinChanged) await changeJoinDate.mutateAsync({ userId: member.id, joinDate });
       const r = Object.keys(fields).length ? await update.mutateAsync({ userId: member.id, fields }) : null;
-      toast.success(e0 || e1 || r?.changed ? "Saved." : "Nothing was changed.");
+      toast.success(e0 || e1 || joinChanged || r?.changed ? "Saved." : "Nothing was changed.");
       if (e1?.linkCancelled) toast.message("The setup link sent to the old address no longer works. Send a new one.");
       if (r?.reissue) toast.message("The issued card shows the old details until the re-issue is approved in the Card Queue.");
       onDone();
@@ -232,6 +238,11 @@ function EditForm({ member, councils, onDone, onSaved }: { member: DirectoryRow;
             </div>
           );
         })}
+        <div className="space-y-1 sm:col-span-2">
+          <Label htmlFor="member-joined">Joined MSAP on</Label>
+          <Input id="member-joined" type="date" value={joinDate} required max={pakistanDay(new Date())} onChange={(e) => setJoinDate(e.target.value)} />
+          <p className="text-xs text-[#5D7086]">The officials of the term this date falls in sign the member&apos;s letter.</p>
+        </div>
         <div className="space-y-1 sm:col-span-2">
           <Label htmlFor="member-email">Email</Label>
           <Input id="member-email" type="email" value={email} required disabled={!isSuperAdmin} onChange={(e) => setEmail(e.target.value)} />

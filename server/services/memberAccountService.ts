@@ -54,7 +54,7 @@ import {
 } from "./emailService";
 import { childLogger } from "../_core/logger";
 import { getTermDisplayString } from "../config/termService";
-import { savedLetterDesign } from "./letterDesignService";
+import { letterTermFor, savedLetterDesign } from "./letterDesignService";
 
 const log = childLogger("MemberAccount");
 
@@ -1268,8 +1268,8 @@ export function getMemberDocuments(userId: number): PortalDocument[] {
   // "0 documents" right above the letter and card it offered.
   const user = getById(userId);
   if (user?.membershipStatus === "Active") {
-    // Once a letter design is saved, it replaces letters stored before it.
-    const letterDesigned = Boolean(savedLetterDesign());
+    // Once their term's letter design is saved, it replaces letters stored before it.
+    const letterDesigned = Boolean(savedLetterDesign(letterTermFor(joinedAt(user)).id));
     const kept = letterDesigned ? stored.filter((d) => d.type !== "Membership Letter") : stored;
     const has = (type: string) => kept.some((d) => d.type === type);
     const generated: PortalDocument[] = [];
@@ -1360,8 +1360,11 @@ export type BulkMemberRow = {
   yearOfStudy: string | null;
   graduationYear: number | null;
   membershipStatus: string | null;
-  joinDate: Date | null;
+  joinDate: Date;
 };
+
+/** When someone became a member; decides which term's letter they get. */
+export const joinedAt = (user: Pick<StoredUser, "membershipStartDate" | "createdAt">): Date => user.membershipStartDate ?? user.createdAt;
 
 /** Every member account (officials excluded), newest membership ID last. */
 export function listMembersForBulkEdit(): BulkMemberRow[] {
@@ -1380,7 +1383,7 @@ export function listMembersForBulkEdit(): BulkMemberRow[] {
       yearOfStudy: u.yearOfStudy ?? null,
       graduationYear: u.graduationYear ?? null,
       membershipStatus: u.membershipStatus ?? null,
-      joinDate: u.membershipStartDate ?? u.createdAt ?? null,
+      joinDate: joinedAt(u),
     }));
 }
 
@@ -1474,6 +1477,13 @@ export function allMembershipIds(): string[] {
 export function newMemberOpenId(membershipId: string): string {
   const openId = `member:${membershipId}`;
   return getByOpenId(openId) ? `${openId}:${randomBytes(4).toString("hex")}` : openId;
+}
+
+export function changeJoinDate(userId: number, joined: Date): void {
+  const user = getById(userId);
+  if (!user) return;
+  indexUser({ ...user, membershipStartDate: joined, updatedAt: new Date() });
+  persistStore();
 }
 
 /** Change the printed membership ID. Sign-in, card and QR code keep working. */
@@ -1982,6 +1992,7 @@ export type MemberCardData = {
   // Issuance state (approved snapshot)
   issued: boolean;
   version: number;
+  joinedAt: Date;
   issuedAt: Date | null;
   expiresAt: Date | null;
   verificationToken: string | null;
@@ -2050,6 +2061,7 @@ export async function buildMemberCard(userId: number): Promise<MemberCardData | 
     role: user.role || "user",
     issued: Boolean(rec.issuedAt && rec.verificationToken),
     version: rec.version,
+    joinedAt: joinedAt(user),
     issuedAt: rec.issuedAt,
     // Before issue, show the date the card would run to under the current rule.
     expiresAt:

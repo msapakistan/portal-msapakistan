@@ -1,26 +1,29 @@
 /**
- * Saved design of the membership letter: the live version, earlier versions,
+ * Saved designs of the membership letter, one set per term: the live version, earlier versions,
  * and the pictures and fonts they use. Signatures and stamps live only here
  * (in the database), never in the public repository.
  */
 import { createHash } from "crypto";
 import PDFDocument from "pdfkit";
 import { DEFAULT_LETTER_DESIGN, LETTER_FILE_FORMAT, letterAssetIds, type LetterDesign } from "@shared/letterDesign";
+import { DEFAULT_LETTER_TERMS, termForDate, termUntil, type LetterTerm } from "@shared/letterTerms";
 import { registerSnapshotStore } from "./snapshotStore";
 
 export class LetterDesignError extends Error {}
 
-type Version = { id: number; savedAt: string; savedBy: string; design: LetterDesign };
-type State = { nextId: number; versions: Version[] };
+type Version = { id: number; termId: number; savedAt: string; savedBy: string; design: LetterDesign };
+/** Versions are newest first; a term's first one is what its members get. */
+type State = { nextId: number; terms: LetterTerm[]; versions: Version[] };
 type Asset = { dataUrl: string; addedAt: string };
 
+/** Per term, so a busy term never pushes out an old one. */
 const KEEP_VERSIONS = 15;
 /** Uploads that were never saved into a design are dropped after a day. */
 const UNUSED_ASSET_MS = 24 * 60 * 60 * 1000;
 const MAX_ASSET_CHARS = 4_000_000;
 const MAX_PIXELS = 12_000_000;
 
-const initial = (): State => ({ nextId: 1, versions: [] });
+const initial = (): State => ({ nextId: 1, terms: DEFAULT_LETTER_TERMS, versions: [] });
 let state = initial();
 let assets: Record<string, Asset> = {};
 
@@ -29,8 +32,9 @@ const save = registerSnapshotStore(
   () => state,
   (saved: Partial<State>) => {
     state = { ...initial(), ...saved };
-    // Designs saved before these two settings existed.
-    state.versions = state.versions.map((v) => ({ ...v, design: { ...v.design, sealStyle: v.design.sealStyle ?? "faint", sealImage: v.design.sealImage ?? null } }));
+    // Designs saved before terms, and before the two seal settings, existed.
+    const newest = state.terms[state.terms.length - 1].id;
+    state.versions = state.versions.map((v) => ({ ...v, termId: v.termId ?? state.terms.find((t) => t.name === v.design.term)?.id ?? newest, design: { ...v.design, sealStyle: v.design.sealStyle ?? "faint", sealImage: v.design.sealImage ?? null } }));
   }
 );
 // Apart from the designs, so changing a word doesn't rewrite every picture.
@@ -45,21 +49,45 @@ export function resetLetterDesignForTests(): void {
   assets = {};
 }
 
-/** The design members' letters use; null until one has been saved. */
-export function savedLetterDesign(): LetterDesign | null {
-  return state.versions[0]?.design ?? null;
+export function letterTermFor(joined: Date): LetterTerm {
+  return termForDate(state.terms, joined);
 }
 
-export function letterDesignForEditing() {
+/** The design used for members who joined in this term; null until one has been saved. */
+export function savedLetterDesign(termId: number): LetterDesign | null {
+  const term = state.terms.find((t) => t.id === termId);
+  const version = state.versions.find((v) => v.termId === termId);
+  return term && version ? { ...version.design, term: term.name } : null;
+}
+
+function termOrThrow(id: number): LetterTerm {
+  const term = state.terms.find((t) => t.id === id);
+  if (!term) throw new LetterDesignError("That term no longer exists. Please reload the page.");
+  return term;
+}
+
+export function letterDesignForEditing(termId = letterTermFor(new Date()).id) {
+  const term = termOrThrow(termId);
+  const saved = savedLetterDesign(termId);
   return {
-    design: savedLetterDesign() ?? DEFAULT_LETTER_DESIGN,
-    saved: state.versions.length > 0,
-    versions: state.versions.map(({ id, savedAt, savedBy, design }) => ({ id, savedAt, savedBy, term: design.term })),
+    termId,
+    terms: state.terms.map((t) => ({ ...t, until: termUntil(state.terms, t.id), saved: state.versions.some((v) => v.termId === t.id) })),
+    design: saved ?? { ...DEFAULT_LETTER_DESIGN, term: term.name },
+    saved: Boolean(saved),
+    versions: state.versions.filter((v) => v.termId === termId).map(({ id, savedAt, savedBy }) => ({ id, savedAt, savedBy })),
   };
 }
 
+export function saveLetterTerms(terms: LetterTerm[]): void {
+  const lost = state.terms.find((t) => !terms.some((n) => n.id === t.id) && state.versions.some((v) => v.termId === t.id));
+  if (lost) throw new LetterDesignError(`Term ${lost.name} has a saved letter, so it can't be removed.`);
+  state.terms = terms;
+  save();
+}
+
 export function letterVersion(id: number): LetterDesign | null {
-  return state.versions.find((v) => v.id === id)?.design ?? null;
+  const version = state.versions.find((v) => v.id === id);
+  return version ? { ...version.design, term: termOrThrow(version.termId).name } : null;
 }
 
 export function letterAssetUrl(id: string): string | null {
@@ -116,12 +144,15 @@ function requireAssets(design: LetterDesign): void {
   }
 }
 
-export function saveLetterDesign(design: LetterDesign, savedBy: string): void {
+export function saveLetterDesign(termId: number, design: LetterDesign, savedBy: string): void {
+  const { name } = termOrThrow(termId);
   requireAssets(design);
+  const own = state.versions.filter((v) => v.termId === termId).slice(0, KEEP_VERSIONS - 1);
   state.versions = [
-    { id: state.nextId++, savedAt: new Date().toISOString(), savedBy, design },
-    ...state.versions,
-  ].slice(0, KEEP_VERSIONS);
+    { id: state.nextId++, termId, savedAt: new Date().toISOString(), savedBy, design: { ...design, term: name } },
+    ...own,
+    ...state.versions.filter((v) => v.termId !== termId),
+  ];
   save();
 
   const used = new Set(state.versions.flatMap((v) => letterAssetIds(v.design)));

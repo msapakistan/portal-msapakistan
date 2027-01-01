@@ -17,6 +17,8 @@ const as = (role: "user" | "official" | "admin" | "superadmin", officialPosition
     res: {} as TrpcContext["res"],
   }).admin.letter;
 };
+/** Term 2026-27, which is running today. */
+const T = 5;
 const design = (patch: Partial<LetterDesign> = {}): LetterDesign => ({ ...structuredClone(DEFAULT_LETTER_DESIGN), ...patch });
 
 describe("membership letter design", () => {
@@ -29,7 +31,7 @@ describe("membership letter design", () => {
     for (const caller of [as("user"), as("admin"), as("official", "vpm"), as("official", "president", new Date("2020-01-01"))]) {
       await expect(caller.get()).rejects.toMatchObject({ code: "FORBIDDEN" });
       await expect(caller.asset({ id: "x" })).rejects.toMatchObject({ code: "FORBIDDEN" });
-      await expect(caller.save(design())).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(caller.save({ termId: T, design: design() })).rejects.toMatchObject({ code: "FORBIDDEN" });
       await expect(caller.exportFile(design())).rejects.toMatchObject({ code: "FORBIDDEN" });
     }
     await expect(as("superadmin").get()).resolves.toMatchObject({ saved: false });
@@ -39,20 +41,74 @@ describe("membership letter design", () => {
   it("uses a new term's officials and signature once saved, and keeps the old version", async () => {
     const caller = as("superadmin");
     const { id } = await caller.addAsset({ kind: "image", dataUrl: PNG });
-    await caller.save(design());
-    const next = design({ term: "2027-28" });
+    await caller.save({ termId: T, design: design() });
+    const next = design();
     next.officials[0] = { ...next.officials[0], name: "Fatima Noor", signature: id };
-    const after = await caller.save(next);
+    const after = await caller.save({ termId: T, design: next });
     expect(after.design.officials[0].name).toBe("Fatima Noor");
-    expect(after.versions.map((v) => v.term)).toEqual(["2027-28", "2026-27"]);
-    await expect(caller.version({ id: after.versions[1].id })).resolves.toMatchObject({ term: "2026-27" });
+    expect(after.versions).toHaveLength(2);
+    expect((await caller.version({ id: after.versions[1].id })).officials[0].name).toBe(DEFAULT_LETTER_DESIGN.officials[0].name);
     const pdf = await generateMembershipLetterPdf(sampleLetterMember());
     expect(pdf.subarray(0, 5).toString("latin1")).toBe("%PDF-");
     expect(pdf.toString("latin1")).toContain("/Subtype /Image");
   });
 
+  it("gives each member the letter of the term they joined in", async () => {
+    const caller = as("superadmin");
+    const { terms } = await caller.get();
+    const termOf = (d: string) => letters.letterTermFor(new Date(d)).name;
+    expect(terms.map((t) => [t.name, t.from, t.until])).toEqual([
+      ["2023", null, "2023-09-30"],
+      ["2023-24", "2023-10-01", "2024-09-30"],
+      ["2024-25", "2024-10-01", "2025-08-31"],
+      ["2025-26", "2025-09-01", "2026-10-30"],
+      ["2026-27", "2026-10-31", null],
+    ]);
+    expect(["2021-03-01", "2023-09-30", "2025-08-31", "2025-09-01", "2026-10-30", "2026-10-31"].map(termOf))
+      .toEqual(["2023", "2023", "2024-25", "2025-26", "2025-26", "2026-27"]);
+    // Days change at midnight in Pakistan, 19:00 UTC.
+    expect([termOf("2026-10-30T18:59:00Z"), termOf("2026-10-30T19:01:00Z")]).toEqual(["2025-26", "2026-27"]);
+
+    // Another term's letter never stands in for one that isn't ready.
+    await caller.save({ termId: T, design: design() });
+    const old = sampleLetterMember(new Date("2026-02-10"));
+    await expect(generateMembershipLetterPdf(old)).rejects.toThrow(/being prepared/);
+    await caller.save({ termId: 4, design: design({ term: "anything" }) });
+    await expect(caller.get({ termId: 4 })).resolves.toMatchObject({ saved: true, design: { term: "2025-26" } });
+    await expect(generateMembershipLetterPdf(old)).resolves.toBeInstanceOf(Buffer);
+  });
+
+  it("keeps an old term's letter however often a later one is saved", async () => {
+    const caller = as("superadmin");
+    await caller.save({ termId: 1, design: design() });
+    for (let i = 0; i < 20; i++) await caller.save({ termId: T, design: design() });
+    await expect(caller.get({ termId: 1 })).resolves.toMatchObject({ saved: true });
+    expect((await caller.get()).versions).toHaveLength(15);
+  });
+
+  it("lets terms be added, renamed and moved, but not lost or mixed up", async () => {
+    const caller = as("superadmin");
+    await caller.save({ termId: 4, design: design() });
+    const terms = (await caller.get()).terms.map(({ id, name, from }) => ({ id, name, from }));
+    await caller.saveTerms([...terms.map((t) => (t.id === 4 ? { ...t, name: "2025/26" } : t)), { id: 6, name: "2027-28", from: "2027-10-01" }]);
+    await expect(caller.get({ termId: 4 })).resolves.toMatchObject({ design: { term: "2025/26" } });
+    expect(letters.letterTermFor(new Date("2027-12-01")).name).toBe("2027-28");
+    await expect(caller.saveTerms(terms.filter((t) => t.id !== 4))).rejects.toThrow(/saved letter/);
+    await expect(caller.saveTerms([...terms, { id: 6, name: "2027-28", from: "2026-10-31" }])).rejects.toThrow(/start after/);
+    await expect(caller.saveTerms(terms.slice(1))).rejects.toThrow(/start date/);
+  });
+
+  it("follows a corrected joining date", async () => {
+    await as("superadmin").save({ termId: T, design: design() });
+    const member = accounts.upsertUser({ openId: "t:join", name: "Late Entry", email: "late@example.com", membershipId: "MSAP-F2-9001/2026", membershipStatus: "Active" });
+    accounts.changeJoinDate(member.id, new Date("2026-03-05T07:00:00Z"));
+    await expect(generateMembershipLetterPdf((await accounts.buildMemberCard(member.id))!)).rejects.toThrow(/being prepared/);
+    accounts.changeJoinDate(member.id, new Date("2026-11-05T07:00:00Z"));
+    await expect(generateMembershipLetterPdf((await accounts.buildMemberCard(member.id))!)).resolves.toBeInstanceOf(Buffer);
+  });
+
   it("gives no letter to a member who isn't active", async () => {
-    await as("superadmin").save(design());
+    await as("superadmin").save({ termId: T, design: design() });
     await expect(generateMembershipLetterPdf({ ...sampleLetterMember(), status: "Suspended" })).rejects.toThrow(/active/);
   });
 
@@ -61,7 +117,7 @@ describe("membership letter design", () => {
     accounts.upsertDocument(member.id, "Membership Letter", "https://drive.google.com/file/d/old/view", "MSAP-1");
     const letter = () => accounts.getMemberDocuments(member.id).filter((d) => d.type === "Membership Letter").map((d) => d.viewUrl);
     expect(letter()).toEqual(["https://drive.google.com/file/d/old/view"]);
-    await as("superadmin").save(design());
+    await as("superadmin").save({ termId: T, design: design() });
     expect(letter()).toEqual(["/api/letter-pdf?inline=1"]);
   });
 
@@ -72,10 +128,10 @@ describe("membership letter design", () => {
     d.officials[1].stamp = id;
     const file = await caller.exportFile(d);
     letters.resetLetterDesignForTests();
-    await expect(caller.save(d)).rejects.toThrow(/missing/);
+    await expect(caller.save({ termId: T, design: d })).rejects.toThrow(/missing/);
     const opened = await caller.importFile(file);
     expect(opened).toEqual(d);
-    await expect(caller.save(opened)).resolves.toMatchObject({ saved: true });
+    await expect(caller.save({ termId: T, design: opened })).resolves.toMatchObject({ saved: true });
   });
 
   it("refuses files that aren't usable pictures or fonts", async () => {
