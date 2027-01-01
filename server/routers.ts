@@ -29,6 +29,7 @@ import { TRPCError } from "@trpc/server";
 import * as db from "./db";
 import { sdk } from "./_core/sdk";
 import { MEMBERSHIP_ID_EXAMPLE, MEMBERSHIP_ID_FORMAT } from "@shared/localCouncils";
+import { adminEditRequestsRouter, councilMembersRouter, memberEditRequestsRouter } from "./councilMembersRouter";
 import { bulkImportRouter, councilsRouter } from "./bulkImportRouter";
 import { ENV } from "./_core/env";
 import { buildAuthorizeUrl } from "./_core/officialOAuth";
@@ -590,6 +591,7 @@ export const appRouter = router({
     helpdesk: memberHelpdeskRouter,
     feedback: memberFeedbackRouter,
     notices: memberNoticesRouter,
+    editRequests: memberEditRequestsRouter,
     officeNotices: memberOfficeNoticesRouter,
     reportConcern: reportConcernRouter,
     getProfile: protectedProcedure.query(async ({ ctx }) => {
@@ -643,6 +645,11 @@ export const appRouter = router({
         })
       )
       .mutation(async ({ ctx, input }) => {
+        // Members ask the National Office to change what is on their record (member.editRequests).
+        const official = ["name", "institution", "degree", "localCouncil"] as const;
+        if (ctx.user.role === "user" && official.some((k) => input[k] !== undefined && input[k] !== (ctx.user[k] ?? ""))) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "Ask the National Office to change these details under Settings, Official details." });
+        }
         const updated = memberAccounts.updateMemberProfile(ctx.user.id, input);
         if (!updated) {
           throw new TRPCError({
@@ -2753,6 +2760,8 @@ export const appRouter = router({
     // ── Import/Export (§138) ──────────────────────────────────────────
     bulkImport: bulkImportRouter,
     councils: councilsRouter,
+    councilMembers: councilMembersRouter,
+    editRequests: adminEditRequestsRouter,
     importExport: router({
       imports: officialModuleProcedure("config").input(z.object({ type: z.string().optional(), status: z.string().optional(), limit: z.number().optional() }).optional()).query(async ({ input }) => {
         const { importEngine } = await import("./config/importExportEngine");

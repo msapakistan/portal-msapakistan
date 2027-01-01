@@ -138,6 +138,8 @@ const MODULE_PROCEDURE_PREFIXES: Record<string, string> = {
   "admin.importExport": "settings",
   "admin.analytics": "settings",
   "admin.institutions": "members",
+  "admin.councilMembers": "members", // a council board sees only its own members
+  "admin.editRequests": "members",
 };
 
 export function moduleForProcedurePath(path: string): string | null {

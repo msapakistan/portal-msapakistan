@@ -1,5 +1,6 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import { canAccessModule, isOfficialRole, positionLabelOf, type OfficialModule } from "@/_core/access";
+import { isCouncilBoard } from "@shared/councilAccess";
 import { canEditLetter } from "@shared/letterAccess";
 import { trpc } from "@/lib/trpc";
 import { useEffect } from "react";
@@ -59,6 +60,7 @@ const CARD_GROUPS: CardGroup[] = [
     label: "Members",
     cards: [
       { module: "members", title: "Members Directory", description: "Find, open and edit members, and send them notices", path: "/admin/members", icon: Contact, accent: "from-[#106E5B] to-[#138A73]" },
+      { module: null, title: "Our Members", description: "Your council's members, their records, cards, letters and certificates", path: "/admin/council-members", icon: Contact, accent: "from-[#106E5B] to-[#138A73]", show: isCouncilBoard },
       { module: "members", title: "Membership Applications", description: "Review and approve people applying to join", path: "/admin/membership-applications", icon: Users, accent: "from-[#106E5B] to-[#138A73]" },
       { module: "cards", title: "Card Queue", description: "Approve member signatures and card re-issues", path: "/admin/cards", icon: IdCard, accent: "from-[#106E5B] to-[#138A73]" },
       { module: null, title: "Membership Letter", description: "Change the officials, signatures, text and design each term", path: "/admin/letter", icon: FileText, accent: "from-[#106E5B] to-[#138A73]", show: canEditLetter },

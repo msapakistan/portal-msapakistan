@@ -16,6 +16,7 @@ import "../services/disciplinaryService";
 import "../services/safeguardingService";
 import "../services/memberInvitationService";
 import "../services/memberNoticeService";
+import "../services/memberEditRequestService";
 import "../services/letterDesignService";
 import "../services/localCouncilService";
 import "../config/cccEngine";

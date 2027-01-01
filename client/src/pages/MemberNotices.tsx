@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Loader2, Lock, Send } from "lucide-react";
 import { toast } from "sonner";
+import { ConfirmRequests } from "@/components/EditRequests";
 
 // Notices from the National Office (member.officeNotices), and below them a
 // member's own show-cause notices and their reply (member.notices).
@@ -41,6 +42,7 @@ export default function MemberNotices() {
   return (
     <div className="mx-auto max-w-3xl space-y-6 px-4 py-8">
       <PageHeader title="Notices" description="Messages to you from the National Office of MSA-Pakistan." />
+      <ConfirmRequests />
       {notices.isLoading || office.isLoading ? (
         <Loader2 className="h-5 w-5 animate-spin text-[#138A73]" />
       ) : notices.error || office.error ? (

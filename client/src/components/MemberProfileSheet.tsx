@@ -34,7 +34,7 @@ export const statusTone = (status: string | null) =>
 export const showDate = (d: string | Date | null | undefined) =>
   d ? new Date(d).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—";
 
-const FIELDS = [
+export const FIELDS = [
   { key: "name", label: "Full name", max: 255 },
   { key: "phone", label: "Phone", max: 25 },
   { key: "institution", label: "Institution", max: 255 },
@@ -55,7 +55,7 @@ export default function MemberProfileSheet({ member, councils, onClose, onNotice
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+export function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="border-t border-[#E3ECE9] pt-4">
       <h3 className="mb-2 text-sm font-semibold text-[#1B355E]">{title}</h3>
@@ -64,7 +64,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function Rows({ items }: { items: [string, React.ReactNode][] }) {
+export function Rows({ items }: { items: [string, React.ReactNode][] }) {
   return (
     <dl className="grid grid-cols-[9rem_1fr] gap-x-3 gap-y-1.5 text-sm">
       {items.map(([label, value]) => (

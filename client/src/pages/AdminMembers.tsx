@@ -8,6 +8,7 @@ import { canAccessModule } from "@/_core/access";
 import { AccessDenied } from "@/components/AccessDenied";
 import { PageHeader } from "@/components/PageHeader";
 import MemberProfileSheet, { ACCESS, showDate, statusTone, type DirectoryRow } from "@/components/MemberProfileSheet";
+import { RequestQueue } from "@/components/EditRequests";
 import SendNoticeDialog, { type NoticeRecipient } from "@/components/SendNoticeDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -33,6 +34,7 @@ export default function AdminMembers() {
   const { user, loading } = useAuth();
   const allowed = Boolean(user && canAccessModule(user, "members"));
   const list = trpc.admin.members.directory.list.useQuery(undefined, { enabled: allowed });
+  const waiting = trpc.admin.editRequests.list.useQuery(undefined, { enabled: allowed }).data?.filter((r) => r.state === "office").length;
   const [query, setQuery] = useState("");
   const [council, setCouncil] = useState("all");
   const [programme, setProgramme] = useState("all");
@@ -100,6 +102,7 @@ export default function AdminMembers() {
       <Tabs defaultValue="members">
         <TabsList>
           <TabsTrigger value="members">Members</TabsTrigger>
+          <TabsTrigger value="requests">Change requests{waiting ? ` (${waiting})` : ""}</TabsTrigger>
           <TabsTrigger value="notices">Sent notices</TabsTrigger>
         </TabsList>
         <TabsContent value="members" className="space-y-4">
@@ -157,6 +160,7 @@ export default function AdminMembers() {
             )}
           </Card>
         </TabsContent>
+        <TabsContent value="requests"><RequestQueue /></TabsContent>
         <TabsContent value="notices"><SentNotices /></TabsContent>
       </Tabs>
       <MemberProfileSheet member={rows.find((r) => r.id === openId) ?? null} councils={councilNames} onClose={() => setOpenId(null)} onNotice={(m: DirectoryRow) => setRecipients([m])} />

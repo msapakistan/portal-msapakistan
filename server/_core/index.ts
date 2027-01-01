@@ -31,6 +31,8 @@ import {
   generatePremiumMembershipCardPdf,
   LetterUnavailableError,
 } from "../services/documentService";
+import { memberOfBoard } from "../councilMembersRouter";
+import { logAuditForUser } from "../config/auditService";
 import { generateMembershipLetterPdf } from "../services/letterPdf";
 import {
   initEmailBranding,
@@ -63,6 +65,15 @@ function startEmailQueueProcessor() {
   setTimeout(tick, 5_000);
   setInterval(tick, INTERVAL_MS);
   log.info("Email queue processor started (every 60s)");
+}
+
+/** The person's own document, or a member's when they sit on that member's council board. Null when not allowed. */
+function whoseDocument(user: NonNullable<Awaited<ReturnType<typeof sdk.authenticateRequest>>>, member: unknown, what: string): number | null {
+  if (member === undefined) return user.id;
+  const found = memberOfBoard(user, Number(member));
+  if (!found) return null;
+  void logAuditForUser(user, `member.${what}_opened_by_council`, { category: "member", entityType: "member", entityId: found.id });
+  return found.id;
 }
 
 function isPortAvailable(port: number): Promise<boolean> {
@@ -120,7 +131,8 @@ async function startServer() {
       return;
     }
     try {
-      const card = await buildMemberCard(user.id);
+      const memberId = whoseDocument(user, req.query.member, "card");
+      const card = memberId === null ? null : await buildMemberCard(memberId);
       if (!card) {
         res.status(404).send("Membership card not found.");
         return;
@@ -163,7 +175,8 @@ async function startServer() {
       return;
     }
     try {
-      const card = await buildMemberCard(user.id);
+      const memberId = whoseDocument(user, req.query.member, "letter");
+      const card = memberId === null ? null : await buildMemberCard(memberId);
       if (!card) {
         res.status(404).send("Membership record not found.");
         return;

@@ -6,6 +6,7 @@ import {
   isOfficialRole,
   positionLabelOf,
 } from "@/_core/access";
+import { isCouncilBoard } from "@shared/councilAccess";
 import { isNationalOfficial } from "@shared/councilProfile";
 import { canEditLetter } from "@shared/letterAccess";
 import { MSAPLogo } from "@/components/MSAPLogo";
@@ -134,6 +135,7 @@ const NAV_GROUPS: NavGroup[] = [
       { module: "cards", label: "Card Queue", path: "/admin/cards", icon: IdCard },
       { module: null, label: "Membership Letter", path: "/admin/letter", icon: FileText, show: canEditLetter },
       { module: "members", label: "Members Directory", path: "/admin/members", icon: Contact },
+      { module: null, label: "Our Members", path: "/admin/council-members", icon: Contact, show: isCouncilBoard },
       { module: null, label: "Local Councils", path: "/admin/councils", icon: Building, show: isNationalOfficial },
       { module: "members", label: "Membership Applications", path: "/admin/membership-applications", icon: Users },
     ],

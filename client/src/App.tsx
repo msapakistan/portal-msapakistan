@@ -69,6 +69,7 @@ import AdminMembers from "./pages/AdminMembers";
 import AdminInventory from "./pages/AdminInventory";
 import AdminTravel from "./pages/AdminTravel";
 import AdminBulkImport from "./pages/AdminBulkImport";
+import AdminCouncilMembers from "./pages/AdminCouncilMembers";
 import AdminCouncilProfile from "./pages/AdminCouncilProfile";
 import AdminCouncils from "./pages/AdminCouncils";
 import AdminAnalytics from "./pages/AdminAnalytics";
@@ -438,6 +439,11 @@ function Router() {
       <Route path={"/admin/travel"}>
         <OfficialLayout>
           <AdminTravel />
+        </OfficialLayout>
+      </Route>
+      <Route path={"/admin/council-members"}>
+        <OfficialLayout>
+          <AdminCouncilMembers />
         </OfficialLayout>
       </Route>
       <Route path={"/admin/councils/:name"}>

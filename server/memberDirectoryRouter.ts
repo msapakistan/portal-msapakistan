@@ -20,6 +20,32 @@ function memberOrThrow(id: number) {
   return user;
 }
 
+export const editableFields = z
+  .object({
+    name: z.string().trim().min(1).max(255),
+    phone: z.string().max(25).nullable(),
+    institution: z.string().max(255).nullable(),
+    localCouncil: z.string().max(255).nullable(),
+    discipline: z.string().max(100).nullable(),
+    yearOfStudy: z.string().max(50).nullable(),
+    graduationYear: z.number().int().min(1990).max(2100).nullable(),
+  })
+  .partial();
+
+export async function applyMemberEdit(by: Parameters<typeof logAuditForUser>[0], id: number, fields: accounts.BulkChange["fields"]) {
+  const { diffs } = accounts.applyBulkMemberChanges([{ id, fields }]);
+  for (const d of diffs) {
+    void logAuditForUser(by, "member.edited", {
+      category: "member", entityType: "member", entityId: d.id, before: d.before, after: d.after,
+    });
+  }
+  // An issued card keeps its approved details until a re-issue is approved.
+  const card = await accounts.buildMemberCard(id);
+  const reissue = Boolean(diffs.length && card?.issued && card.dataChangedSinceIssuance);
+  if (reissue) await accounts.requestCardReissue(id);
+  return { changed: diffs.length > 0, reissue };
+}
+
 export const adminMemberDirectoryRouter = router({
   list: staff.query(() =>
     accounts.listMembersForBulkEdit().map((row) => {
@@ -59,32 +85,12 @@ export const adminMemberDirectoryRouter = router({
     .input(
       z.object({
         userId,
-        fields: z
-          .object({
-            name: z.string().trim().min(1).max(255),
-            phone: z.string().max(25).nullable(),
-            institution: z.string().max(255).nullable(),
-            localCouncil: z.string().max(255).nullable(),
-            discipline: z.string().max(100).nullable(),
-            yearOfStudy: z.string().max(50).nullable(),
-            graduationYear: z.number().int().min(1990).max(2100).nullable(),
-          })
-          .partial(),
+        fields: editableFields,
       })
     )
     .mutation(async ({ ctx, input }) => {
       memberOrThrow(input.userId);
-      const { diffs } = accounts.applyBulkMemberChanges([{ id: input.userId, fields: input.fields }]);
-      for (const d of diffs) {
-        void logAuditForUser(ctx.user!, "member.edited", {
-          category: "member", entityType: "member", entityId: d.id, before: d.before, after: d.after,
-        });
-      }
-      // An issued card keeps its approved details until a re-issue is approved.
-      const card = await accounts.buildMemberCard(input.userId);
-      const reissue = Boolean(diffs.length && card?.issued && card.dataChangedSinceIssuance);
-      if (reissue) await accounts.requestCardReissue(input.userId);
-      return { changed: diffs.length > 0, reissue };
+      return applyMemberEdit(ctx.user!, input.userId, input.fields);
     }),
 
   /** The email address is the sign-in name and receives password links, so only the super admin changes it. */

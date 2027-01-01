@@ -1,4 +1,4 @@
-/** Browser helpers for the letter page: reading, shrinking and downloading files. */
+/** Browser helpers for reading, shrinking and downloading files. */
 
 export function readDataUrl(file: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -44,4 +44,11 @@ export function download(data: BlobPart, type: string, name: string): void {
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** Downloads a file from the portal; the server's own words when it refuses. */
+export async function downloadFrom(url: string, name: string): Promise<void> {
+  const res = await fetch(url, { credentials: "same-origin" });
+  if (!res.ok) throw new Error((await res.text()).slice(0, 200) || "Could not download that file.");
+  download(await res.blob(), res.headers.get("content-type") ?? "application/octet-stream", name);
 }

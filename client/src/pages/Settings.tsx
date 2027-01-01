@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { User, Lock, Bell, Shield, LogOut, Save, Edit2, Loader2 } from "lucide-react";
 import ProfilePhoto from "@/components/ProfilePhoto";
 import { toast } from "sonner";
+import { AskForChange } from "@/components/EditRequests";
 import { useLocation } from "wouter";
 
 export default function Settings() {
@@ -27,6 +28,8 @@ export default function Settings() {
     onError: (err) => toast.error(err.message || "Could not update your profile."),
   });
   const profile = profileQuery.data;
+  // Members ask the National Office to change what is on their record.
+  const isMember = profile?.role === "user";
   const [profileData, setProfileData] = useState({
     fullName: "",
     email: "",
@@ -102,7 +105,7 @@ export default function Settings() {
   });
 
   const handleSaveProfile = () => {
-    updateProfile.mutate({
+    updateProfile.mutate(isMember ? { phone: profileData.phone, bio: profileData.bio } : {
       name: profileData.fullName,
       phone: profileData.phone,
       bio: profileData.bio,
@@ -156,7 +159,7 @@ export default function Settings() {
 
         {/* Tabs */}
         <Tabs defaultValue="profile" className="space-y-6">
-          <TabsList className="border border-[#D9E4E1] bg-[#E9F0EE]">
+          <TabsList className="max-w-full justify-start overflow-x-auto border border-[#D9E4E1] bg-[#E9F0EE]">
             <TabsTrigger value="profile" className="flex items-center gap-2">
               <User className="h-4 w-4" />
               Profile
@@ -181,7 +184,7 @@ export default function Settings() {
               <CardHeader className="flex flex-row items-center justify-between">
                 <div>
                   <CardTitle className="text-[#1B355E]">Profile Information</CardTitle>
-                  <CardDescription>Update your personal details</CardDescription>
+                  <CardDescription>{isMember ? "You can change your phone number and bio here." : "Update your personal details"}</CardDescription>
                 </div>
                 <Button
                   onClick={() => setIsEditing(!isEditing)}
@@ -211,7 +214,7 @@ export default function Settings() {
                     <Input
                       value={profileData.fullName}
                       onChange={(e) => setProfileData((prev) => ({ ...prev, fullName: e.target.value }))}
-                      disabled={!isEditing}
+                      disabled={!isEditing || isMember}
                       className="disabled:opacity-50"
                     />
                   </div>
@@ -220,8 +223,8 @@ export default function Settings() {
                     <Input
                       type="email"
                       value={profileData.email}
-                      onChange={(e) => setProfileData((prev) => ({ ...prev, email: e.target.value }))}
-                      disabled={!isEditing}
+                      readOnly
+                      disabled
                       className="disabled:opacity-50"
                     />
                   </div>
@@ -244,7 +247,7 @@ export default function Settings() {
                     <Input
                       value={profileData.localCouncil}
                       onChange={(e) => setProfileData((prev) => ({ ...prev, localCouncil: e.target.value }))}
-                      disabled={!isEditing}
+                      disabled={!isEditing || isMember}
                       className="disabled:opacity-50"
                     />
                   </div>
@@ -258,7 +261,7 @@ export default function Settings() {
                     <Input
                       value={profileData.institution}
                       onChange={(e) => setProfileData((prev) => ({ ...prev, institution: e.target.value }))}
-                      disabled={!isEditing}
+                      disabled={!isEditing || isMember}
                       className="disabled:opacity-50"
                     />
                   </div>
@@ -267,7 +270,7 @@ export default function Settings() {
                     <Input
                       value={profileData.degree}
                       onChange={(e) => setProfileData((prev) => ({ ...prev, degree: e.target.value }))}
-                      disabled={!isEditing}
+                      disabled={!isEditing || isMember}
                       className="disabled:opacity-50"
                     />
                   </div>
@@ -294,6 +297,7 @@ export default function Settings() {
                 )}
               </CardContent>
             </Card>
+            {isMember && <AskForChange />}
           </TabsContent>
 
           {/* Notifications Tab */}
