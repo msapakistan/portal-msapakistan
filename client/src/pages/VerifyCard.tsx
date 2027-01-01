@@ -14,11 +14,14 @@ export default function VerifyCard() {
   const params = new URLSearchParams(useSearch());
   const membershipId = params.get("m") || "";
   const token = params.get("t") || "";
+  const number = params.get("c") || "";
 
   const verification = trpc.card.verify.useQuery(
     { membershipId, token },
     { retry: false, enabled: Boolean(membershipId && token) }
   );
+
+  if (number && token) return <VerifyCertificate number={number} token={token} />;
 
   if (!membershipId || !token) {
     return (
@@ -143,6 +146,29 @@ export default function VerifyCard() {
   );
 }
 
+/** A certificate's own page: genuine or not, and the download for its holder. */
+function VerifyCertificate({ number, token }: { number: string; token: string }) {
+  const { data: d, error, isLoading } = trpc.certificate.verify.useQuery({ number, token }, { retry: false });
+  if (isLoading) return <Shell note="Certificate verification"><Loader2 className="mx-auto h-8 w-8 animate-spin text-[#106E5B]" /><h1 className="mt-5 text-2xl font-extrabold text-[#1B355E]">Checking the certificate…</h1></Shell>;
+  const ok = d?.valid && !d.cancelled;
+  return (
+    <Shell note="Certificate verification">
+      <div className="flex justify-center"><ResultIcon tone={ok ? "ok" : "error"}>{ok ? <CheckCircle2 className="h-10 w-10" /> : <ShieldX className="h-10 w-10" />}</ResultIcon></div>
+      <h1 className="mt-5 text-2xl font-extrabold tracking-tight text-[#1B355E]">
+        {error ? "We could not check this right now" : !d?.valid ? "This certificate could not be verified" : d.cancelled ? "This certificate has been cancelled" : "This certificate is genuine"}
+      </h1>
+      {d?.valid ? (
+        <dl className="mt-5 space-y-3 rounded-2xl border border-[#D9E4E1] bg-white p-5 text-left text-sm">
+          {[["Awarded to", d.name], ["As", d.role], ["Activity", d.activity], ["Date", d.when.replace(/^(on|in) /, "").replace(/^from /, "")], ["Number", d.number], ["Issued", new Date(d.issuedAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })]].filter(([, v]) => v).map(([k, v]) => (
+            <div key={k}><dt className="text-xs text-[#5D7086]">{k}</dt><dd className="break-words font-semibold text-[#1B355E]">{v}</dd></div>
+          ))}
+        </dl>
+      ) : <p className="mt-3 text-sm text-[#5D7086]">{error ? error.message : "The number and code don't match a certificate issued by MSA-Pakistan. Scan the QR code again, or ask the holder for the original."}</p>}
+      {d?.valid && d.url && <Button asChild className="mt-5 bg-[#138A73] text-white hover:bg-[#106E5B]"><a href={d.url.replace("&inline=1", "")}>Download the certificate</a></Button>}
+    </Shell>
+  );
+}
+
 function Row({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
   return (
     <div className="flex items-center justify-between gap-4">
@@ -172,7 +198,7 @@ function ResultIcon({ tone, children }: { tone: "ok" | "error"; children: React.
   );
 }
 
-function Shell({ children }: { children: React.ReactNode }) {
+function Shell({ children, note = "Official card verification" }: { children: React.ReactNode; note?: string }) {
   return (
     <div className="msap-page min-h-screen flex items-center justify-center px-4 py-12">
       <div className="flex w-full max-w-md flex-col items-center text-center">
@@ -184,7 +210,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         </div>
         <p className="mt-6 text-center text-xs text-[#66788D]">
           Medical Students' Association of Pakistan · <ShieldCheck className="inline h-3 w-3" />{" "}
-          Official card verification
+          {note}
         </p>
       </div>
     </div>

@@ -633,6 +633,18 @@ export async function queueMemberNoticeEmail(params: {
   });
 }
 
+/** Queue the email that carries a certificate's link. Returns null when it could not be queued. */
+export async function queueCertificateEmail(params: { recipientEmail: string; name: string; activity: string; role: string; number: string; url: string }): Promise<number | null> {
+  const p = (text: string) => `<p style="margin:0 0 16px;color:#475569;font-size:14px;line-height:1.7;">${text}</p>`;
+  const content = `
+    <h2 style="margin:0 0 16px;color:#122840;font-size:20px;line-height:1.4;">Your certificate is ready</h2>
+    ${p(`Dear ${escapeHtml(params.name)},`)}
+    ${p(`Thank you for being part of <strong>${escapeHtml(params.activity)}</strong> as ${/^[aeiou]/.test(params.role) ? "an" : "a"} ${escapeHtml(params.role)}${params.role === "organizing committee" ? " member" : ""}. Open the link to see and download your certificate, number ${escapeHtml(params.number)}.`)}
+    <a href="${safeLink(params.url)}" style="display:inline-block;background:#16a34a;color:#ffffff;text-decoration:none;font-size:15px;font-weight:600;padding:14px 28px;border-radius:10px;">Open my certificate</a>
+  `;
+  return queueEmail({ recipientEmail: params.recipientEmail, subject: `[${await getOrgName()}] Your certificate is ready`, emailType: "ACTIVITY_CERTIFICATE", htmlBody: await wrapEmail("Activity certificate", content) });
+}
+
 // ============================================================================
 // Official setup email (super-admin provisioned officials)
 // ============================================================================

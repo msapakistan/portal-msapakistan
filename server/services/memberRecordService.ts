@@ -6,10 +6,12 @@
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq } from "drizzle-orm";
 import { personKey } from "@shared/councilProfile";
+import { CERTIFICATE_ROLES, certificateRole } from "@shared/certificates";
 import type { RecordEntry, RecordInput } from "@shared/memberRecord";
 import { activities, activityParticipants } from "../../drizzle/schema.modules";
 import { awardNominations, awards, trainingCourses, trainingEnrollments } from "../../drizzle/schema.platform";
 import { getDb } from "../db";
+import { certificateUrl, detailsOf, isIssued } from "./certificateService";
 import { memberCases } from "./disciplinaryService";
 import { councilFor, councilProfile, councilTest, membersByName } from "./localCouncilService";
 import * as accounts from "./memberAccountService";
@@ -77,7 +79,7 @@ async function fromDatabase(userId: number) {
   const db = getDb();
   if (!db) return { taken: [], courses: [], won: [] };
   const [taken, courses, won] = await Promise.all([
-    db.select({ title: activities.title, date: activities.startDate, role: activityParticipants.role })
+    db.select({ title: activities.title, date: activities.startDate, role: activityParticipants.role, metadata: activityParticipants.metadata })
       .from(activityParticipants).innerJoin(activities, eq(activities.id, activityParticipants.activityId))
       .where(eq(activityParticipants.userId, userId)).orderBy(desc(activities.startDate)).limit(500),
     db.select({ title: trainingCourses.title, date: trainingEnrollments.completedAt })
@@ -101,6 +103,7 @@ export async function memberRecord(member: Member, mayOpen: (caseId: number) => 
   const measure = (c: (typeof cases)[number]) => Boolean(c.outcome && c.outcome !== "no_action" && c.outcome !== "dismissed");
   return {
     certificates: [
+      ...taken.filter(isIssued).map((a) => ({ title: a.title, issuer: `${CERTIFICATE_ROLES[certificateRole(a.role)]}, MSA-Pakistan`, on: day(a.date), details: `No. ${detailsOf(a).certificate!.number}`, url: certificateUrl(detailsOf(a).certificate!), entryId: null })),
       ...added.filter((e) => e.kind === "certificate").map((e) => ({ title: e.title, issuer: e.issuer, on: e.on, details: e.details, url: e.link, entryId: e.hasFile ? e.id : null })),
       ...courses.map((c) => ({ title: c.title, issuer: "MSA-Pakistan training", on: day(c.date), details: "", url: null, entryId: null })),
       ...accounts.getMemberDocuments(member.id).filter((d) => d.type !== "Membership Letter" && d.type !== "Membership Card")

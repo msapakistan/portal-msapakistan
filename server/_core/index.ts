@@ -32,6 +32,7 @@ import {
   LetterUnavailableError,
 } from "../services/documentService";
 import { memberOfBoard } from "../councilMembersRouter";
+import { drawCertificate, findCertificate } from "../services/certificateService";
 import { logAuditForUser } from "../config/auditService";
 import { generateMembershipLetterPdf } from "../services/letterPdf";
 import {
@@ -198,6 +199,37 @@ async function startServer() {
       }
       log.error({ err: error }, "Letter PDF generation failed");
       res.status(500).send("Could not generate the membership letter.");
+    }
+  });
+
+  // An activity certificate, for anyone holding its number and code: many of
+  // the people who receive one have no account.
+  app.get("/api/certificate-pdf", async (req, res) => {
+    const limit = checkRateLimit(`certificate:${rateLimitKey(req)}`, 60, 15 * 60 * 1000);
+    if (!limit.allowed) {
+      res.status(429).setHeader("Retry-After", String(Math.ceil((limit.retryAfterMs ?? 0) / 1000))).send("Too many downloads. Try again shortly.");
+      return;
+    }
+    try {
+      const { c, t } = req.query;
+      const found = typeof c === "string" && typeof t === "string" ? await findCertificate(c, t) : null;
+      if (!found) {
+        res.status(404).send("This certificate was not found. Check that the link is complete.");
+        return;
+      }
+      if (found.certificate.cancelledAt) {
+        res.status(410).send("This certificate has been cancelled.");
+        return;
+      }
+      const pdf = await drawCertificate(found.activity, found.row);
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("Content-Disposition", `${req.query.inline ? "inline" : "attachment"}; filename="${found.certificate.number}.pdf"`);
+      res.setHeader("Content-Length", String(pdf.length));
+      res.setHeader("Cache-Control", "no-store");
+      res.send(pdf);
+    } catch (error) {
+      log.error({ err: error }, "Certificate PDF generation failed");
+      res.status(500).send("Could not generate the certificate.");
     }
   });
 

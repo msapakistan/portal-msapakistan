@@ -1,8 +1,9 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "wouter";
-import { Plus } from "lucide-react";
+import { Award, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { ACTIVITY_LEVELS, ACTIVITY_STATUSES, activityDetails, COMMITTEE_IDS, type ActivityInput } from "@shared/activities";
+import { canEditLetter } from "@shared/letterAccess";
 import { showPartialDate } from "@shared/councilProfile";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { ActivityForm, typeLabel, words, type ActivityRow } from "@/components/ActivityForm";
@@ -68,6 +69,7 @@ export default function AdminActivities() {
         </div>
         <div className="flex flex-wrap gap-2">
           {user?.role === "superadmin" && <Button variant="outline" asChild><Link href="/admin/bulk-import">Import a list</Link></Button>}
+          {canEditLetter(user) && <Button variant="outline" asChild><Link href="/admin/certificate-design">Certificate design</Link></Button>}
           <Button className="bg-[#138A73] text-white hover:bg-[#106E5B]" onClick={() => setEditing("new")}><Plus className="mr-1 h-4 w-4" aria-hidden /> Add activity</Button>
         </div>
       </div>
@@ -149,6 +151,7 @@ function Details({ activity: a, onEdit, onClose }: { activity: ActivityRow; onEd
         <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
           {facts.filter(([, value]) => value).map(([label, value]) => <div key={label}><dt className="text-xs font-semibold text-[#5D7086]">{label}</dt><dd className="text-[#1B355E]">{value}</dd></div>)}
         </dl>
+        <Button variant="outline" asChild className="justify-self-start"><Link href={`/admin/activities/${a.id}/certificates`}><Award className="mr-1.5 h-4 w-4" aria-hidden /> People and certificates</Link></Button>
         <DialogFooter className="gap-2">
           <Button variant="ghost" className="text-red-700 sm:mr-auto" disabled={remove.isPending} onClick={() => (sure ? remove.mutate({ id: a.id }) : setSure(true))}>{sure ? "Delete this activity and its registrations?" : "Delete"}</Button>
           {next && <Button variant="outline" disabled={status.isPending} onClick={() => status.mutate({ id: a.id, status: next[0] })}>{next[1]}</Button>}

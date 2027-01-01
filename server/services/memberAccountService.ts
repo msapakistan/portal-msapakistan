@@ -1499,11 +1499,6 @@ export const nationalOfficialAccounts = () =>
       : [];
   });
 
-export function findUserByMembershipId(membershipId: string): StoredUser | undefined {
-  const wanted = membershipId.trim().toUpperCase();
-  return wanted ? Array.from(usersById.values()).find((u) => u.membershipId?.toUpperCase() === wanted) : undefined;
-}
-
 export function allMembershipIds(): string[] {
   return Array.from(usersById.values()).flatMap((u) => u.membershipId ? [u.membershipId] : []);
 }

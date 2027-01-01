@@ -29,6 +29,7 @@ import { TRPCError } from "@trpc/server";
 import * as db from "./db";
 import { sdk } from "./_core/sdk";
 import { MEMBERSHIP_ID_EXAMPLE, MEMBERSHIP_ID_FORMAT } from "@shared/localCouncils";
+import { certificateRouter } from "./activityCertificatesRouter";
 import { adminMemberRecordRouter, myRecordRouter } from "./memberRecordRouter";
 import { adminEditRequestsRouter, councilMembersRouter, memberEditRequestsRouter } from "./councilMembersRouter";
 import { adminActivitiesRouter } from "./adminActivitiesRouter";
@@ -790,6 +791,7 @@ export const appRouter = router({
   }),
 
   // ============ CARD VERIFICATION (public, QR) ============
+  certificate: certificateRouter,
   card: router({
     /**
      * Verify a card via its QR payload (membership ID + HMAC token).

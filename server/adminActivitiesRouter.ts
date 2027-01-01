@@ -4,6 +4,7 @@ import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { ACTIVITY_STATUSES, activityInput, type ActivityInput } from "@shared/activities";
 import { activities, activityParticipants } from "../drizzle/schema.modules";
+import { activityCertificatesRouter, activityHasCertificates } from "./activityCertificatesRouter";
 import { officialModuleProcedure, router } from "./_core/trpc";
 import { logAuditForUser } from "./config/auditService";
 import { activitiesEngine } from "./config/activitiesEngine";
@@ -39,6 +40,7 @@ export function activityColumns(input: ActivityInput, before?: { startDate: Date
 }
 
 export const adminActivitiesRouter = router({
+  certificates: activityCertificatesRouter,
   list: procedure.query(() => database().select().from(activities).orderBy(desc(activities.startDate), desc(activities.id)).limit(5_000)),
   stats: procedure.query(() => activitiesEngine.getStats()),
   create: procedure.input(activityInput).mutation(async ({ ctx, input }) => {
@@ -59,6 +61,7 @@ export const adminActivitiesRouter = router({
   }),
   delete: procedure.input(z.object({ id })).mutation(async ({ ctx, input }) => {
     const { title, status, startDate } = await find(input.id);
+    if (await activityHasCertificates(input.id)) throw new TRPCError({ code: "CONFLICT", message: "Certificates were issued for this activity. Cancel them first, or set its status to Cancelled." });
     await database().transaction(async (tx) => {
       await tx.delete(activityParticipants).where(eq(activityParticipants.activityId, input.id));
       await tx.delete(activities).where(eq(activities.id, input.id));

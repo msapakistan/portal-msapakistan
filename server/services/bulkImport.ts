@@ -15,7 +15,7 @@ import { ACTIVITY_LEVELS, ACTIVITY_MODES, ACTIVITY_STATUSES as ACTIVITY_STATUS, 
 import { NATIONAL_GROUPS, type NationalGroup, type NationalOfficialInput } from "@shared/nationalOfficials";
 import { COUNCIL_DOCUMENTS, COUNCIL_EVENTS, COUNCIL_STATUS, webLink, type CouncilDocumentType, type CouncilEvent, type CouncilStatus } from "@shared/councilProfile";
 import { RECORD_KINDS, type RecordInput, type RecordKind } from "@shared/memberRecord";
-import { findUserByMembershipId } from "./memberAccountService";
+import { findUserByIdentity } from "./memberAccountService";
 import { addEntries, hasEntry } from "./memberRecordService";
 import { addCouncilDocument, councilFor, councilProfile, hasDocumentLink, listCouncils, saveCouncilRecords, saveCouncils, withRecord, type CouncilRecord } from "./localCouncilService";
 import { addNationalOfficials, fillsCouncil, hasNationalOfficial, officialKey } from "./nationalOfficialService";
@@ -290,7 +290,7 @@ export const KINDS = {
     rowTitle: (v) => [v.title, v.membershipId].filter(Boolean).join(", "),
     existing: async () => ({ find: () => undefined }),
     check: () => (v) => {
-      const member = findUserByMembershipId(v.membershipId as string);
+      const member = findUserByIdentity(v.membershipId as string);
       if (!member) return { problem: `No member has the ID ${v.membershipId}` };
       if (readPartialDate(v.on) === undefined) return { problem: "Write the date like 12/05/2023, or May 2023 for a month" };
       v.userId = member.id;

@@ -38,6 +38,8 @@ import AdminGovernanceDashboard from "./pages/AdminGovernanceDashboard";
 import GovernanceTransparency from "./pages/GovernanceTransparency";
 // PublicLanding moved to WordPress public website (msapakistan.org)
 import AdminModules from "./pages/AdminModules";
+import AdminCertificateDesign from "./pages/AdminCertificateDesign";
+import AdminCertificates from "./pages/AdminCertificates";
 import AdminActivities from "./pages/AdminActivities";
 import AdminEvents from "./pages/AdminEvents";
 import AdminElections from "./pages/AdminElections";
@@ -346,6 +348,16 @@ function Router() {
       <Route path={"/admin/governance-config"}>
         <OfficialLayout>
           <AdminGovernanceConfig />
+        </OfficialLayout>
+      </Route>
+      <Route path={"/admin/activities/:id/certificates"}>
+        <OfficialLayout>
+          <AdminCertificates />
+        </OfficialLayout>
+      </Route>
+      <Route path={"/admin/certificate-design"}>
+        <OfficialLayout>
+          <AdminCertificateDesign />
         </OfficialLayout>
       </Route>
       <Route path={"/admin/activities"}>
