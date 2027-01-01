@@ -9,6 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { User, Lock, Bell, Shield, LogOut, Save, Edit2, Loader2 } from "lucide-react";
+import ProfilePhoto from "@/components/ProfilePhoto";
 import { toast } from "sonner";
 import { useLocation } from "wouter";
 
@@ -192,6 +193,16 @@ export default function Settings() {
                 </Button>
               </CardHeader>
               <CardContent className="space-y-4">
+                <div className="flex items-center gap-5 pb-2">
+                  <ProfilePhoto
+                    photoUrl={profile?.profilePhotoUrl ?? ""}
+                    initials={(profile?.name || "M").split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("")}
+                  />
+                  <div>
+                    <p className="text-sm font-semibold text-[#1B355E]">Your photo</p>
+                    <p className="text-sm text-[#66788D]">Shown on your profile and your membership card. Use a recent passport-style photo.</p>
+                  </div>
+                </div>
                 <div className="grid gap-4 md:grid-cols-2">
                   <div>
                     <label className="mb-2 block text-sm font-semibold text-[#1B355E]">

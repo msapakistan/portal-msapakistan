@@ -139,3 +139,28 @@ describe("members directory", () => {
     expect((await d.update({ userId: m.id, fields: { phone: "1" } })).changed).toBe(true);
   });
 });
+
+describe("member photo", () => {
+  beforeEach(() => accounts.resetMemberStoreForTests());
+  const photo = (c: string) => "data:image/jpeg;base64," + c.repeat(200);
+  const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+  it("is on the profile and draft card at once, and waits for approval on an issued card", async () => {
+    const m = member(1);
+    const mine = () => callAs(accounts.findUserById(m.id)!).member;
+    await mine().card.setPhoto({ dataUrl: photo("A") });
+    expect((await mine().portalProfile()).profilePhotoUrl).toBe(photo("A"));
+    expect(await mine().card.get()).toMatchObject({ photoUrl: photo("A"), reissueRequested: false });
+
+    await accounts.submitHolderSignature(m.id, PNG);
+    await accounts.reviewCardSignature(m.id, "approve");
+    await mine().card.setPhoto({ dataUrl: photo("B") });
+    expect((await mine().portalProfile()).profilePhotoUrl).toBe(photo("B"));
+    expect(await mine().card.get()).toMatchObject({ photoUrl: photo("A"), reissueRequested: true });
+    const queued = accounts.listCardQueue({ status: "pending" });
+    expect(queued).toMatchObject([{ request: "reissue", photoPreview: photo("B") }]);
+
+    await accounts.reviewCardSignature(m.id, "approve", "reissue");
+    expect(await mine().card.get()).toMatchObject({ photoUrl: photo("B"), reissueRequested: false });
+  });
+});

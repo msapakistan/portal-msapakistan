@@ -295,7 +295,9 @@ export default function AdminCardQueue() {
                       className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#E7EFEC] bg-[#F6F9F8] p-4 transition-colors hover:border-[#A8D8CD]"
                     >
                       <div className="flex min-w-0 items-center gap-4">
-                        {item.request === "reissue" ? (
+                        {item.photoPreview ? (
+                          <img src={item.photoPreview} alt="New photo" className="h-[75px] w-[60px] shrink-0 rounded-lg border border-[#D9E4E1] object-cover" />
+                        ) : item.request === "reissue" ? (
                           <div className="flex h-14 w-24 shrink-0 items-center justify-center rounded-lg border border-amber-200 bg-amber-50">
                             <AlertCircle className="h-5 w-5 text-amber-600" />
                           </div>

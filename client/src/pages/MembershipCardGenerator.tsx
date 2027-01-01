@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import PhotoCropper from "@/components/PhotoCropper";
+import { useAuth } from "@/_core/hooks/useAuth";
+import { useMemberPhoto } from "@/hooks/useMemberPhoto";
 import SignatureEditor from "@/components/SignatureEditor";
 import { QRCodeCanvas } from "qrcode.react";
 import { RotateCw,
@@ -42,6 +43,7 @@ export default function MembershipCardGenerator() {
   const [activeFace, setActiveFace] = useState<"front" | "back">("front");
   const [presSigFailed, setPresSigFailed] = useState(false);
 
+  const { user } = useAuth();
   const cardQuery = trpc.member.card.get.useQuery(undefined, { retry: false });
   const submitSignature = trpc.member.card.submitSignature.useMutation({
     onSuccess: () => {
@@ -89,6 +91,8 @@ export default function MembershipCardGenerator() {
       </div>
     );
   }
+
+  const profilePhoto = user?.profilePhotoUrl || card?.photoUrl || "";
 
   if (!card) {
     return (
@@ -213,7 +217,7 @@ export default function MembershipCardGenerator() {
                 </div>
 
                 <div className="grid grid-cols-1 gap-2">
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid gap-2 2xl:grid-cols-2">
                     {(["front", "back"] as const).map((face) => (
                       <Button
                         key={face}
@@ -248,9 +252,8 @@ export default function MembershipCardGenerator() {
 
             {/* Member photo */}
             <CardPhotoPanel
-              photoUrl={card.photoUrl}
-              issued={card.issued}
-              onChanged={() => cardQuery.refetch()}
+              photoUrl={profilePhoto}
+              waiting={card.issued && card.reissueRequested && profilePhoto !== card.photoUrl}
             />
 
             {/* Holder signature */}
@@ -500,46 +503,9 @@ export default function MembershipCardGenerator() {
   );
 }
 
-function CardPhotoPanel({
-  photoUrl,
-  issued,
-  onChanged,
-}: {
-  photoUrl: string;
-  issued: boolean;
-  onChanged: () => void;
-}) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [cropping, setCropping] = useState<File | string | null>(null);
-  const setPhoto = trpc.member.card.setPhoto.useMutation({
-    onSuccess: (_r, vars) => {
-      toast.success(
-        vars.dataUrl
-          ? issued
-            ? "Photo saved. Request a re-issue below to put it on your issued card."
-            : "Photo saved and added to your card."
-          : "Photo removed."
-      );
-      setCropping(null);
-      onChanged();
-    },
-    onError: (err) => toast.error(err.message),
-  });
-  const busy = setPhoto.isPending;
-
-  const pick = (file: File | undefined) => {
-    if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      toast.error("Please choose a photo (JPEG or PNG).");
-      return;
-    }
-    if (file.size > 15_000_000) {
-      toast.error("That photo is over 15 MB. Please choose a smaller one.");
-      return;
-    }
-    setCropping(file);
-    if (inputRef.current) inputRef.current.value = "";
-  };
+function CardPhotoPanel({ photoUrl, waiting }: { photoUrl: string; waiting: boolean }) {
+  const photo = useMemberPhoto(photoUrl);
+  const busy = photo.busy;
 
   return (
     <Card className="msap-card">
@@ -562,35 +528,32 @@ function CardPhotoPanel({
             You can crop, zoom and straighten it before saving.
           </p>
         </div>
-        <input
-          ref={inputRef}
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          className="sr-only"
-          id="card-photo-input"
-          onChange={(e) => pick(e.target.files?.[0])}
-        />
+        {waiting && (
+          <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            Waiting for the National Office to approve this photo. Your card shows the earlier one until then.
+          </p>
+        )}
         <div className="flex flex-wrap gap-2">
           <Button
             className="bg-[#138A73] text-white hover:bg-[#106E5B]"
             disabled={busy}
-            onClick={() => inputRef.current?.click()}
+            onClick={photo.choose}
           >
             <Upload className="mr-1.5 h-4 w-4" aria-hidden />
             {busy ? "Saving…" : photoUrl ? "Change photo" : "Upload photo"}
           </Button>
           {photoUrl && (
             <>
-              <Button variant="outline" disabled={busy} onClick={() => setCropping(photoUrl)}>
+              <Button variant="outline" disabled={busy} onClick={photo.crop}>
                 Crop
               </Button>
-              <Button variant="outline" disabled={busy} onClick={() => setPhoto.mutate({ dataUrl: null })}>
+              <Button variant="outline" disabled={busy} onClick={photo.remove}>
                 Remove
               </Button>
             </>
           )}
         </div>
-        <PhotoCropper source={cropping} saving={busy} onClose={() => setCropping(null)} onSave={(dataUrl) => setPhoto.mutate({ dataUrl })} />
+        {photo.dialogs}
       </CardContent>
     </Card>
   );

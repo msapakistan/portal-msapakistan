@@ -2,7 +2,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { isOfficialRole } from "@/_core/access";
 import { MSAPLogo } from "@/components/MSAPLogo";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -276,6 +276,7 @@ function MemberLayoutContent({ children, setSidebarWidth }: MemberLayoutContentP
               <DropdownMenuTrigger asChild>
                 <button className="flex w-full items-center gap-3 rounded-xl px-1.5 py-1.5 text-left transition-colors hover:bg-[#E7F4F0] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#138A73] group-data-[collapsible=icon]:justify-center">
                   <Avatar className="h-9 w-9 shrink-0 border border-[#D9E4E1] bg-[linear-gradient(135deg,#1B355E,#138A73)]">
+                    {user?.profilePhotoUrl && <AvatarImage src={user.profilePhotoUrl} alt="" className="object-cover object-[50%_25%]" />}
                     <AvatarFallback className="bg-transparent text-xs font-bold text-white">
                       {initialsOf(user?.name)}
                     </AvatarFallback>

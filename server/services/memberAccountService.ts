@@ -2272,6 +2272,7 @@ export type CardQueueItem =
       reviewedAt: Date | null;
       status: "pending" | "approved" | "rejected";
       signaturePreview: string | null;
+      photoPreview?: null;
     }
   | {
       request: "reissue";
@@ -2285,6 +2286,8 @@ export type CardQueueItem =
       reviewedAt: Date | null;
       status: "pending" | "approved" | "rejected";
       signaturePreview: null;
+      /** A new photo waiting to go on an issued card. */
+      photoPreview: string | null;
     };
 
 export type CardQueueFilters = {
@@ -2377,6 +2380,8 @@ export function listCardQueue(filters: CardQueueFilters = {}): CardQueueItem[] {
         reviewedAt: null,
         status: cardQueueStatusFor("reissue", rec),
         signaturePreview: null,
+        photoPreview:
+          hasReissue && user.profilePhotoUrl !== rec.identitySnapshot?.photoUrl ? user.profilePhotoUrl ?? null : null,
       };
       if (!status || item.status === status) entries.push(item);
     }

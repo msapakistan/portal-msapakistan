@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { PageHeader } from "@/components/PageHeader";
+import ProfilePhoto from "@/components/ProfilePhoto";
 import { StatCard } from "@/components/StatCard";
 import {
   Award,
@@ -78,6 +79,7 @@ export default function MemberDashboard() {
   const accountSetup = data?.setupComplete;
 
   const cardData = cardQuery.data;
+  const photoUrl = data?.profilePhotoUrl || cardData?.photoUrl || "";
   const sigStatus = cardData?.holderSignature?.status;
   const nextSteps: { label: string; hint: string; done: boolean; to: string }[] = [
     {
@@ -95,7 +97,7 @@ export default function MemberDashboard() {
     {
       label: "Upload your card photo",
       hint: "A recent passport-style photo for your membership card.",
-      done: Boolean(cardData?.photoUrl),
+      done: Boolean(photoUrl),
       to: "/membership-card",
     },
     {
@@ -194,14 +196,15 @@ export default function MemberDashboard() {
           {/* ===== Profile ===== */}
           <section ref={bannerRef} className="msap-reveal msap-dashboard-panel rounded-xl border bg-white p-6 xl:col-span-2">
             <div className="flex items-center gap-5 border-b border-[#E7EFEC] pb-6">
-              <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,#1B355E,#138A73)] text-2xl font-bold text-white">
-                {initialsOf(memberName)}
-              </div>
+              <ProfilePhoto photoUrl={photoUrl} initials={initialsOf(memberName)} />
               <div className="min-w-0">
                 <h2 className="truncate text-xl font-bold text-[#1B355E]">{memberName}</h2>
                 <p className="mt-0.5 truncate text-sm text-[#66788D]">
                   {data?.email || user?.email}
                 </p>
+                {!photoUrl && (
+                  <p className="mt-1 text-xs text-[#66788D]">Add your photo. It also goes on your membership card.</p>
+                )}
               </div>
             </div>
 

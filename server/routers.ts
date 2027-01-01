@@ -705,7 +705,12 @@ export const appRouter = router({
             entityType: "member_card",
             entityId: ctx.user.id,
           });
-          return { success: true, card: await memberAccounts.buildMemberCard(ctx.user.id) };
+          // An issued card keeps its approved photo, so ask for the new one to
+          // be approved instead of leaving that step to the member.
+          const card = input.dataUrl
+            ? await memberAccounts.requestCardReissue(ctx.user.id)
+            : await memberAccounts.buildMemberCard(ctx.user.id);
+          return { success: true, card };
         }),
 
       /**
