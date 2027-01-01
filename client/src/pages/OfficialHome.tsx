@@ -35,7 +35,7 @@ export default function OfficialHome() {
 
   // A module that is still closed leads nowhere, so it has no card.
   const canSee = (card: MenuItem) => Boolean(card.description) &&
-    (card.module === null || (modules.isModuleEnabled(card.module) && canAccessModule(user, card.module))) && (!card.show || card.show(user));
+    (card.module === null || (modules.isModuleEnabled(card.module) && canAccessModule(user, card.module))) && (!card.available || modules.isModuleEnabled(card.available)) && (!card.show || card.show(user));
   const board = isCouncilBoard(user);
   const groups = OFFICIAL_MENU.map((g) => ({ label: g.label, cards: g.items.filter(canSee).map((i) => ({ title: i.label, description: i.description!, path: i.path, icon: i.icon })) })).filter((g) => g.cards.length > 0);
   // Two or fewer cards don't need a heading of their own.

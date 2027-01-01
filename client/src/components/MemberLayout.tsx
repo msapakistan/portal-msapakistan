@@ -75,7 +75,7 @@ const navItems: NavItem[] = [
   { icon: Calendar, label: "Events", path: "/events", module: "events", audience: "everyone" },
   { icon: GraduationCap, label: "Training", path: "/training", module: "training", audience: "everyone" },
   { icon: Briefcase, label: "Opportunities", path: "/opportunities", module: "recruitment", audience: "everyone" },
-  { icon: Vote, label: "Elections", path: "/elections", module: "elections", audience: "everyone" },
+  { icon: Vote, label: "NGA / SGA Elections", path: "/nga/elections", module: "elections", audience: "everyone" },
   { icon: Megaphone, label: "Updates", path: "/communications", module: "communications", audience: "everyone" },
   { icon: Users, label: "Directory", path: "/directory", module: "members", audience: "everyone" },
   { icon: BookOpen, label: "CV Builder", path: "/cv-maker", module: "members", audience: "everyone" },

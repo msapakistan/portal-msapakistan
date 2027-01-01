@@ -131,6 +131,18 @@ describe("MOUs and partners", () => {
     expect(["2026-11-01", "2027-01-15", "2027-10-15", "2027-12-01"].map((t) => mouStanding({ from: "2026-12-01", until: "2027-11-30" }, t))).toEqual(["coming", "active", "ending", "ended"]);
   });
 
+  it("reads a list of past MOUs and takes only those signed by both parties", async () => {
+    const boss = as(pres).registry, head = "Partner\tKind\tAbout\tDate\tStarts\tEnds\tNumber\tSigned by MSA-Pakistan\tSigned by partner\tFile";
+    const text = `${head}\nTrust\tHospital\tCamps\t2025-11-02\t\t2026-11-01\t\tA One, National President; B Two, VPE\tC Three, Director\ttrust.pdf\nLab\t\tTests\t2025-11-02\t\t\t\tA One, National President\t\tlab.pdf`;
+    const [trust, lab] = await boss.checkMous({ text });
+    expect(trust).toMatchObject({ problem: null, file: "trust.pdf", ready: { partner: { kind: "hospital" }, document: { from: "2025-11-02", until: "2026-11-01", term: "2025-26", signers: [{ name: "A One" }, {}, { name: "C Three", position: "Director" }] } } });
+    expect(lab).toMatchObject({ ready: null, problem: expect.stringMatching(/both parties/) });
+    const { id: partnerId } = await boss.savePartner({ id: null, partner: trust.ready!.partner });
+    await boss.register({ document: { ...trust.ready!.document, partnerId }, file: PDF });
+    expect((await boss.checkMous({ text }))[0].problem).toBe("Already in the register");
+    await expect(as(vpm).registry.checkMous({ text })).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
   it("registers a document signed before, and lists letters for the website", async () => {
     const r = as(vpm).registry, { signerId: _s, body: _b, ...old } = letter({ type: "completion", group: "council", position: "President", council: "Made Up LC", term: "2024-25" });
     await r.register({ document: { ...old, number: "MSAP/2025/TCL/001", signers: [{ name: "Old Vpm", position: "VPM" }] }, file: PDF });

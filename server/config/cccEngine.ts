@@ -58,8 +58,11 @@ export type ValidationRecord = {
 };
 
 export type SessionStatus = "scheduled" | "active" | "concluded";
+export type AssemblyKind = "nga" | "sga";
 export type NgaSession = {
   id: number;
+  /** National or Special General Assembly; sessions from before this was asked are NGAs. */
+  kind?: AssemblyKind;
   title: string;
   edition: string;
   venue: string;
@@ -371,15 +374,17 @@ export function currentSession(): NgaSession | null {
 
 export function scheduleSession(input: {
   title: string;
+  kind?: AssemblyKind;
   edition?: string;
   venue?: string;
   scheduledFor?: string;
 }): NgaSession {
   if (store.sessions.some((s) => s.status !== "concluded")) {
-    throw new CccError("Conclude the current NGA session before scheduling a new one.", "CONFLICT");
+    throw new CccError("Conclude the current assembly before scheduling a new one.", "CONFLICT");
   }
   const session: NgaSession = {
     id: nextId(),
+    kind: input.kind ?? "nga",
     title: input.title.trim(),
     edition: input.edition?.trim() ?? getActiveBylaw()?.edition ?? "",
     venue: input.venue?.trim() ?? "",

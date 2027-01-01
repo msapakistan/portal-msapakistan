@@ -50,7 +50,7 @@ export default function AdminDashboard() {
   // ── Module Stats ──
   const activitiesStats = trpc.admin.activities.stats.useQuery();
   const eventsStats = trpc.admin.events.stats.useQuery();
-  const electionsStats = trpc.admin.elections.stats.useQuery();
+  const electionsStats = trpc.elections.list.useQuery(undefined, { retry: false });
   const financeStats = trpc.admin.finance.summary.useQuery();
   const documentsStats = trpc.admin.documents.stats.useQuery();
   const communicationsStats = trpc.admin.communications.stats.useQuery();
@@ -69,7 +69,7 @@ export default function AdminDashboard() {
 
   const actData = (activitiesStats.data ?? {}) as Record<string, number>;
   const evtData = (eventsStats.data ?? {}) as Record<string, number>;
-  const elecData = (electionsStats.data ?? {}) as Record<string, number>;
+  const elections = electionsStats.data?.elections ?? [];
   const finData = financeStats.data as any;
   const docData = (documentsStats.data ?? {}) as Record<string, number>;
   const commsData = (communicationsStats.data ?? {}) as Record<string, number>;
@@ -78,7 +78,7 @@ export default function AdminDashboard() {
 
   const totalActivities = Object.values(actData).reduce((s, n) => s + n, 0);
   const totalEvents = Object.values(evtData).reduce((s, n) => s + n, 0);
-  const totalElections = Object.values(elecData).reduce((s, n) => s + n, 0);
+  const totalElections = elections.length;
   const totalDocs = Object.values(docData).reduce((s, n) => s + n, 0);
   const totalAnnouncements = Object.values(commsData).reduce((s, n) => s + n, 0);
   const totalPlenary = Object.values(plenData).reduce((s, n) => s + n, 0);
@@ -96,7 +96,7 @@ export default function AdminDashboard() {
   const modules = [
     { label: "Activities", icon: <Calendar className="h-4 w-4" />, count: totalActivities, detail: `${actData["draft"] ?? 0} drafts, ${actData["active"] ?? actData["in_progress"] ?? 0} active`, color: "bg-emerald-50 text-emerald-600 border-emerald-100", path: "/admin/activities" },
     { label: "Events", icon: <Calendar className="h-4 w-4" />, count: totalEvents, detail: `${evtData["published"] ?? 0} published, ${evtData["draft"] ?? 0} drafts`, color: "bg-blue-50 text-blue-600 border-blue-100", path: "/admin/events" },
-    { label: "Elections", icon: <Vote className="h-4 w-4" />, count: totalElections, detail: `${elecData["voting_active"] ?? elecData["active"] ?? 0} active, ${elecData["certified"] ?? 0} certified`, color: "bg-indigo-50 text-indigo-600 border-indigo-100", path: "/admin/elections" },
+    { label: "Elections", icon: <Vote className="h-4 w-4" />, count: totalElections, detail: `${elections.filter((e) => e.stage === "voting").length} voting now, ${elections.filter((e) => e.stage === "finished").length} finished`, color: "bg-indigo-50 text-indigo-600 border-indigo-100", path: "/admin/elections" },
     { label: "Plenary", icon: <Gavel className="h-4 w-4" />, count: totalPlenary, detail: `${plenData["in_progress"] ?? 0} live, ${plenData["completed"] ?? 0} completed`, color: "bg-pink-50 text-pink-600 border-pink-100", path: "/admin/plenary" },
     { label: "Finance", icon: <DollarSign className="h-4 w-4" />, count: finData?.transactions ?? 0, detail: `PKR ${(finData?.totalIncome ?? 0).toLocaleString()} income`, color: "bg-amber-50 text-amber-600 border-amber-100", path: "/admin/finance" },
     { label: "NEF", icon: <Coins className="h-4 w-4" />, count: totalNefCycles, detail: `${nefForms.filter((f) => f.stage === "submitted").length} waiting for a decision`, color: "bg-violet-50 text-violet-600 border-violet-100", path: "/admin/nef" },

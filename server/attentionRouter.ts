@@ -23,6 +23,7 @@ import { requestsWhere } from "./services/memberEditRequestService";
 import { listNationalOfficials } from "./services/nationalOfficialService";
 import { delegationOf, openAssembly } from "./services/ngaDelegationService";
 import { officialAccess } from "./config/modulePermissionService";
+import { electionsWaiting } from "./electionRouter";
 import { formsWaiting } from "./activityFormsRouter";
 import * as db from "./db";
 
@@ -122,6 +123,7 @@ export const attentionRouter = router({
       const t = assets.travelStats();
       add({ key: "travel", label: "Travel requests", count: t.submitted, detail: "Waiting for a decision", path: "/admin/travel" });
     }
+    if (isModuleEnabled("elections")) electionsWaiting(user as Parameters<typeof electionsWaiting>[0]).forEach(add);
     (await formsWaiting(user)).forEach(add);
     return items;
   }),

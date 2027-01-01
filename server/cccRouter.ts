@@ -12,6 +12,7 @@ import * as ccc from "./config/cccEngine";
 import * as ai from "./config/cccAi";
 import { logAuditEvent, generateCorrelationId } from "./config/auditService";
 import * as delegations from "./services/ngaDelegationService";
+import { electionsOf, openRound } from "./services/electionService";
 import { councilName, listCouncils } from "./services/localCouncilService";
 import { findUserById } from "./services/memberAccountService";
 import { queueEmail } from "./services/emailService";
@@ -109,6 +110,7 @@ export const cccRouter = router({
     create: nga
       .input(
         z.object({
+          kind: z.enum(["nga", "sga"]).optional(),
           title: z.string().min(1).max(200),
           edition: z.string().max(100).optional(),
           notes: z.string().max(2000).optional(),
@@ -194,6 +196,7 @@ export const cccRouter = router({
     schedule: nga
       .input(
         z.object({
+          kind: z.enum(["nga", "sga"]).optional(),
           title: z.string().min(1).max(200),
           edition: z.string().max(100).optional(),
           venue: z.string().max(200).optional(),
@@ -216,6 +219,7 @@ export const cccRouter = router({
     ),
     conclude: nga.input(z.object({ id: z.number() })).mutation(({ ctx, input }) =>
       call(() => {
+        if (electionsOf(input.id).some((e) => e.items.some(openRound))) throw new TRPCError({ code: "CONFLICT", message: "A ballot of this assembly is still open. Close it under Elections first." });
         const s = ccc.concludeSession(input.id, ctx.user?.id ?? null);
         audit(ctx, "ccc.session_conclude", "nga_session", s.id);
         return s;

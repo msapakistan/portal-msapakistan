@@ -101,6 +101,7 @@ export default function OfficialLayout({
             (hasFullAccess(user) && item.path === "/admin/module-permissions") ||
             (mayOpenTechnical(user, item.path) &&
               (!item.module || moduleAccess.isModuleEnabled(item.module)) &&
+              (!item.available || moduleAccess.isModuleEnabled(item.available)) &&
               (!item.module || canAccessModule(user, item.module)) &&
               (!item.show || item.show(user)))
         ),
@@ -123,17 +124,18 @@ export default function OfficialLayout({
 
   // Auto-expand the group containing the active page
   const activePath = location.split("?")[0];
-  const activeNavItem = OFFICIAL_MENU.flatMap((group) => group.items).find(
-    (item) => item.path === activePath
-  );
+  const allItems = OFFICIAL_MENU.flatMap((group) => group.items);
+  // A page under a menu entry, such as one election, belongs to the closest entry.
+  const activeNavItem = allItems.find((item) => item.path === activePath) ?? [...allItems].sort((a, b) => b.path.length - a.path.length).find((item) => activePath.startsWith(`${item.path}/`));
+  const activeEntry = activeNavItem?.path ?? activePath;
   const moduleUnavailable =
     activePath !== "/admin/module-permissions" &&
     !moduleAccess.loading &&
-    Boolean(activeNavItem?.module) &&
-    !moduleAccess.isModuleEnabled(activeNavItem?.module ?? "");
+    Boolean(activeNavItem?.module ?? activeNavItem?.available) &&
+    !moduleAccess.isModuleEnabled(activeNavItem?.module ?? activeNavItem?.available ?? "");
   useEffect(() => {
     for (const group of visibleGroups) {
-      if (group.items.some((item) => item.path === activePath)) {
+      if (group.items.some((item) => item.path === activeEntry)) {
         setExpandedGroups((prev) => {
           if (prev.has(group.label)) return prev;
           const next = new Set(prev);
@@ -143,7 +145,7 @@ export default function OfficialLayout({
         break;
       }
     }
-  }, [activePath]);
+  }, [activeEntry]);
 
   const toggleGroup = useCallback((label: string) => {
     setExpandedGroups((prev) => {
@@ -280,7 +282,7 @@ export default function OfficialLayout({
           <div className="border-t border-[#E7F4F0] bg-white px-3 py-2 max-h-[60vh] overflow-y-auto">
             <SidebarNav
               groups={visibleGroups}
-              activePath={activePath}
+              activePath={activeEntry}
               expandedGroups={expandedGroups}
               toggleGroup={toggleGroup}
               onNavigate={handleNavigate}
@@ -303,14 +305,14 @@ export default function OfficialLayout({
               {visibleGroups.map((group) => {
                 const isExpanded = expandedGroups.has(group.label);
                 const hasActive = group.items.some(
-                  (item) => item.path === activePath
+                  (item) => item.path === activeEntry
                 );
 
                 // Collapsed mode: show only icons for active group items
                 if (collapsed) {
                   if (hasActive || isExpanded) {
                     return group.items.map((item) => {
-                      const isActive = activePath === item.path;
+                      const isActive = activeEntry === item.path;
                       const badgeLevel = readOnlyLevel(user, item.module);
                       return (
                         <button
@@ -361,7 +363,7 @@ export default function OfficialLayout({
                     >
                       <div className="ml-1 space-y-0.5 border-l-2 border-[#E7F4F0] pl-3 py-1">
                         {group.items.map((item) => {
-                          const isActive = activePath === item.path;
+                          const isActive = activeEntry === item.path;
                           const badgeLevel = readOnlyLevel(user, item.module);
                           return (
                             <button

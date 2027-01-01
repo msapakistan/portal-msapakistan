@@ -47,13 +47,13 @@ const AdminCertificates = lazy(() => import("./pages/AdminCertificates"));
 const AdminOpportunities = lazy(() => import("./pages/AdminOpportunities"));
 const AdminActivities = lazy(() => import("./pages/AdminActivities"));
 const AdminEvents = lazy(() => import("./pages/AdminEvents"));
-const AdminElections = lazy(() => import("./pages/AdminElections"));
+const Election = lazy(() => import("./pages/Election"));
 const AdminFinance = lazy(() => import("./pages/AdminFinance"));
 const AdminDocuments = lazy(() => import("./pages/AdminDocuments"));
 const AdminCommunications = lazy(() => import("./pages/AdminCommunications"));
 const MemberActivities = lazy(() => import("./pages/MemberActivities"));
 const MemberEvents = lazy(() => import("./pages/MemberEvents"));
-const MemberElections = lazy(() => import("./pages/MemberElections"));
+const Elections = lazy(() => import("./pages/Elections"));
 const MemberFinance = lazy(() => import("./pages/MemberFinance"));
 const MemberCommunications = lazy(() => import("./pages/MemberCommunications"));
 const AdminPlenary = lazy(() => import("./pages/AdminPlenary"));
@@ -195,9 +195,16 @@ function Router() {
           <MemberEvents />
         </MemberLayout>
       </Route>
-      <Route path={"/elections"}>
+      <Route path={"/elections"}><Redirect to="/nga/elections" replace /></Route>
+      <Route path={"/elections/:id"}>{(p) => <Redirect to={`/nga/elections/${p.id}`} replace />}</Route>
+      <Route path={"/nga/elections"}>
         <MemberLayout>
-          <MemberElections />
+          <Elections />
+        </MemberLayout>
+      </Route>
+      <Route path={"/nga/elections/:id"}>
+        <MemberLayout>
+          <Election />
         </MemberLayout>
       </Route>
       <Route path={"/chapters"}>
@@ -407,9 +414,16 @@ function Router() {
           <AdminEvents />
         </OfficialLayout>
       </Route>
-      <Route path={"/admin/elections"}>
+      <Route path={"/admin/elections"}><Redirect to="/admin/nga/elections" replace /></Route>
+      <Route path={"/admin/elections/:id"}>{(p) => <Redirect to={`/admin/nga/elections/${p.id}`} replace />}</Route>
+      <Route path={"/admin/nga/elections"}>
         <OfficialLayout>
-          <AdminElections />
+          <AdminNga />
+        </OfficialLayout>
+      </Route>
+      <Route path={"/admin/nga/elections/:id"}>
+        <OfficialLayout>
+          <Election />
         </OfficialLayout>
       </Route>
       <Route path={"/admin/finance"}>

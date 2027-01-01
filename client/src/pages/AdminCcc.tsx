@@ -99,7 +99,6 @@ export default function AdminCcc() {
         <TabsList className="flex-wrap h-auto border border-[#D9E4E1] bg-[#E9F0EE]">
           <TabsTrigger value="plenary">Plenary voting</TabsTrigger>
           <TabsTrigger value="councils">Councils and links</TabsTrigger>
-          <TabsTrigger value="elections">Elections</TabsTrigger>
           <TabsTrigger value="bylaws">Bylaws</TabsTrigger>
           <TabsTrigger value="validate">Validate a submission</TabsTrigger>
           <TabsTrigger value="minutes">Minutes</TabsTrigger>
@@ -109,9 +108,6 @@ export default function AdminCcc() {
         </TabsContent>
         <TabsContent value="councils">
           <CouncilsTab session={session} roster={data?.roster ?? []} access={data?.access ?? []} onChange={refresh} />
-        </TabsContent>
-        <TabsContent value="elections">
-          <ElectionsTab session={session} />
         </TabsContent>
         <TabsContent value="bylaws">
           <BylawsTab aiEnabled={!!data?.aiEnabled} />
@@ -129,6 +125,7 @@ export default function AdminCcc() {
 
 export type Session = {
   id: number;
+  kind?: "nga" | "sga";
   title: string;
   venue: string;
   scheduledFor: string;
@@ -140,7 +137,7 @@ export type Session = {
 // ── Session ──────────────────────────────────────────────────────────────
 
 export function SessionCard({ session, onChange }: { session: Session | null; onChange: () => void }) {
-  const [form, setForm] = useState({ title: "", venue: "", scheduledFor: "" });
+  const [form, setForm] = useState({ kind: "nga" as "nga" | "sga", title: "", venue: "", scheduledFor: "" });
   const schedule = trpc.ccc.session.schedule.useMutation({ onSuccess: () => { toast.success("Session scheduled"); onChange(); }, onError });
   const start = trpc.ccc.session.start.useMutation({ onSuccess: () => { toast.success("Session is now active"); onChange(); }, onError });
   const conclude = trpc.ccc.session.conclude.useMutation({ onSuccess: () => { toast.success("Session concluded"); onChange(); }, onError });
@@ -149,14 +146,17 @@ export function SessionCard({ session, onChange }: { session: Session | null; on
     return (
       <Card>
         <CardHeader>
-          <CardTitle className="text-[#1B355E]">Schedule an NGA session</CardTitle>
+          <CardTitle className="text-[#1B355E]">Schedule an NGA or SGA</CardTitle>
           <CardDescription>
-            {session ? `${session.title} was concluded. ` : ""}Voting links, rosters and motions belong to one session at a time.
+            {session ? `${session.title} was concluded. ` : ""}Delegations, agenda, elections and minutes belong to one assembly at a time.
           </CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-3 sm:grid-cols-4 sm:items-end">
+        <CardContent className="grid gap-3 sm:grid-cols-5 sm:items-end">
+          <Field id="ccc-s-kind" label="Assembly">
+            <select id="ccc-s-kind" className="h-9 w-full rounded-md border border-input bg-white px-2 text-sm" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as "nga" | "sga" })}><option value="nga">National (NGA)</option><option value="sga">Special (SGA)</option></select>
+          </Field>
           <Field id="ccc-s-title" label="Title">
-            <Input id="ccc-s-title" value={form.title} placeholder="NGA 2026" onChange={(e) => setForm({ ...form, title: e.target.value })} />
+            <Input id="ccc-s-title" value={form.title} placeholder={form.kind === "sga" ? "SGA 2027" : "NGA 2027"} onChange={(e) => setForm({ ...form, title: e.target.value })} />
           </Field>
           <Field id="ccc-s-venue" label="Venue">
             <Input id="ccc-s-venue" value={form.venue} onChange={(e) => setForm({ ...form, venue: e.target.value })} />
@@ -216,7 +216,7 @@ export function NeedsActive({ session }: { session: Session | null }) {
       <CardContent className="p-6 text-[#5D7086]">
         {session?.status === "scheduled"
           ? "Start the session to use this."
-          : "Schedule and start an NGA session to use this."}
+          : "Schedule and start an NGA or SGA to use this."}
       </CardContent>
     </Card>
   );
@@ -482,107 +482,6 @@ export function CouncilsTab({ session, roster, access, onChange }: { session: Se
         </CardContent>
       </Card>
     </div>
-    </div>
-  );
-}
-
-// ── Elections ────────────────────────────────────────────────────────────
-
-export function ElectionsTab({ session }: { session: Session | null }) {
-  const [position, setPosition] = useState("");
-  const [panel, setPanel] = useState<{ name: string; type: string; delegates: number }[]>([]);
-  const [candidates, setCandidates] = useState([{ name: "", votes: 0 }, { name: "", votes: 0 }]);
-  const fromRoster = trpc.ccc.votes.panelFromRoster.useQuery({ sessionId: session?.id ?? 0 }, { enabled: !!session });
-  const history = trpc.ccc.votes.list.useQuery({ kind: "election" });
-  const utils = trpc.useUtils();
-  const save = trpc.ccc.votes.saveElection.useMutation({
-    onSuccess: () => { toast.success("Result recorded"); void utils.ccc.votes.invalidate(); },
-    onError,
-  });
-
-  useEffect(() => {
-    if (panel.length === 0 && fromRoster.data?.length) setPanel(fromRoster.data);
-  }, [fromRoster.data]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const result = electionCheck({ panel, candidates: candidates.filter((c) => c.name.trim()), limits: trpc.ccc.overview.useQuery().data?.electionLimits });
-
-  return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-[#1B355E]">Election count</CardTitle>
-          <CardDescription>
-            Each delegate is one vote, up to the limit of the council's category set under Councils and links. Election needs an absolute majority of all eligible votes.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <Field id="ccc-e-pos" label="Position">
-            <Input id="ccc-e-pos" value={position} placeholder="President" onChange={(e) => setPosition(e.target.value)} />
-          </Field>
-          <fieldset className="space-y-2">
-            <legend className="text-sm font-medium">Voting panel ({result.total} eligible votes)</legend>
-            {panel.map((p, i) => (
-              <div key={i} className="grid grid-cols-[1fr_9rem_4.5rem_auto] gap-2">
-                <Input aria-label="Council" value={p.name} onChange={(e) => setPanel(panel.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
-                <Select value={p.type} onValueChange={(v) => setPanel(panel.map((x, j) => (j === i ? { ...x, type: v } : x)))}>
-                  <SelectTrigger aria-label="Council type"><SelectValue /></SelectTrigger>
-                  <SelectContent>{LC_TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
-                </Select>
-                <Input aria-label="Delegates" type="number" min={0} value={p.delegates} onChange={(e) => setPanel(panel.map((x, j) => (j === i ? { ...x, delegates: Number(e.target.value) } : x)))} />
-                <Button variant="ghost" size="sm" aria-label="Remove council" onClick={() => setPanel(panel.filter((_, j) => j !== i))}><Trash2 className="h-4 w-4" /></Button>
-              </div>
-            ))}
-            <div className="flex gap-2">
-              <Button size="sm" variant="outline" onClick={() => setPanel([...panel, { name: "", type: LC_TYPES[0], delegates: 10 }])}>Add council</Button>
-              {!!fromRoster.data?.length && (
-                <Button size="sm" variant="outline" onClick={() => setPanel(fromRoster.data!)}>Load from voter lists</Button>
-              )}
-            </div>
-          </fieldset>
-          <fieldset className="space-y-2">
-            <legend className="text-sm font-medium">Candidates</legend>
-            {candidates.map((c, i) => (
-              <div key={i} className="grid grid-cols-[1fr_6rem_auto] gap-2">
-                <Input aria-label="Candidate" value={c.name} onChange={(e) => setCandidates(candidates.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
-                <Input aria-label="Votes" type="number" min={0} value={c.votes} onChange={(e) => setCandidates(candidates.map((x, j) => (j === i ? { ...x, votes: Number(e.target.value) } : x)))} />
-                <Button variant="ghost" size="sm" aria-label="Remove candidate" onClick={() => setCandidates(candidates.filter((_, j) => j !== i))}><Trash2 className="h-4 w-4" /></Button>
-              </div>
-            ))}
-            <Button size="sm" variant="outline" onClick={() => setCandidates([...candidates, { name: "", votes: 0 }])}>Add candidate</Button>
-          </fieldset>
-        </CardContent>
-      </Card>
-
-      <div className="space-y-4">
-        <Card>
-          <CardHeader>
-            <Badge className={STATUS_STYLE[result.outcome === "elected" ? "pass" : result.outcome === "invalid" ? "fail" : "unclear"]}>{OUTCOME_LABEL[result.outcome]}</Badge>
-            <CardTitle className="text-lg text-[#1B355E]">{result.summary}</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <Checks checks={result.checks} />
-            <Button
-              className="bg-[#138A73] hover:bg-[#106E5B] text-white"
-              disabled={!position.trim() || !candidates.some((c) => c.name.trim()) || save.isPending}
-              onClick={() => save.mutate({ sessionId: session?.id ?? null, position, panel, candidates: candidates.filter((c) => c.name.trim()) })}
-            >
-              Record result
-            </Button>
-          </CardContent>
-        </Card>
-        {!!history.data?.length && (
-          <Card>
-            <CardHeader><CardTitle className="text-base text-[#1B355E]">Recorded results</CardTitle></CardHeader>
-            <CardContent>
-              <ul className="space-y-2 text-sm">
-                {history.data.map((v) => (
-                  <li key={v.id}><strong>{v.position}</strong>: {v.summary}</li>
-                ))}
-              </ul>
-            </CardContent>
-          </Card>
-        )}
-      </div>
     </div>
   );
 }

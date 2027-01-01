@@ -105,7 +105,8 @@ export const POSITION_MODULE_MAP: Record<string, string[]> = {
   vpi: ["lifecycle", "officials", "governance", "recruitment"],
   vpe: ["communications"],
   vpcb: ["activities", "nef", "nrf"],
-  vpm: ["documents", "governance", "members"],
+  // The VPM sits on the election commission (Annex 3.1).
+  vpm: ["documents", "governance", "members", "elections"],
   npo: ["activities", "nef", "nrf"],
   norp: ["activities", "nef", "nrf"],
   nora: ["activities", "nef", "nrf"],

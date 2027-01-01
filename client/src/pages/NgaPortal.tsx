@@ -303,7 +303,7 @@ function ActiveNgaDashboard({ meeting }: { meeting: any }) {
           { label: "Agenda", desc: "NGA session agenda", path: "/nga/agenda", icon: FileText },
           { label: "Roll Call", desc: "Attendance and voting credentials", path: "/nga/roll-call", icon: ClipboardList },
           { label: "Plenary Console", desc: "Motions, debates, and votes", path: "/nga/plenary", icon: Gavel },
-          { label: "Elections", desc: "NGA election proceedings", path: "/elections", icon: Vote },
+          { label: "Elections", desc: "NGA election proceedings", path: "/nga/elections", icon: Vote },
           { label: "Decisions & Minutes", desc: "Official NGA decisions", path: "/nga/decisions", icon: ScrollText },
         ].map((item) => (
           <Card

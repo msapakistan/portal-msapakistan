@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Link, Redirect, useSearch } from "wouter";
 import { showPartialDate } from "@shared/councilProfile";
@@ -20,7 +20,7 @@ export default function AdminRegistry() {
   const home = trpc.registry.home.useQuery(undefined, { retry: false });
   const utils = trpc.useUtils();
   const params = new URLSearchParams(useSearch()), tab = params.get("tab") ?? "documents";
-  const [view, setView] = useState<View>(params.get("new") === "signed" ? { at: "signed" } : params.get("new") ? { at: "edit", id: null } : { at: "list" }), [openId, setOpenId] = useState<number | null>(null), [pen, setPen] = useState(false);
+  const [view, setView] = useState<View>({ at: "list" }), [openId, setOpenId] = useState<number | null>(null), [pen, setPen] = useState(false);
   const d = home.data;
   const edit = async (id: number) => {
     try {
@@ -30,9 +30,7 @@ export default function AdminRegistry() {
       setView({ at: "edit", id, start: { type, on, term, title, body, recipient, position, council, group, partnerId, from, until, signerId } });
     } catch (e) { toast.error((e as Error).message); }
   };
-  // Partnerships opens drafts here.
-  useEffect(() => { const id = Number(params.get("edit")); if (id && d) void edit(id); }, [Boolean(d)]);
-  if (tab === "partners") return <Redirect to="/admin/partnerships" replace />;
+  if (tab === "partners" || params.get("new")) return <Redirect to="/admin/partnerships" replace />;
   const saved = (id: number) => { setView({ at: "list" }); setOpenId(id); };
   const tabs = [["documents", "Documents"], ["permissions", "Who may issue"]];
   return (
@@ -49,7 +47,7 @@ export default function AdminRegistry() {
           {tab === "permissions" ? <Permissions full={d.full} /> : <Documents d={d} onOpen={setOpenId} setView={setView} />}
         </>
       )}
-      {d && view.at === "edit" && <DocumentEditor key={view.id ?? "new"} home={d} id={view.id} type={params.get("new") === "mou" ? "mou" : undefined} start={view.start} onClose={() => setView({ at: "list" })} onSaved={saved} />}
+      {d && view.at === "edit" && <DocumentEditor key={view.id ?? "new"} home={d} id={view.id} start={view.start} onClose={() => setView({ at: "list" })} onSaved={saved} />}
       {d && view.at === "signed" && <DocumentEditor key="signed" home={d} id={null} signed onClose={() => setView({ at: "list" })} onSaved={saved} />}
       {d && view.at === "bulk" && <BulkLetters home={d} onClose={() => setView({ at: "list" })} />}
       {openId !== null && <DocumentDialog key={openId} id={openId} onClose={() => setOpenId(null)} onEdit={edit} />}

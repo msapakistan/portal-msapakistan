@@ -4,6 +4,7 @@ import {
   GraduationCap, Handshake, IdCard, Languages, Layout, LayoutDashboard, LifeBuoy, Lock, Megaphone, MessageSquare, Package, Plane, Rocket, Scale, ScrollText, Server, Settings, Shield, ShieldCheck, Smartphone,
   Table2, ToggleRight, UserCog, UserPlus, Users, Vote, type LucideIcon,
 } from "lucide-react";
+import { canAccessModule } from "@/_core/access";
 import { isCouncilBoard } from "@shared/councilAccess";
 import { isNationalOfficial } from "@shared/councilProfile";
 import { canEditLetter } from "@shared/letterAccess";
@@ -13,6 +14,8 @@ type MenuUser = Parameters<typeof canEditLetter>[0];
 export type MenuItem = {
   /** Module that gates the page; null = no module check. */
   module: string | null;
+  /** For pages that `show` opens to more people than the module does: only while this module is on. */
+  available?: string;
   label: string;
   /** Without one, the page is in the side menu only. */
   description?: string;
@@ -23,6 +26,8 @@ export type MenuItem = {
 };
 export type MenuGroup = { label: string; items: MenuItem[] };
 
+/** Councils choose their voters here; national officials run or follow the election. */
+const seesElections = (u: MenuUser) => isCouncilBoard(u) || canAccessModule(u as Parameters<typeof canAccessModule>[0], "elections");
 const handlesCases = (u: MenuUser) => hasFullAccess(u) || u?.officialPosition === "supco";
 
 export const OFFICIAL_MENU: MenuGroup[] = [
@@ -83,15 +88,15 @@ export const OFFICIAL_MENU: MenuGroup[] = [
     label: "Assembly and governance",
     items: [
       { module: null, label: "Assembly Delegation", description: "Your council's voting delegates and its plenary vote at the NGA", path: "/admin/delegation", icon: Vote, show: isCouncilBoard },
-      { module: "nga", label: "NGA", description: "The running or coming assembly at a glance", path: "/admin/nga", icon: Flag },
+      { module: "nga", label: "NGA / SGA", description: "The running or coming assembly: session, delegations, agenda, elections and minutes", path: "/admin/nga", icon: Flag },
       { module: "nga", label: "Delegations", path: "/admin/nga/delegations", icon: Users },
       { module: "nga", label: "Agenda", path: "/admin/nga/agenda", icon: ScrollText },
       { module: "nga", label: "Roll Call", path: "/admin/nga/roll-call", icon: ClipboardList },
+      { module: null, available: "elections", label: "Elections", description: "Elections of the NGA or SGA: voters, candidates, secret ballots and results", path: "/admin/nga/elections", icon: Vote, show: seesElections },
       { module: "nga", label: "CCC Review", path: "/admin/nga/ccc", icon: ShieldCheck },
       { module: "nga", label: "Decisions", path: "/admin/nga/decisions", icon: Gavel },
       { module: "nga", label: "Minutes", path: "/admin/nga/minutes", icon: FileText },
       { module: "plenary", label: "Plenary", description: "Plenary sessions, quorum and resolutions", path: "/admin/plenary", icon: Gavel },
-      { module: "elections", label: "Elections", description: "Nominations, voting, results and disputes", path: "/admin/elections", icon: Vote },
       { module: "governance", label: "Governance", description: "Positions, terms and the governance overview", path: "/admin/governance", icon: Scale },
     ],
   },

@@ -5,12 +5,14 @@ import { councilPostOf, termKey } from "@shared/councilPosts";
 import { personKey } from "@shared/councilProfile";
 import { pakistanDay } from "@shared/letterTerms";
 import { accountTypeOf, hasFullAccess, isLocalPosition, OFFICIAL_POSITION_LABELS, type OfficialPosition } from "@shared/officialPositions";
-import { DOCUMENT_TYPES, documentInput, documentType, fillText, inOffice, isService, ISSUER_POSITIONS, partnerInput, pdfFile, seesAll, signedInput, term, typesFor, type DocumentType, type OfficialDocument, type ServiceGroup, type Signer } from "@shared/registry";
+import { DOCUMENT_TYPES, documentInput, documentType, fillText, inOffice, isService, ISSUER_POSITIONS, PARTNER_KINDS, partnerInput, pdfFile, seesAll, signedInput, term, typesFor, type DocumentType, type OfficialDocument, type ServiceGroup, type Signer } from "@shared/registry";
 import { websiteCsv, type WebsiteType } from "@shared/websiteImport";
 import { protectedProcedure, rateLimitedProcedure, router } from "./_core/trpc";
 import { logAuditForUser } from "./config/auditService";
+import { letterTermFor } from "./services/letterDesignService";
 import { currentTerm } from "./services/councilVacancyService";
 import { councilFor, councilName, councilProfile, councilTest, listCouncils, membersByName } from "./services/localCouncilService";
+import { parseDate, parseTable } from "./services/memberImport";
 import * as accounts from "./services/memberAccountService";
 import { evidenceFile, saveEvidence } from "./services/memberEditRequestService";
 import { sendNotice } from "./services/memberNoticeService";
@@ -42,6 +44,7 @@ const partnerships = official.use(({ ctx, next }) => {
   if (!mine(ctx.me).includes("mou")) throw fail("FORBIDDEN", "Your position can't change partners and MOUs.");
   return next({ ctx });
 });
+const termOn = (on: string) => termKey(letterTermFor(new Date(`${on}T12:00:00Z`)).name);
 const needType = (u: User, type: DocumentType) => {
   if (!mine(u).includes(type)) throw fail("FORBIDDEN", `Your position can't issue this kind of document: ${DOCUMENT_TYPES[type].label}.`);
 };
@@ -354,6 +357,24 @@ export const registryRouter = router({
     if (!seesAll(me) && !mine(me).includes("mou")) return null;
     const mous = store.listDocuments().filter((d) => d.type === "mou" && d.status !== "draft");
     return { mayEdit: mine(me).includes("mou"), today: today(), partners: store.listPartners().map((p) => ({ ...p, mous: mous.filter((d) => d.partnerId === p.id).map((d) => ({ ...row(d, me), contact: d.signers.find((s) => s.as === "contact")?.name ?? null, opens: sees(d, me) })) })) };
+  }),
+  /** Reads a list of past MOUs and says what is missing. Adding them goes through savePartner and register. */
+  checkMous: partnerships.input(z.object({ text: z.string().max(500_000) })).mutation(({ input }) => {
+    const [heading = [], ...rows] = parseTable(input.text).filter((r) => r.some((c) => c.trim())), heads = heading.map((h) => h.trim().toLowerCase());
+    if (!heads.includes("partner") || !heads.includes("file")) throw fail("BAD_REQUEST", "The heading row is missing. Download the sample file to see the columns.");
+    if (rows.length > 100) throw fail("BAD_REQUEST", "Import at most 100 MOUs at a time.");
+    const people = (t: string) => t.split(";").map((p) => p.trim()).filter(Boolean).map((p) => { const [name, ...position] = p.split(","); return { name: name.trim(), position: position.join(",").trim() }; });
+    return rows.map((row, n) => {
+      const v = (key: string) => row[heads.indexOf(key)]?.trim() ?? "", day = (key: string) => { const d = parseDate(v(key)); return d ? d.toISOString().slice(0, 10) : null; };
+      const name = v("partner"), from = day("starts") ?? day("date"), ours = people(v("signed by msa-pakistan")), theirs = people(v("signed by partner"));
+      const kind = Object.entries(PARTNER_KINDS).find(([, l]) => l.toLowerCase() === v("kind").toLowerCase())?.[0] ?? "other";
+      const known = store.listPartners().find((p) => p.name.toLowerCase() === name.toLowerCase());
+      const partner = partnerInput.safeParse({ name, kind, website: v("website") || null, contact: "", notes: "", history: [] });
+      const document = signedInput.safeParse({ type: "mou", on: day("date") ?? from, term: from ? termOn(from) : "", title: v("about"), recipient: { name, detail: "", userId: null }, position: "", council: "", group: null, partnerId: 1, from, until: day("ends"), number: v("number"), signers: [...ours, ...theirs] });
+      const problem = !ours.length || !theirs.length ? "Left out: it has to be signed by both parties" : v("ends") && !day("ends") ? "The end date can't be read" : !partner.success ? partner.error.issues[0].message : !document.success ? document.error.issues[0].message
+        : v("number") && store.hasNumber(v("number")) ? "Already in the register" : store.listDocuments().some((d) => known && d.type === "mou" && d.partnerId === known.id && d.from === from && d.status === "final") ? "Already in the register" : null;
+      return { line: n + 2, name: name || `Row ${n + 2}`, file: v("file"), partnerId: known?.id ?? null, problem, ready: problem || !partner.success || !document.success ? null : { partner: partner.data, document: document.data } };
+    });
   }),
   savePartner: partnerships.input(z.object({ id: id.nullable(), partner: partnerInput })).mutation(({ ctx: { me }, input }) => {
     if (input.id && !store.findPartner(input.id)) throw fail("NOT_FOUND", "This partner was removed. Reload the page.");

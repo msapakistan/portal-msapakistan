@@ -1,14 +1,8 @@
 /** Official letters and MOUs on the letterhead: A4, as many pages as the text needs. */
-import fs from "fs";
-import path from "path";
-import PDFDocument from "pdfkit";
 import QRCode from "qrcode";
 import { SIGNER_ROLES, type OfficialDocument, type Signer } from "@shared/registry";
-import { MSAP_ASSETS_DIR } from "./documentService";
-import { BISMILLAH_BOX, BISMILLAH_PATHS, EMBLEM_BOX, EMBLEM_PATHS, LOGO_BOX, LOGO_PATHS } from "./letterArt";
+import { BOTTOM, closeLetterhead, GREEN, H, INK, NAVY, openLetterhead, SOFT, WIDTH, X } from "./letterhead";
 
-const W = 595.28, H = 841.89, X = 62, WIDTH = W - 2 * X, TOP = 74, BOTTOM = H - 74;
-const NAVY = "#1B355E", GREEN = "#106E5B", INK = "#23344E", SOFT = "#5D7086", RULE = "#C9D6D2";
 type Picture = { signature: Buffer | null; stamp: Buffer | null };
 export type RegistryPdf = {
   doc: Pick<OfficialDocument, "type" | "number" | "on" | "title" | "recipient" | "body" | "signers" | "from" | "until">;
@@ -18,26 +12,8 @@ const showDay = (d: string) => new Date(d).toLocaleDateString("en-GB", { day: "n
 
 export async function renderRegistryPdf({ doc: d, partner, verifyUrl, pictures, draft }: RegistryPdf): Promise<Buffer> {
   const mou = d.type === "mou";
-  const doc = new PDFDocument({ size: [W, H], margins: { top: TOP, bottom: 0, left: X, right: X }, bufferPages: true, info: { Title: d.title, Author: "MSA-Pakistan", Subject: d.number ?? "Draft" } });
-  const chunks: Buffer[] = [];
-  const done = new Promise<Buffer>((resolve, reject) => { doc.on("data", (b: Buffer) => chunks.push(b)); doc.on("end", () => resolve(Buffer.concat(chunks))); doc.on("error", reject); });
-  for (const [key, file, plain] of [["text", "NunitoSans-Medium", "Helvetica"], ["bold", "NunitoSans-ExtraBold", "Helvetica-Bold"], ["head", "NunitoSans-Black", "Helvetica-Bold"]]) {
-    const found = path.join(MSAP_ASSETS_DIR, "letter-fonts", `${file}.ttf`);
-    doc.registerFont(key, fs.existsSync(found) ? found : plain);
-  }
-  const room = (height: number) => { if (doc.y + height > BOTTOM) { doc.addPage(); doc.y = TOP; } };
+  const { doc, finished, room } = openLetterhead(d.title, d.number ?? "Draft");
 
-  // ---------- First page ----------
-  const k = 132 / LOGO_BOX.w;
-  doc.save().translate(X, 44).scale(k).translate(-LOGO_BOX.x, -LOGO_BOX.y);
-  for (const [colour, p] of LOGO_PATHS) doc.path(p).fill(colour);
-  doc.restore();
-  const b = 78 / BISMILLAH_BOX.w;
-  doc.save().translate(W - X - 78, 46 + BISMILLAH_BOX.h * b).scale(b, -b);
-  for (const p of BISMILLAH_PATHS) doc.path(p).fill(GREEN);
-  doc.restore();
-  doc.font("text").fontSize(8.5).fillColor(SOFT).text("Medical Students' Association of Pakistan", X, 80, { width: WIDTH, align: "right" }).text("msapakistan.org", { width: WIDTH, align: "right" });
-  doc.moveTo(X, 114).lineTo(W - X, 114).lineWidth(0.8).strokeColor(RULE).stroke();
   doc.fontSize(9.5).fillColor(INK).text(`Reference: ${d.number ?? "given when it is sent for signing"}`, X, 124, { width: WIDTH / 2 }).text(`Date: ${showDay(d.on)}`, X + WIDTH / 2, 124, { width: WIDTH / 2, align: "right" });
 
   doc.y = 160;
@@ -110,21 +86,6 @@ export async function renderRegistryPdf({ doc: d, partner, verifyUrl, pictures, 
     doc.font("text").fontSize(8.5).fillColor(SOFT).text("Signed in the MSA-Pakistan portal.\nScan the code to check that this document is genuine.", X + side + 10, y + 12, { width: 260 });
   }
 
-  // ---------- Every page ----------
-  const { count } = doc.bufferedPageRange();
-  for (let i = 0; i < count; i++) {
-    doc.switchToPage(i);
-    doc.page.margins.bottom = 0;
-    doc.rect(0, 0, W, 9).fill(doc.linearGradient(0, 0, W, 0).stop(0, NAVY).stop(1, "#138A73"));
-    const e = 380 / EMBLEM_BOX.w;
-    doc.save().fillOpacity(0.03).translate(W - 250, H - 420).scale(e).translate(-EMBLEM_BOX.x, -EMBLEM_BOX.y);
-    for (const p of EMBLEM_PATHS) doc.path(p).fill(NAVY);
-    doc.restore();
-    if (draft) { doc.save().fillOpacity(0.07).rotate(-38, { origin: [W / 2, H / 2] }).font("head").fontSize(88).fillColor("#B01C2A"); doc.text("NOT SIGNED", (W - doc.widthOfString("NOT SIGNED")) / 2, H / 2 - 60, { lineBreak: false }).restore(); }
-    doc.moveTo(X, H - 52).lineTo(W - X, H - 52).lineWidth(0.6).strokeColor(RULE).stroke();
-    doc.font("text").fontSize(8).fillColor(SOFT).text([d.number, "Medical Students Nationwide"].filter(Boolean).join("   |   "), X, H - 44, { width: WIDTH * 0.75, lineBreak: false });
-    doc.text(`Page ${i + 1} of ${count}`, X, H - 44, { width: WIDTH, align: "right", lineBreak: false });
-  }
-  doc.end();
-  return done;
+  closeLetterhead(doc, d.number, draft ? "NOT SIGNED" : null);
+  return finished;
 }

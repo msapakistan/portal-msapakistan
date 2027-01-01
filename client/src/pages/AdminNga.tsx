@@ -19,6 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "sonner";
 import { ArrowDown, ArrowUp, CheckCircle2, Flag, Gavel, Loader2, Trash2, Users } from "lucide-react";
 import { OUTCOME_LABEL, groupRoster, lcWeight } from "@shared/ccc/voteRules";
+import Elections from "./Elections";
 import { CouncilsTab, MinutesTab, NeedsActive, SessionCard, type Session } from "./AdminCcc";
 
 const TABS = [
@@ -26,6 +27,7 @@ const TABS = [
   { value: "delegations", path: "/admin/nga/delegations", label: "Delegations" },
   { value: "agenda", path: "/admin/nga/agenda", label: "Agenda" },
   { value: "roll-call", path: "/admin/nga/roll-call", label: "Roll Call" },
+  { value: "elections", path: "/admin/nga/elections", label: "Elections" },
   { value: "decisions", path: "/admin/nga/decisions", label: "Decisions" },
   { value: "minutes", path: "/admin/nga/minutes", label: "Minutes" },
 ] as const;
@@ -57,9 +59,10 @@ export default function AdminNga() {
       </div>
     );
   }
-  if (!allowed) return <AccessDenied />;
-
   const tab = TABS.find((t) => t.path === location)?.value ?? "overview";
+  // Council Presidents and the election commission come here for the elections only.
+  if (!allowed) return tab === "elections" ? <Elections /> : <AccessDenied />;
+
   const data = overview.data;
   const session = (data?.session ?? null) as Session | null;
 
@@ -67,9 +70,9 @@ export default function AdminNga() {
     <div className="py-6 space-y-6">
       <div>
         <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-[#106E5B]">Governance</p>
-        <h1 className="mt-1.5 text-3xl font-extrabold tracking-tight text-[#1B355E]">National General Assembly</h1>
+        <h1 className="mt-1.5 text-3xl font-extrabold tracking-tight text-[#1B355E]">{session?.kind === "sga" ? "Special General Assembly" : "National General Assembly"}</h1>
         <p className="mt-2 text-[#66788D]">
-          §8.1: run the session, register delegations, keep the agenda, take the roll call, and record decisions and minutes.
+          §8.1: run the session, register delegations, keep the agenda, take the roll call, hold the elections, and record decisions and minutes.
         </p>
       </div>
 
@@ -94,6 +97,9 @@ export default function AdminNga() {
         <TabsContent value="roll-call">
           <RollCall session={session} />
         </TabsContent>
+        <TabsContent value="elections">
+          <Elections inAssembly />
+        </TabsContent>
         <TabsContent value="decisions">
           <Decisions session={session} />
         </TabsContent>
@@ -116,7 +122,7 @@ function Overview({ session, data }: { session: Session | null; data: any }) {
   if (!session) {
     return (
       <Card>
-        <CardContent className="p-6 text-[#5D7086]">No NGA session yet. Schedule one above to start.</CardContent>
+        <CardContent className="p-6 text-[#5D7086]">No assembly yet. Schedule one above to start.</CardContent>
       </Card>
     );
   }
@@ -355,8 +361,8 @@ function Decisions({ session }: { session: Session | null }) {
       <CardHeader>
         <CardTitle className="text-base text-[#1B355E]">Decisions</CardTitle>
         <CardDescription>
-          Plenary votes and election results recorded for this session. Votes are taken under{" "}
-          <Link href={"/admin/nga/ccc"} className="text-[#106E5B] underline">CCC Review</Link>.
+          Plenary votes and election results recorded for this session. Announced results of <Link href="/admin/nga/elections" className="text-[#106E5B] underline">Elections</Link> and motions put to the house under{" "}
+          <Link href={"/admin/nga/ccc"} className="text-[#106E5B] underline">CCC Review</Link> come here by themselves.
         </CardDescription>
       </CardHeader>
       <CardContent>

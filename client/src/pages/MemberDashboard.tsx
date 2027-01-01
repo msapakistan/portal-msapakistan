@@ -102,7 +102,7 @@ export default function MemberDashboard() {
     { title: "Activities", description: "See and join activities", icon: FolderOpen, path: "/activities", module: "activities" },
     { title: "Events", description: "What is coming up", icon: Calendar, path: "/events", module: "events" },
     { title: "Training", description: "Courses you can take", icon: GraduationCap, path: "/training", module: "training" },
-    { title: "Elections", description: "Vote and see results", icon: Vote, path: "/elections", module: "elections" },
+    { title: "NGA / SGA Elections", description: "Apply, vote and see results", icon: Vote, path: "/nga/elections", module: "elections" },
     { title: "Plenary", description: "Sessions and resolutions", icon: Scale, path: "/plenary", module: "governance", audience: "delegate" },
     { title: "NEF", description: "Propose an activity", icon: FileText, path: "/nef", module: "nef", audience: "role" },
     { title: "NRF", description: "Report an activity", icon: FileText, path: "/nrf", module: "nrf", audience: "role" },

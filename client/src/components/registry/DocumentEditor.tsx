@@ -11,7 +11,7 @@ import { Field, PersonPick, primary, readPdf, selectClass, todayHere, type Home,
 const blank = (type: DocumentType, term: string): DocumentInput => ({ type, on: todayHere(), term, title: STARTING_TEXT[type].title, body: STARTING_TEXT[type].body, recipient: { name: "", detail: "", userId: null }, position: "", council: "", group: isService(type) ? "council" : null, partnerId: null, from: null, until: null, signerId: null });
 
 /** Writes one document. With `signed`, adds one that already has its signatures, as a PDF. */
-export function DocumentEditor({ home, id, type, start, signed = false, onClose, onSaved }: { home: Home; id: number | null; /** The kind a new document starts as. */ type?: DocumentInput["type"]; start?: DocumentInput; signed?: boolean; onClose: () => void; onSaved: (id: number) => void }) {
+export function DocumentEditor({ home, id, type, start, signed = false, mouOnly = false, onClose, onSaved }: { home: Home; id: number | null; /** The kind a new document starts as. */ type?: DocumentInput["type"]; start?: DocumentInput; signed?: boolean; /** Opened from Partnerships. */ mouOnly?: boolean; onClose: () => void; onSaved: (id: number) => void }) {
   const utils = trpc.useUtils();
   const [d, setD] = useState<DocumentInput>(() => start ?? blank(type && home.types.includes(type) ? type : home.types[0], home.term));
   const [who, setWho] = useState<Person | null>(start?.recipient.userId ? { id: start.recipient.userId, name: start.recipient.name, position: "" } : null);
@@ -39,15 +39,15 @@ export function DocumentEditor({ home, id, type, start, signed = false, onClose,
   const changeType = (type: DocumentType) => set({ type, group: isService(type) ? d.group ?? "council" : null, partnerId: null, ...(d.title === STARTING_TEXT[d.type].title && { title: STARTING_TEXT[type].title }), ...(d.body === STARTING_TEXT[d.type].body && { body: STARTING_TEXT[type].body }) });
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-bold text-[#1B355E]">{signed ? "Add a signed document" : id ? "Edit draft" : "New document"}</h2><Button variant="outline" onClick={onClose}>Back to the register</Button></div>
+      <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-bold text-[#1B355E]">{mouOnly ? (signed ? "Add a signed MOU" : id ? "Edit MOU" : "New MOU") : signed ? "Add a signed document" : id ? "Edit draft" : "New document"}</h2><Button variant="outline" onClick={onClose}>{mouOnly ? "Back to partnerships" : "Back to the register"}</Button></div>
       <div className={`grid gap-5 ${signed ? "" : "lg:grid-cols-2"}`}>
         <form className="grid min-w-0 content-start gap-4 rounded-xl border border-[#D9E4E1] bg-white p-5 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-          <Field id="d-type" label="Kind of document" wide><select id="d-type" className={selectClass} value={d.type} onChange={(e) => changeType(e.target.value as DocumentType)}>{home.types.map((t) => <option key={t} value={t}>{DOCUMENT_TYPES[t].label}</option>)}</select>{!signed && <p className="text-xs text-[#5D7086]">Signed by: {SIGNED_BY[rule]}</p>}</Field>
+          {mouOnly ? !signed && <p className="text-xs text-[#5D7086] sm:col-span-2">Signed by: {SIGNED_BY[rule]}</p> : <Field id="d-type" label="Kind of document" wide><select id="d-type" className={selectClass} value={d.type} onChange={(e) => changeType(e.target.value as DocumentType)}>{home.types.map((t) => <option key={t} value={t}>{DOCUMENT_TYPES[t].label}</option>)}</select>{!signed && <p className="text-xs text-[#5D7086]">Signed by: {SIGNED_BY[rule]}</p>}</Field>}
           <Field id="d-on" label="Date on the document"><Input id="d-on" type="date" value={d.on} onChange={(e) => set({ on: e.target.value })} /></Field>
           <Field id="d-term" label="Term"><Input id="d-term" value={d.term} maxLength={7} onChange={(e) => set({ term: e.target.value })} placeholder="2026-27" /></Field>
           {mou ? (
             <>
-              <Field id="d-partner" label="Partner" wide><select id="d-partner" className={selectClass} value={d.partnerId ?? ""} onChange={(e) => set({ partnerId: Number(e.target.value) || null })}><option value="">Choose</option>{home.partners.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>{!home.partners.length && <p className="text-xs text-[#5D7086]">Add the partner first, under Partners and MOUs.</p>}</Field>
+              <Field id="d-partner" label="Partner" wide><select id="d-partner" className={selectClass} value={d.partnerId ?? ""} onChange={(e) => set({ partnerId: Number(e.target.value) || null })}><option value="">Choose</option>{home.partners.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>{!home.partners.length && <p className="text-xs text-[#5D7086]">{mouOnly ? "Go back and press Add partner first." : "Add the partner first, under Partnerships."}</p>}</Field>
               <Field id="d-from" label="In force from"><Input id="d-from" type="date" value={d.from ?? ""} onChange={(e) => set({ from: e.target.value || null })} /></Field>
               <Field id="d-until" label="Until (empty if there is no end)"><Input id="d-until" type="date" value={d.until ?? ""} onChange={(e) => set({ until: e.target.value || null })} /></Field>
             </>
