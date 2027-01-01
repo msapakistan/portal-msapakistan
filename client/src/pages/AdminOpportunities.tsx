@@ -12,6 +12,7 @@ import { AccessDenied } from "@/components/AccessDenied";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { TermPick } from "@/components/PositionPick";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -98,7 +99,7 @@ function Editor({ row, start, onDone }: { row: Row | null; start?: OpportunityIn
         <div className="space-y-1"><Label htmlFor="o-council">Open to</Label><select id="o-council" className={selectClass} value={draft.council ?? ""} onChange={(e) => set({ council: e.target.value || null })}><option value="">{draft.type === "council" ? "All councils" : "All members"}</option>{(names.data ?? []).map((n) => <option key={n}>{n}</option>)}</select></div>
         <div className="space-y-1"><Label htmlFor="o-day">Last day to apply</Label><Input id="o-day" type="date" value={draft.deadline ?? ""} onChange={(e) => set({ deadline: e.target.value || null })} /></div>
         {draft.type === "council"
-          ? <div className="space-y-1"><Label htmlFor="o-term">Term they will serve</Label><Input id="o-term" maxLength={7} placeholder="2026-27" value={draft.term ?? ""} onChange={(e) => set({ term: e.target.value || null })} /></div>
+          ? <div className="space-y-1"><Label htmlFor="o-term">Term they will serve</Label><TermPick id="o-term" value={draft.term ?? ""} onPick={(t) => set({ term: t || null })} /></div>
           : <div className="space-y-1"><Label htmlFor="o-places">Places</Label><Input id="o-places" type="number" min={1} max={999} value={draft.places ?? ""} onChange={(e) => set({ places: Number(e.target.value) || null })} /></div>}
       </div>
       <div className="space-y-1"><Label htmlFor="o-link">Link with more information</Label><Input id="o-link" type="url" placeholder="https://" maxLength={500} value={draft.link ?? ""} onChange={(e) => set({ link: e.target.value })} /></div>

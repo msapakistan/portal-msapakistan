@@ -24,6 +24,7 @@ import "../services/opportunityService";
 import "../services/electionService";
 import "../services/registryService";
 import "../services/departureService";
+import "../services/activityReportService";
 import "../services/letterDesignService";
 import "../services/localCouncilService";
 import "../services/nationalOfficialService";

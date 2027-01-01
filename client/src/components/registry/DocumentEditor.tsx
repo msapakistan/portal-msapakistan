@@ -5,6 +5,7 @@ import { OFFICIAL_POSITION_LABELS } from "@shared/officialPositions";
 import LetterPreview from "@/components/LetterPreview";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { TermPick } from "@/components/PositionPick";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { trpc } from "@/lib/trpc";
@@ -119,7 +120,7 @@ export function DocumentEditor({ home, id, type, start, chosen, signed = false, 
         <form className="grid min-w-0 content-start gap-4 rounded-xl border border-[#D9E4E1] bg-white p-5 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); submit(); }}>
           {mouOnly ? !signed && <p className="text-xs text-[#5D7086] sm:col-span-2">Signed by: {SIGNED_BY[rule]}</p> : <Field id="d-type" label="Kind of document" wide><select id="d-type" className={selectClass} value={d.type} onChange={(e) => changeType(e.target.value as DocumentType)}>{home.types.filter((t) => !partner || t !== "mou").map((t) => <option key={t} value={t}>{DOCUMENT_TYPES[t].label}</option>)}</select>{!signed && <p className="text-xs text-[#5D7086]">Signed by: {SIGNED_BY[rule]}{d.type === "completion" && `. For the officials of ${home.pastTerm}, whose term has ended`}</p>}</Field>}
           <Field id="d-on" label="Date on the document"><Input id="d-on" type="date" value={d.on} onChange={(e) => set({ on: e.target.value })} /></Field>
-          <Field id="d-term" label="Term"><Input id="d-term" value={d.term} maxLength={7} onChange={(e) => set({ term: e.target.value })} placeholder="2026-27" /></Field>
+          <Field id="d-term" label="Term"><TermPick id="d-term" value={d.term} onPick={(t) => set({ term: t })} /></Field>
           {mou ? (
             <>
               <Field id="d-partner" label="Partner" wide><select id="d-partner" className={selectClass} value={d.partnerId ?? ""} onChange={(e) => { const p = home.partners.find((x) => x.id === Number(e.target.value)); set({ partnerId: p?.id ?? null, recipient: { ...d.recipient, email: p?.email || d.recipient.email } }); }}><option value="">Choose</option>{home.partners.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>{!home.partners.length && <p className="text-xs text-[#5D7086]">{mouOnly ? "Go back and press Add partner first." : "Add the partner first, under Partnerships."}</p>}</Field>
@@ -187,7 +188,7 @@ export function BulkLetters({ home, onClose }: { home: Home; onClose: () => void
       <div className="grid gap-5 lg:grid-cols-2">
         <div className="grid content-start gap-4 rounded-xl border border-[#D9E4E1] bg-white p-5 sm:grid-cols-2">
           <Field id="b-type" label="Kind of letter" wide><select id="b-type" className={selectClass} value={type} onChange={(e) => { const t = e.target.value as DocumentType; setType(t); setTerm(t === "completion" ? home.pastTerm : home.term); setTitle(STARTING_TEXT[t].title); setBody(STARTING_TEXT[t].body); setOff(new Set()); }}>{types.map((t) => <option key={t} value={t}>{DOCUMENT_TYPES[t].label}</option>)}</select><p className="text-xs text-[#5D7086]">Signed by: {SIGNED_BY[DOCUMENT_TYPES[type].signs]}{type === "completion" && `. For the officials of ${home.pastTerm}, whose term has ended`}</p></Field>
-          <Field id="b-term" label="Term"><Input id="b-term" value={term} maxLength={7} onChange={(e) => setTerm(e.target.value)} /></Field>
+          <Field id="b-term" label="Term"><TermPick id="b-term" value={term} onPick={setTerm} /></Field>
           <Field id="b-on" label="Date on the letters"><Input id="b-on" type="date" value={on} onChange={(e) => setOn(e.target.value)} /></Field>
           <Field id="b-title" label="Subject" wide><Input id="b-title" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} /></Field>
 <div className="space-y-1 sm:col-span-2"><label className="flex items-start gap-2 pb-2 text-sm text-[#1B355E]"><input type="checkbox" className="mt-1" checked={mail} onChange={(e) => setMail(e.target.checked)} /><span>Email each signed letter to the address of the person&apos;s portal account.</span></label><LetterWriter office={picked.length ? officeLine(picked[0].position) : officeOf(DOCUMENT_TYPES[type].signs, home)} term={home.term} value={body} onChange={setBody} title={title} to="{name}" detail="{position}, {council}" on={on} /><p className="text-xs text-[#5D7086]">{"{name}, {position}, {council} and {term}"} are filled in for each person.</p></div>

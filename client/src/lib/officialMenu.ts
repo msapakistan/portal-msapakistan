@@ -44,6 +44,7 @@ export const OFFICIAL_MENU: MenuGroup[] = [
       { module: "members", label: "All Members", description: "Find, open and edit every member, choose test members and send notices", path: "/admin/members", icon: Contact },
       { module: null, label: "Our Members", description: "Your council's members, their records, cards, letters and certificates", path: "/admin/council-members", icon: Contact, show: isCouncilBoard },
       { module: "members", label: "Membership Applications", description: "Review and approve people applying to join", path: "/admin/membership-applications", icon: Users },
+      { module: null, label: "Public Membership Form", description: "See the form people fill in to join, step by step", path: "/join?preview=1", icon: FileTextIcon },
       { module: "cards", label: "Card Queue", description: "Approve member signatures and card re-issues", path: "/admin/cards", icon: IdCard },
       { module: null, label: "Membership Letter", description: "Officials, signatures, text and design of each term's letter", path: "/admin/letter", icon: FileText, show: canEditLetter },
       { module: "members", label: "Import and Invite", description: "Bring in a list of members and send invitations", path: "/admin/member-invites", icon: UserPlus },
@@ -68,6 +69,7 @@ export const OFFICIAL_MENU: MenuGroup[] = [
     label: "Activities and certificates",
     items: [
       { module: "activities", label: "Activities", description: "Every activity, by term, council and committee", path: "/admin/activities", icon: Calendar },
+      { module: "activities", label: "Activity Report", description: "Report, charts and pictures of a term's activities", path: "/admin/activities/report", icon: BarChart3 },
       { module: "nef", label: "NEF", description: "National Enrollment Form: propose an activity and get it approved", path: "/admin/nef", icon: FilePlus2 },
       { module: "nrf", label: "NRF", description: "National Report Form: report an activity after it took place", path: "/admin/nrf", icon: ClipboardCheck },
       { module: "activities", label: "Certificates", description: "Issue and export certificates, and change their design and signatures", path: "/admin/certificates", icon: Award },

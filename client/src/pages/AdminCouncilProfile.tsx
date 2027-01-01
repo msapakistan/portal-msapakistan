@@ -14,6 +14,7 @@ import { Rows, Section, showDate, statusTone } from "@/components/MemberProfileS
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PositionPick, TermPick } from "@/components/PositionPick";
 import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { openDataUrl } from "@/lib/letterFiles";
@@ -377,9 +378,9 @@ function Editor({ data: { council, profile, term }, onClose }: { data: Overview;
         <ul className="space-y-2">
           {draft.officials.map((o, i) => (
             <li key={i} className="grid grid-cols-[1fr_2.25rem] gap-2 border-b border-[#E7EFEC] pb-2 sm:grid-cols-[7rem_1fr_1fr_2.25rem]">
-              <Input aria-label={`Term of official ${i + 1}`} placeholder={term} value={o.term} onChange={(e) => setOfficial(i, { term: e.target.value })} />
+              <TermPick label={`Term of official ${i + 1}`} value={o.term} onPick={(t) => setOfficial(i, { term: t })} />
               <Input aria-label={`Name of official ${i + 1}`} className="col-start-1 sm:col-start-auto" placeholder="Name" value={o.name} onChange={(e) => setOfficial(i, { name: e.target.value })} />
-              <Input aria-label={`Position of official ${i + 1}`} className="col-start-1 sm:col-start-auto" placeholder="Position" value={o.position} onChange={(e) => setOfficial(i, { position: e.target.value })} />
+              <PositionPick scope="council" label={`Position of official ${i + 1}`} className="col-start-1 sm:col-start-auto" value={o.position} onPick={(position) => setOfficial(i, { position })} />
               {remove(`Remove official ${i + 1}`, () => set({ officials: draft.officials.filter((_, n) => n !== i) }))}
             </li>
           ))}

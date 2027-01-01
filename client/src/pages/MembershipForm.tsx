@@ -4,6 +4,7 @@ import { useLocation } from "wouter";
 import { MSAPLogo } from "@/components/MSAPLogo";
 import "@/styles/msap-brand.css";
 import { trpc } from "@/lib/trpc";
+import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -502,6 +503,10 @@ export default function MembershipForm() {
       staleTime: 60_000,
     });
   const applications = trpc.memberInvites.applicationsOpen.useQuery(undefined, { staleTime: 60_000 });
+  // Officials can look through the form at any time. Nothing is checked, kept or sent.
+  const { user, loading: signingIn } = useAuth();
+  const closed = applications.data?.open === false;
+  const preview = Boolean(user && user.role !== "user") && (closed || new URLSearchParams(window.location.search).has("preview"));
   const draftKey = recruitmentMode
     ? "msap-recruitment-application-draft-v1"
     : "msap-membership-draft-v2";
@@ -529,9 +534,10 @@ export default function MembershipForm() {
   }, []);
 
   useEffect(() => {
+    if (preview) return;
     const { feeReceipt, cnicCopy, profilePhoto, cv, ...draft } = form;
     localStorage.setItem(draftKey, JSON.stringify(draft));
-  }, [draftKey, form]);
+  }, [draftKey, form, preview]);
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((current) => ({ ...current, [key]: value }));
 
@@ -549,6 +555,7 @@ export default function MembershipForm() {
   const clearDraft = () => { localStorage.removeItem(draftKey); setDraftFound(false); setForm(initialState); setStep(0); toast.success("Saved draft cleared."); };
 
   const validateStep = () => {
+    if (preview) return true;
     if (step === 0 && !form.introductionAcknowledged) { toast.error("Please confirm that you have read the membership information before continuing."); return false; }
     if (step === 1) {
       if (!form.email || !form.fullName || !form.contactNumber || !form.dateOfBirth || !form.graduationDate || !form.cnic || !form.gender || !form.cityOfResidence || !form.address || !form.profilePhoto) { toast.error("Please complete all required personal details, including your profile picture."); return false; }
@@ -587,6 +594,7 @@ export default function MembershipForm() {
   const previous = () => setStep((current) => Math.max(current - 1, 0));
 
   const handleSubmit = async () => {
+    if (preview) return;
     if (!validateStep() || !form.termsAccepted) {
       toast.error("Please confirm the final declaration before submitting.");
       return;
@@ -664,7 +672,7 @@ export default function MembershipForm() {
     }
   };
 
-  if (applications.data?.open === false) {
+  if (closed && !preview && !signingIn) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#F3F7F6] px-4 text-[#1B355E]">
         <div className="max-w-lg rounded-2xl border border-[#D9E4E1] bg-white p-8 text-center shadow-lg">
@@ -679,14 +687,14 @@ export default function MembershipForm() {
       </main>
     );
   }
-  if (applications.isLoading || (recruitmentMode && recruitmentAvailability.isLoading)) {
+  if (applications.isLoading || (closed && signingIn) || (recruitmentMode && recruitmentAvailability.isLoading)) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#F3F7F6] text-[#1B355E]">
         <Loader2 className="h-7 w-7 animate-spin text-[#106E5B]" aria-label="Checking application availability" />
       </main>
     );
   }
-  if (recruitmentMode && recruitmentAvailability.error) {
+  if (recruitmentMode && !preview && recruitmentAvailability.error) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#F3F7F6] px-4 text-[#1B355E]">
         <p role="alert" className="max-w-lg text-center text-sm text-[#42566E]">
@@ -695,7 +703,7 @@ export default function MembershipForm() {
       </main>
     );
   }
-  if (recruitmentMode && !recruitmentAvailability.data?.recruitment) {
+  if (recruitmentMode && !preview && !recruitmentAvailability.data?.recruitment) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#F3F7F6] px-4 text-[#1B355E]">
         <div className="max-w-lg rounded-2xl border border-[#D9E4E1] bg-white p-8 text-center shadow-lg">
@@ -713,6 +721,12 @@ export default function MembershipForm() {
 
   return (
     <main className="msap-membership-form min-h-screen bg-[#F3F7F6] text-[#1B355E]" style={{ fontFamily: "'Montserrat', system-ui, sans-serif" }}>
+      {preview && (
+        <div role="status" className="sticky top-0 z-30 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 border-b border-amber-300 bg-amber-50 px-4 py-2.5 text-center text-sm text-amber-900">
+          <span><strong>Preview for officials.</strong> {closed ? "The public sees \"Applications are closed\" for now. " : "The form is open to the public. "}You can look through every step. Nothing you enter is saved or sent.</span>
+          <button type="button" className="font-bold underline" onClick={() => navigate("/official")}>Back to the portal</button>
+        </div>
+      )}
       <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-10">
         <div className="msap-hero mb-8 overflow-hidden rounded-[2rem] border border-[#D9E4E1] bg-white shadow-[0_28px_80px_-45px_rgba(27,53,94,.42)]">
           <div className="relative overflow-hidden bg-[linear-gradient(135deg,#1B355E_0%,#1B355E_46%,#106E5B_100%)] px-5 py-5 text-white sm:px-8 sm:py-7">
@@ -758,7 +772,7 @@ export default function MembershipForm() {
           <div className="flex items-center justify-between border-b border-[#E7EFEC] px-4 py-3 sm:px-6"><div><p className="text-xs font-bold uppercase tracking-widest text-[#66788D]">Application progress</p><p className="mt-1 text-sm font-semibold text-[#1B355E]">Step {step + 1} of {steps.length}</p></div><p className="text-sm font-bold text-[#106E5B]">{completion}%</p></div>
           <div className="h-1.5 bg-[#E9F0EE]"><div className="msap-progress-fill h-full transition-all duration-500" style={{ width: `${completion}%` }} /></div>
           <div className="grid grid-cols-3 gap-1 p-3 sm:grid-cols-6 sm:p-4">
-            {steps.map((item, index) => { const Icon = item.icon; const active = index === step; const done = index < step; return <button key={item.title} type="button" onClick={() => index <= step && setStep(index)} disabled={index > step} className="rounded-xl p-2 text-center disabled:cursor-default"><div className={`mx-auto flex h-9 w-9 items-center justify-center rounded-full text-sm font-semibold ${done ? "msap-step-complete bg-[#138A73] text-white" : active ? "msap-step-active bg-[#1B355E] text-white" : "bg-[#E9F0EE] text-[#66788D]"}`}>{done ? <Check size={17} /> : <Icon size={17} />}</div><div className={`mt-2 text-[11px] font-semibold leading-4 sm:text-xs ${active ? "text-[#1B355E]" : "text-[#66788D]"}`}>{item.short}</div></button>; })}
+            {steps.map((item, index) => { const Icon = item.icon; const active = index === step; const done = index < step; return <button key={item.title} type="button" onClick={() => (preview || index <= step) && setStep(index)} disabled={!preview && index > step} className="rounded-xl p-2 text-center disabled:cursor-default"><div className={`mx-auto flex h-9 w-9 items-center justify-center rounded-full text-sm font-semibold ${done ? "msap-step-complete bg-[#138A73] text-white" : active ? "msap-step-active bg-[#1B355E] text-white" : "bg-[#E9F0EE] text-[#66788D]"}`}>{done ? <Check size={17} /> : <Icon size={17} />}</div><div className={`mt-2 text-[11px] font-semibold leading-4 sm:text-xs ${active ? "text-[#1B355E]" : "text-[#66788D]"}`}>{item.short}</div></button>; })}
           </div>
         </div>
 
@@ -933,7 +947,7 @@ export default function MembershipForm() {
 
           <div className="flex flex-col-reverse gap-3 border-t border-[#E7EFEC] bg-[#F7FAF9]/90 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-9">
             <Button type="button" variant="ghost" onClick={previous} disabled={step === 0 || submit.isPending} className="justify-center text-[#52657E]"><ArrowLeft size={17} className="mr-2" /> Previous</Button>
-            {step < steps.length - 1 ? <Button type="button" onClick={next} className="msap-primary-action text-white">Continue <ArrowRight size={17} className="ml-2" /></Button> : <Button type="button" onClick={handleSubmit} disabled={submit.isPending} className="msap-primary-action text-white">{submit.isPending ? <><Loader2 size={17} className="mr-2 animate-spin" /> Submitting...</> : <><CheckCircle2 size={17} className="mr-2" /> Submit membership application</>}</Button>}
+            {step < steps.length - 1 ? <Button type="button" onClick={next} className="msap-primary-action text-white">Continue <ArrowRight size={17} className="ml-2" /></Button> : <Button type="button" onClick={handleSubmit} disabled={preview || submit.isPending} className="msap-primary-action text-white">{submit.isPending ? <><Loader2 size={17} className="mr-2 animate-spin" /> Submitting...</> : <><CheckCircle2 size={17} className="mr-2" /> Submit membership application</>}</Button>}
           </div>
         </Card>
       </div>

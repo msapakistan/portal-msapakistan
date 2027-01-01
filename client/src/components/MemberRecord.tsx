@@ -11,6 +11,8 @@ import type { AppRouter } from "../../../server/routers";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { BodyPick, PositionPick, TermPick } from "@/components/PositionPick";
+import { lcName } from "@/components/TermCouncil";
 import { Section, showDate } from "@/components/MemberProfileSheet";
 import { openDataUrl, readDataUrl } from "@/lib/letterFiles";
 import { trpc } from "@/lib/trpc";
@@ -61,9 +63,9 @@ export function RecordSections({ record, openFile, caseHref, editPositionsOf }: 
       <Section title="Achievements">{papers(record.achievements, "None recorded yet.")}</Section>
       <Section title="Positions held">
         {record.positions.length ? <ul className="space-y-2.5">{record.positions.map((p, i) => editPositionsOf
-          ? <EditablePosition key={`${p.source}|${p.id}|${p.title}|${p.term}`} userId={editPositionsOf} position={p} />
+          ? <EditablePosition key={`${p.source}|${p.id}|${p.title}|${p.term}`} userId={editPositionsOf} council={record.council} position={p} />
           : <Item key={i} title={p.title} under={p.body} side={showTerm(p.term)} />)}</ul> : <p className="text-sm text-[#5D7086]">None recorded yet.</p>}
-        {editPositionsOf && <AddPosition userId={editPositionsOf} />}
+        {editPositionsOf && <AddPosition userId={editPositionsOf} council={record.council} />}
       </Section>
       <Section title="Activities">
         {record.activities.length ? <ul className="space-y-2.5">{record.activities.map((a, i) => <Item key={i} title={a.title} under={roleName(a.role)} side={a.on ? showPartialDate(a.on) : undefined} />)}</ul> : <p className="text-sm text-[#5D7086]">None recorded yet.</p>}
@@ -104,10 +106,10 @@ function usePositionSaved(onDone: () => void) {
   return { onSuccess: () => { toast.success("Saved."); void utils.admin.members.record.invalidate(); void utils.admin.councils.invalidate(); void utils.admin.nationalOfficials.invalidate(); onDone(); }, onError: (e: { message: string }) => toast.error(e.message) };
 }
 
-function EditablePosition({ userId, position: p }: { userId: number; position: Position }) {
+function EditablePosition({ userId, council, position: p }: { userId: number; council: string; position: Position }) {
   const [mode, setMode] = useState<"show" | "edit" | "remove">("show");
   const remove = trpc.admin.members.record.removePosition.useMutation(usePositionSaved(() => setMode("show")));
-  if (mode === "edit") return <li><PositionForm userId={userId} position={p} onDone={() => setMode("show")} /></li>;
+  if (mode === "edit") return <li><PositionForm userId={userId} council={council} position={p} onDone={() => setMode("show")} /></li>;
   return (
     <li className="text-sm">
       <div className="flex items-start gap-2">
@@ -128,13 +130,14 @@ function EditablePosition({ userId, position: p }: { userId: number; position: P
 const KEPT_IN = { national: "the national officials list", council: "the council's list of officials", added: "" };
 const ref = (p: Position) => ({ source: p.source, id: p.id, title: p.title, term: p.term });
 
-function AddPosition({ userId }: { userId: number }) {
+function AddPosition({ userId, council }: { userId: number; council: string }) {
   const [open, setOpen] = useState(false);
-  return <div className="mt-3">{open ? <PositionForm userId={userId} position={null} onDone={() => setOpen(false)} /> : <Button size="sm" variant="outline" onClick={() => setOpen(true)}><Plus className="mr-1.5 h-4 w-4" aria-hidden /> Add a position</Button>}</div>;
+  return <div className="mt-3">{open ? <PositionForm userId={userId} council={council} position={null} onDone={() => setOpen(false)} /> : <Button size="sm" variant="outline" onClick={() => setOpen(true)}><Plus className="mr-1.5 h-4 w-4" aria-hidden /> Add a position</Button>}</div>;
 }
 
-function PositionForm({ userId, position: p, onDone }: { userId: number; position: Position | null; onDone: () => void }) {
+function PositionForm({ userId, council, position: p, onDone }: { userId: number; council: string; position: Position | null; onDone: () => void }) {
   const [draft, setDraft] = useState({ title: p?.title ?? "", body: p?.body ?? "", term: p?.term ?? "" });
+  const councils = trpc.admin.councils.list.useQuery();
   const save = trpc.admin.members.record.savePosition.useMutation(usePositionSaved(onDone));
   const id = `pos-${p ? `${p.source}-${p.id ?? p.title}-${p.term}` : "new"}`.replace(/\W/g, "-");
   const set = (patch: Partial<typeof draft>) => setDraft((d) => ({ ...d, ...patch }));
@@ -145,12 +148,12 @@ function PositionForm({ userId, position: p, onDone }: { userId: number; positio
       if (!checked.success) return void toast.error(checked.error.issues[0].message);
       save.mutate({ userId, was: p && ref(p), position: checked.data });
     }}>
-      <div className="space-y-1"><Label htmlFor={`${id}-t`}>Position</Label><Input id={`${id}-t`} autoFocus maxLength={150} value={draft.title} onChange={(e) => set({ title: e.target.value })} /></div>
+      <div className="space-y-1"><Label htmlFor={`${id}-t`}>Position</Label><PositionPick id={`${id}-t`} scope={p && p.source !== "added" ? p.source : undefined} value={draft.title} onPick={(title, body) => set({ title, ...(p?.source === "council" || !body ? {} : { body: body === "council" ? council : body }) })} /></div>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1"><Label htmlFor={`${id}-b`}>Body</Label>
           {p?.source === "national" ? <select id={`${id}-b`} className="h-9 w-full rounded-md border border-input bg-white px-2 text-sm" value={draft.body} onChange={(e) => set({ body: e.target.value })}>{NATIONAL_GROUPS.map((g) => (g === "Other" ? "National" : g)).map((g) => <option key={g}>{g}</option>)}</select>
-            : <Input id={`${id}-b`} maxLength={255} disabled={p?.source === "council"} placeholder="Executive Board" value={draft.body} onChange={(e) => set({ body: e.target.value })} />}</div>
-        <div className="space-y-1"><Label htmlFor={`${id}-y`}>Term</Label><Input id={`${id}-y`} maxLength={20} placeholder="2025-26" value={draft.term} onChange={(e) => set({ term: e.target.value })} /></div>
+            : <BodyPick id={`${id}-b`} disabled={p?.source === "council"} councils={councils.data?.map((c) => lcName(c.name)) ?? []} value={draft.body} onPick={(body) => set({ body })} />}</div>
+        <div className="space-y-1"><Label htmlFor={`${id}-y`}>Term</Label><TermPick id={`${id}-y`} value={draft.term} onPick={(term) => set({ term })} /></div>
       </div>
       {p && KEPT_IN[p.source] && <p className="text-xs text-[#5D7086]">This also changes {KEPT_IN[p.source]}.</p>}
       <div className="flex justify-end gap-2"><Button type="button" size="sm" variant="outline" onClick={onDone}>Cancel</Button><Button type="submit" size="sm" disabled={save.isPending} className="bg-[#138A73] text-white hover:bg-[#106E5B]">{save.isPending ? "Saving…" : "Save"}</Button></div>

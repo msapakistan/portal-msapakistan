@@ -155,6 +155,7 @@ export async function memberRecord(member: Member, mayOpen: (caseId: number) => 
       ...won.map((a) => ({ title: a.title, issuer: "MSA-Pakistan award", on: day(a.date), details: "", url: null, entryId: null, group: "other" as PaperGroup })),
     ],
     positions: allPositions(member),
+    council: councilFor(member.localCouncil ?? member.institution)?.short ?? "",
     activities: taken.map((a) => ({ title: a.title, role: a.role ?? "participant", on: day(a.date) })),
     investigations: cases.filter((c) => !measure(c)),
     actions: cases.filter(measure),

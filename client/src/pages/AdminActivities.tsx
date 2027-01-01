@@ -72,6 +72,7 @@ export default function AdminActivities() {
         </div>
         <div className="flex flex-wrap gap-2">
           {hasFullAccess(user) && <Button variant="outline" asChild><Link href="/admin/bulk-import">Import a list</Link></Button>}
+          <Button variant="outline" asChild><Link href="/admin/activities/report">Term report</Link></Button>
           <Button variant="outline" asChild><Link href="/admin/certificates">Certificates</Link></Button>
           <Button className="bg-[#138A73] text-white hover:bg-[#106E5B]" onClick={() => setEditing("new")}><Plus className="mr-1 h-4 w-4" aria-hidden /> Add activity</Button>
         </div>

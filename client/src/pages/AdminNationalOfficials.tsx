@@ -11,6 +11,7 @@ import { councilsOf, CouncilSelect, inTerm, termsOf, TermSelect } from "@/compon
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { PositionPick, TermPick } from "@/components/PositionPick";
 import { Label } from "@/components/ui/label";
 import { trpc } from "@/lib/trpc";
 
@@ -92,7 +93,7 @@ function OfficialForm({ official, term, onClose }: { official: NationalOfficial 
   const update = trpc.admin.nationalOfficials.update.useMutation(done);
   const remove = trpc.admin.nationalOfficials.remove.useMutation(done);
   const busy = add.isPending || update.isPending || remove.isPending;
-  const field = (key: "term" | "name" | "position" | "council" | "note", label: string, props: React.ComponentProps<typeof Input> = {}) => (
+  const field = (key: "name" | "council" | "note", label: string, props: React.ComponentProps<typeof Input> = {}) => (
     <div className="space-y-1">
       <Label htmlFor={`official-${key}`}>{label}</Label>
       <Input id={`official-${key}`} value={draft[key]} onChange={(e) => setDraft((d) => ({ ...d, [key]: e.target.value }))} {...props} />
@@ -107,7 +108,7 @@ function OfficialForm({ official, term, onClose }: { official: NationalOfficial 
         </DialogHeader>
         <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); official ? update.mutate({ id: official.id, official: draft }) : add.mutate(draft); }}>
           <div className="grid gap-3 sm:grid-cols-2">
-            {field("term", "Term", { required: true, placeholder: "2025-26" })}
+            <div className="space-y-1"><Label htmlFor="official-term">Term</Label><TermPick id="official-term" value={draft.term} onPick={(t) => setDraft((d) => ({ ...d, term: t }))} /></div>
             <div className="space-y-1">
               <Label htmlFor="official-group">Group</Label>
               <select id="official-group" className="h-9 w-full rounded-md border border-input bg-white px-2 text-sm" value={draft.group} onChange={(e) => setDraft((d) => ({ ...d, group: e.target.value as NationalGroup }))}>
@@ -116,7 +117,7 @@ function OfficialForm({ official, term, onClose }: { official: NationalOfficial 
             </div>
           </div>
           {field("name", "Name", { required: true })}
-          {field("position", "Position", { required: true, placeholder: "Vice President of Members" })}
+          <div className="space-y-1"><Label htmlFor="official-position">Position</Label><PositionPick id="official-position" scope="national" value={draft.position} onPick={(position, body) => setDraft((d) => ({ ...d, position, ...(body && body !== "council" ? { group: body } : {}) }))} /></div>
           {field("council", "Local council (optional)", { list: "official-councils" })}
           <datalist id="official-councils">{councils.data?.map((c) => <option key={c.institute} value={c.name}>{c.institute}</option>)}</datalist>
           {field("note", "Note (optional)", { maxLength: 500 })}

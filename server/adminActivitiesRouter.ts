@@ -5,6 +5,7 @@ import { z } from "zod";
 import { ACTIVITY_STATUSES, activityInput, type ActivityInput } from "@shared/activities";
 import { activities, activityParticipants } from "../drizzle/schema.modules";
 import { activityCertificatesRouter, activityHasCertificates } from "./activityCertificatesRouter";
+import { activityReportRouter } from "./activityReportRouter";
 import { officialModuleProcedure, router } from "./_core/trpc";
 import { logAuditForUser } from "./config/auditService";
 import { activitiesEngine } from "./config/activitiesEngine";
@@ -42,6 +43,7 @@ export function activityColumns(input: ActivityInput, before?: { startDate: Date
 
 export const adminActivitiesRouter = router({
   certificates: activityCertificatesRouter,
+  report: activityReportRouter,
   list: procedure.query(async () => (await database().select().from(activities).orderBy(desc(activities.startDate), desc(activities.id)).limit(5_000)).map((a) => ({ ...a, term: letterTermFor(a.startDate ?? a.createdAt).name }))),
   stats: procedure.query(() => activitiesEngine.getStats()),
   create: procedure.input(activityInput).mutation(async ({ ctx, input }) => {

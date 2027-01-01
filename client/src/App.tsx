@@ -18,6 +18,7 @@ const MemberDashboard = lazy(() => import("./pages/MemberDashboard"));
 const AdminDashboard = lazy(() => import("./pages/AdminDashboard"));
 const AdminCardQueue = lazy(() => import("./pages/AdminCardQueue"));
 const MyAchievements = lazy(() => import("./pages/MyAchievements"));
+const AdminActivityReport = lazy(() => import("./pages/AdminActivityReport"));
 const DeparturesPage = lazy(() => import("./pages/DeparturesPage"));
 const AdminLetter = lazy(() => import("./pages/AdminLetter"));
 const MembershipLetter = lazy(() => import("./pages/MembershipLetter"));
@@ -402,6 +403,11 @@ function Router() {
       <Route path={"/admin/opportunities"}>
         <OfficialLayout>
           <AdminOpportunities />
+        </OfficialLayout>
+      </Route>
+      <Route path={"/admin/activities/report"}>
+        <OfficialLayout>
+          <AdminActivityReport />
         </OfficialLayout>
       </Route>
       <Route path={"/admin/activities"}>

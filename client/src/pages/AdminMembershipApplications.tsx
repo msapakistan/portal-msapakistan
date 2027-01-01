@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { CheckCircle2, ExternalLink, Loader2, Search, UserRound, XCircle } from "lucide-react";
 import { MEMBERSHIP_ID_EXAMPLE } from "@shared/localCouncils";
 import { trpc } from "@/lib/trpc";
+import { Link } from "wouter";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -72,6 +73,7 @@ export default function AdminMembershipApplications() {
         <p className="mt-2 max-w-3xl text-sm leading-6 text-[#66788D]">
           Review the submitted membership data and recruitment materials. Verifying an application creates the member account and sends a secure password-setup link to the applicant.
         </p>
+        <Button asChild variant="outline" className="mt-4"><Link href="/join?preview=1"><ExternalLink className="mr-2 h-4 w-4" aria-hidden />See the public form</Link></Button>
       </header>
 
       <form
