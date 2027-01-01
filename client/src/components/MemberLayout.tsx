@@ -73,7 +73,7 @@ const navItems: NavItem[] = [
   { icon: Vote, label: "Elections", path: "/elections", module: "elections", audience: "everyone" },
   { icon: Megaphone, label: "Updates", path: "/communications", module: "communications", audience: "everyone" },
   { icon: Users, label: "Directory", path: "/directory", module: "members", audience: "everyone" },
-  { icon: BookOpen, label: "CV Maker", path: "/cv-maker", module: "members", audience: "everyone" },
+  { icon: BookOpen, label: "CV Builder", path: "/cv-maker", module: "members", audience: "everyone" },
   // Only for members with a role in the module.
   { icon: Coins, label: "NEF/NRF", path: "/nef-nrf", module: "nef", audience: "role" },
   { icon: DollarSign, label: "Expense claims", path: "/finance", module: "finance", audience: "role" },

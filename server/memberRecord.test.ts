@@ -61,6 +61,31 @@ describe("a council's members and national service", () => {
     await expect(callerOf(ours).admin.members.record.get({ userId: ours.id })).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 
+  it("lets officials with edit access to Members correct positions where they are kept", async () => {
+    const ours = member("Sample Member"), userId = ours.id;
+    addNationalOfficials([{ term: "2024-25", group: "Supervising Council", name: "Sample Member", position: "Supervising Council", council: LC(A), note: "" }]);
+    councils.saveCouncilProfile(A.institute, { ...councils.councilProfile(A.institute), officials: [{ term: "2023/24", name: "Sample Member", position: "Presidnt" }, { term: "2023/24", name: "Someone Else", position: "Secretary" }] });
+    const office = callerOf(official("vpm")).admin;
+    const record = async () => (await office.members.record.get({ userId })).positions;
+    const pick = async (source: string) => { const { body: _b, ...p } = (await record()).find((x) => x.source === source)!; return p; };
+    await office.members.record.savePosition({ userId, was: null, position: { title: "Vice President", body: "MSA-Pakistan", term: "2026-10-01" } });
+    await office.members.record.savePosition({ userId, was: await pick("added"), position: { title: "Vice President", body: "Executive Board", term: "2026/27" } });
+    await office.members.record.savePosition({ userId, was: await pick("council"), position: { title: "President", body: A.short, term: "2023-24" } });
+    const before = await pick("national");
+    await expect(office.members.record.savePosition({ userId, was: before, position: { title: "Member", body: "Made-up body", term: "2024-25" } })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await office.members.record.savePosition({ userId, was: before, position: { title: "Member", body: "Supervising Council", term: "2024-25" } });
+    expect((await record()).map((p) => [p.term, p.title, p.body])).toEqual([["2026-27", "Vice President", "Executive Board"], ["2024-25", "Member", "Supervising Council"], ["2023-24", "President", A.short]]);
+    expect(councils.councilProfile(A.institute).officials).toHaveLength(2);
+    await expect(office.members.record.removePosition({ userId, was: before })).rejects.toMatchObject({ code: "CONFLICT" });
+    const other = member("Other Person", B);
+    await expect(office.members.record.removePosition({ userId: other.id, was: await pick("national") })).rejects.toMatchObject({ code: "CONFLICT" });
+    for (const s of ["national", "council", "added"]) await office.members.record.removePosition({ userId, was: await pick(s) });
+    expect(await record()).toEqual([]);
+    expect(councils.councilProfile(A.institute).officials.map((o) => o.name)).toEqual(["Someone Else"]);
+    await expect(callerOf(ours).admin.members.record.savePosition({ userId, was: null, position: { title: "President", body: "", term: "2026-27" } })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(callerOf(official("lc-president", "official", LC(A))).admin.members.record.savePosition({ userId, was: null, position: { title: "President", body: "", term: "2026-27" } })).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
   it("does not guess between two members with the same name", async () => {
     const one = member("Same Name");
     member("Same Name", A, "Same Name again");

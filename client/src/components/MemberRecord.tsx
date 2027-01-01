@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { Link } from "wouter";
-import { ExternalLink, FileText, Plus, Trash2 } from "lucide-react";
+import { ExternalLink, FileText, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { inferRouterOutputs } from "@trpc/server";
 import { MAX_EVIDENCE_CHARS } from "@shared/councilAccess";
 import { showPartialDate } from "@shared/councilProfile";
-import { RECORD_KINDS, recordInput, type RecordKind } from "@shared/memberRecord";
+import { positionInput, RECORD_KINDS, recordInput, showTerm, type RecordKind } from "@shared/memberRecord";
+import { NATIONAL_GROUPS } from "@shared/nationalOfficials";
 import type { AppRouter } from "../../../server/routers";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -40,7 +41,7 @@ const linkClass = "mt-0.5 inline-flex items-center gap-1 font-semibold text-[#10
  * What a member has earned and held, and any case about them. `openFile` reads
  * an attached file; `caseHref` is where a case's details are.
  */
-export function RecordSections({ record, openFile, caseHref, own = false }: { record: RecordData; openFile: (entryId: number) => Promise<string>; caseHref?: (id: number) => string; own?: boolean }) {
+export function RecordSections({ record, openFile, caseHref, own = false, editPositionsOf }: { record: RecordData; openFile: (entryId: number) => Promise<string>; caseHref?: (id: number) => string; own?: boolean; /** The member whose positions this reader may change. */ editPositionsOf?: number }) {
   const open = async (id: number) => {
     try { await openDataUrl(() => openFile(id)); } catch (e) { toast.error((e as Error).message); }
   };
@@ -65,7 +66,10 @@ export function RecordSections({ record, openFile, caseHref, own = false }: { re
       <Section title="Certificates">{papers(record.certificates, "None in the portal yet.")}</Section>
       <Section title="Achievements">{papers(record.achievements, "None recorded yet.")}</Section>
       <Section title="Positions held">
-        {record.positions.length ? <ul className="space-y-2.5">{record.positions.map((p, i) => <Item key={i} title={p.title} under={p.body} side={/^\d{4}-\d{2}-\d{2}$/.test(p.term) ? showPartialDate(p.term) : p.term} />)}</ul> : <p className="text-sm text-[#5D7086]">None recorded yet.</p>}
+        {record.positions.length ? <ul className="space-y-2.5">{record.positions.map((p, i) => editPositionsOf
+          ? <EditablePosition key={`${p.source}|${p.id}|${p.title}|${p.term}`} userId={editPositionsOf} position={p} />
+          : <Item key={i} title={p.title} under={p.body} side={showTerm(p.term)} />)}</ul> : <p className="text-sm text-[#5D7086]">None recorded yet.</p>}
+        {editPositionsOf && <AddPosition userId={editPositionsOf} />}
       </Section>
       <Section title="Activities">
         {record.activities.length ? <ul className="space-y-2.5">{record.activities.map((a, i) => <Item key={i} title={a.title} under={roleName(a.role)} side={a.on ? showPartialDate(a.on) : undefined} />)}</ul> : <p className="text-sm text-[#5D7086]">None recorded yet.</p>}
@@ -81,6 +85,67 @@ export function RecordSections({ record, openFile, caseHref, own = false }: { re
         </Section>
       )}
     </>
+  );
+}
+
+type Position = RecordData["positions"][number];
+
+function usePositionSaved(onDone: () => void) {
+  const utils = trpc.useUtils();
+  return { onSuccess: () => { toast.success("Saved."); void utils.admin.members.record.invalidate(); void utils.admin.councils.invalidate(); void utils.admin.nationalOfficials.invalidate(); onDone(); }, onError: (e: { message: string }) => toast.error(e.message) };
+}
+
+function EditablePosition({ userId, position: p }: { userId: number; position: Position }) {
+  const [mode, setMode] = useState<"show" | "edit" | "remove">("show");
+  const remove = trpc.admin.members.record.removePosition.useMutation(usePositionSaved(() => setMode("show")));
+  if (mode === "edit") return <li><PositionForm userId={userId} position={p} onDone={() => setMode("show")} /></li>;
+  return (
+    <li className="text-sm">
+      <div className="flex items-start gap-2">
+        <span className="min-w-0 flex-1 break-words"><span className="font-semibold text-[#1B355E]">{p.title}</span><span className="block text-[#5D7086]">{[p.body, showTerm(p.term)].filter(Boolean).join(", ")}</span></span>
+        <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Edit ${p.title}, ${p.term}`} onClick={() => setMode("edit")}><Pencil className="h-4 w-4" /></Button>
+        <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Remove ${p.title}, ${p.term}`} onClick={() => setMode("remove")}><Trash2 className="h-4 w-4 text-red-700" /></Button>
+      </div>
+      {mode === "remove" && (
+        <div className="mt-1 flex flex-wrap items-center gap-2 rounded-lg bg-red-50 p-2 text-red-900">
+          <span className="flex-1 basis-40">Remove this position?{KEPT_IN[p.source] && ` It also leaves ${KEPT_IN[p.source]}.`}</span>
+          <Button size="sm" variant="outline" onClick={() => setMode("show")}>Keep</Button>
+          <Button size="sm" variant="destructive" disabled={remove.isPending} onClick={() => remove.mutate({ userId, was: ref(p) })}>Remove</Button>
+        </div>
+      )}
+    </li>
+  );
+}
+const KEPT_IN = { national: "the national officials list", council: "the council's list of officials", added: "" };
+const ref = (p: Position) => ({ source: p.source, id: p.id, title: p.title, term: p.term });
+
+function AddPosition({ userId }: { userId: number }) {
+  const [open, setOpen] = useState(false);
+  return <div className="mt-3">{open ? <PositionForm userId={userId} position={null} onDone={() => setOpen(false)} /> : <Button size="sm" variant="outline" onClick={() => setOpen(true)}><Plus className="mr-1.5 h-4 w-4" aria-hidden /> Add a position</Button>}</div>;
+}
+
+function PositionForm({ userId, position: p, onDone }: { userId: number; position: Position | null; onDone: () => void }) {
+  const [draft, setDraft] = useState({ title: p?.title ?? "", body: p?.body ?? "", term: p?.term ?? "" });
+  const save = trpc.admin.members.record.savePosition.useMutation(usePositionSaved(onDone));
+  const id = `pos-${p ? `${p.source}-${p.id ?? p.title}-${p.term}` : "new"}`.replace(/\W/g, "-");
+  const set = (patch: Partial<typeof draft>) => setDraft((d) => ({ ...d, ...patch }));
+  return (
+    <form className="space-y-3 rounded-lg border border-[#138A73] bg-[#FBFDFC] p-3" onSubmit={(e) => {
+      e.preventDefault();
+      const checked = positionInput.safeParse(draft);
+      if (!checked.success) return void toast.error(checked.error.issues[0].message);
+      save.mutate({ userId, was: p && ref(p), position: checked.data });
+    }}>
+      <div className="space-y-1"><Label htmlFor={`${id}-t`}>Position</Label><Input id={`${id}-t`} autoFocus maxLength={150} value={draft.title} onChange={(e) => set({ title: e.target.value })} /></div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-1"><Label htmlFor={`${id}-b`}>Body</Label>
+          {p?.source === "national" ? <select id={`${id}-b`} className="h-9 w-full rounded-md border border-input bg-white px-2 text-sm" value={draft.body} onChange={(e) => set({ body: e.target.value })}>{NATIONAL_GROUPS.map((g) => (g === "Other" ? "National" : g)).map((g) => <option key={g}>{g}</option>)}</select>
+            : <Input id={`${id}-b`} maxLength={255} disabled={p?.source === "council"} placeholder="Executive Board" value={draft.body} onChange={(e) => set({ body: e.target.value })} />}</div>
+        <div className="space-y-1"><Label htmlFor={`${id}-y`}>Term</Label><Input id={`${id}-y`} maxLength={20} placeholder="2025-26" value={draft.term} onChange={(e) => set({ term: e.target.value })} /></div>
+      </div>
+      {p && KEPT_IN[p.source] && <p className="text-xs text-[#5D7086]">This also changes {KEPT_IN[p.source]}.</p>}
+      <div className="flex justify-end gap-2"><Button type="button" size="sm" variant="outline" onClick={onDone}>Cancel</Button><Button type="submit" size="sm" disabled={save.isPending} className="bg-[#138A73] text-white hover:bg-[#106E5B]">{save.isPending ? "Saving…" : "Save"}</Button></div>
+    </form>
   );
 }
 
@@ -114,11 +179,11 @@ export function OfficialRecord({ userId, mayEdit }: { userId: number; mayEdit: b
   const remove = trpc.admin.members.record.remove.useMutation({ onSuccess: () => { toast.success("Removed."); void utils.admin.members.record.invalidate(); }, onError: (e) => toast.error(e.message) });
   if (query.error) return <p className="text-sm text-red-700">{query.error.message}</p>;
   if (!query.data) return <div className="h-32 animate-pulse rounded-lg bg-[#EEF3F2]" />;
-  const { added } = query.data;
+  const added = query.data.added.filter((e) => e.kind !== "position");
   return (
     <>
       {/* The sheet lists status changes itself. */}
-      <RecordSections record={{ ...query.data, changes: [] }} openFile={(entryId) => utils.admin.members.record.file.fetch({ userId, entryId })} caseHref={() => "/admin/disciplinary"} />
+      <RecordSections record={{ ...query.data, changes: [] }} openFile={(entryId) => utils.admin.members.record.file.fetch({ userId, entryId })} caseHref={() => "/admin/disciplinary"} editPositionsOf={mayEdit ? userId : undefined} />
       {mayEdit && (
         <Section title="Add to this record">
           {added.length > 0 && !adding && (
@@ -129,7 +194,7 @@ export function OfficialRecord({ userId, mayEdit }: { userId: number; mayEdit: b
               ))}
             </ul>
           )}
-          {adding ? <AddEntry userId={userId} onDone={() => setAdding(false)} /> : <Button size="sm" variant="outline" onClick={() => setAdding(true)}><Plus className="mr-1.5 h-4 w-4" aria-hidden /> Add a certificate, achievement or position</Button>}
+          {adding ? <AddEntry userId={userId} onDone={() => setAdding(false)} /> : <Button size="sm" variant="outline" onClick={() => setAdding(true)}><Plus className="mr-1.5 h-4 w-4" aria-hidden /> Add a certificate or achievement</Button>}
         </Section>
       )}
     </>
@@ -154,11 +219,11 @@ function AddEntry({ userId, onDone }: { userId: number; onDone: () => void }) {
     }}>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1"><Label htmlFor="rec-kind">Kind</Label>
-          <select id="rec-kind" className="h-9 w-full rounded-md border border-input bg-white px-2 text-sm" value={draft.kind} onChange={(e) => set({ kind: e.target.value as RecordKind })}>{(Object.keys(RECORD_KINDS) as RecordKind[]).map((k) => <option key={k} value={k}>{RECORD_KINDS[k]}</option>)}</select></div>
+          <select id="rec-kind" className="h-9 w-full rounded-md border border-input bg-white px-2 text-sm" value={draft.kind} onChange={(e) => set({ kind: e.target.value as RecordKind })}>{(["certificate", "achievement"] as RecordKind[]).map((k) => <option key={k} value={k}>{RECORD_KINDS[k]}</option>)}</select></div>
         {field("on", "Date", "2026-05-12 or 2026-05")}
       </div>
       {field("title", "Title")}
-      {field("issuer", draft.kind === "position" ? "Body, such as LC or Executive Board" : "Issued by")}
+      {field("issuer", "Issued by")}
       {field("details", "Details")}
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1"><Label htmlFor="rec-file">File</Label><FilePick id="rec-file" file={file} onPick={setFile} /></div>

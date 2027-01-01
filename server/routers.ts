@@ -31,6 +31,7 @@ import { sdk } from "./_core/sdk";
 import { MEMBERSHIP_ID_EXAMPLE, MEMBERSHIP_ID_FORMAT } from "@shared/localCouncils";
 import { certificateRouter } from "./activityCertificatesRouter";
 import { adminMemberRecordRouter, myRecordRouter } from "./memberRecordRouter";
+import { cvRouter } from "./cvRouter";
 import { adminEditRequestsRouter, councilMembersRouter, memberEditRequestsRouter, mySeatRouter } from "./councilMembersRouter";
 import { adminActivitiesRouter } from "./adminActivitiesRouter";
 import { bulkImportRouter, councilsRouter } from "./bulkImportRouter";
@@ -931,67 +932,7 @@ export const appRouter = router({
   }),
 
   // ============ CV MAKER ROUTES ============
-  cvMaker: router({
-    getEntries: protectedProcedure.query(async ({ ctx }) => {
-      return memberAccounts.getCVEntries(ctx.user.id);
-    }),
-
-    addEntry: protectedProcedure
-      .input(
-        z.object({
-          type: z.enum(["Education", "Position", "Skill", "Activity", "Achievement"]),
-          title: z.string().min(1).max(255),
-          description: z.string().max(2000).optional(),
-          organization: z.string().max(255).optional(),
-          startDate: z.date().optional(),
-          endDate: z.date().optional(),
-          isCurrent: z.boolean().default(false),
-        })
-      )
-      .mutation(async ({ ctx, input }) => {
-        const entry = memberAccounts.addCVEntry(ctx.user.id, input);
-        return { success: true, entry };
-      }),
-
-    updateEntry: protectedProcedure
-      .input(
-        z.object({
-          entryId: z.number().int(),
-          type: z.enum(["Education", "Position", "Skill", "Activity", "Achievement"]).optional(),
-          title: z.string().min(1).max(255).optional(),
-          description: z.string().max(2000).optional(),
-          organization: z.string().max(255).optional(),
-          startDate: z.date().optional(),
-          endDate: z.date().optional(),
-          isCurrent: z.boolean().optional(),
-        })
-      )
-      .mutation(async ({ ctx, input }) => {
-        const { entryId, ...fields } = input;
-        const entry = memberAccounts.updateCVEntry(ctx.user.id, entryId, fields);
-        if (!entry) {
-          throw new TRPCError({
-            code: "NOT_FOUND",
-            message: "CV entry not found.",
-          });
-        }
-        return { success: true, entry };
-      }),
-
-    deleteEntry: protectedProcedure
-      .input(z.object({ entryId: z.number().int() }))
-      .mutation(async ({ ctx, input }) => {
-        const deleted = memberAccounts.deleteCVEntry(ctx.user.id, input.entryId);
-        if (!deleted) {
-          throw new TRPCError({
-            code: "NOT_FOUND",
-            message: "CV entry not found.",
-          });
-        }
-        return { success: true };
-      }),
-
-  }),
+  cvMaker: cvRouter,
 
   // ============ DOCUMENT ROUTES ============
   document: router({

@@ -7,16 +7,17 @@ import { TRPCError } from "@trpc/server";
 import { and, desc, eq } from "drizzle-orm";
 import { personKey } from "@shared/councilProfile";
 import { CERTIFICATE_ROLES, certificateRole } from "@shared/certificates";
-import type { RecordEntry, RecordInput } from "@shared/memberRecord";
+import type { PositionInput, PositionRef, RecordEntry, RecordInput } from "@shared/memberRecord";
+import { NATIONAL_GROUPS, type NationalGroup } from "@shared/nationalOfficials";
 import { activities, activityParticipants } from "../../drizzle/schema.modules";
 import { awardNominations, awards, trainingCourses, trainingEnrollments } from "../../drizzle/schema.platform";
 import { getDb } from "../db";
 import { certificateUrl, detailsOf, isIssued } from "./certificateService";
 import { memberCases } from "./disciplinaryService";
-import { councilFor, councilProfile, councilTest, membersByName } from "./localCouncilService";
+import { councilFor, councilProfile, councilTest, membersByName, saveCouncilProfile } from "./localCouncilService";
 import * as accounts from "./memberAccountService";
 import { readEvidence } from "./memberEditRequestService";
-import { listNationalOfficials } from "./nationalOfficialService";
+import { findNationalOfficial, hasNationalOfficial, listNationalOfficials, removeNationalOfficial, updateNationalOfficial } from "./nationalOfficialService";
 import { registerSnapshotStore } from "./snapshotStore";
 
 type State = { nextId: number; entries: RecordEntry[] };
@@ -70,9 +71,44 @@ function positionsHeld(member: Member) {
   const ours = councilTest(council.institute);
   if (membersByName(accounts.membersWithCouncil().filter((m) => ours(m.localCouncil)))[name] !== member.id) return [];
   return [
-    ...listNationalOfficials().filter((o) => personKey(o.name) === name && ours(o.council)).map((o) => ({ title: o.position, body: o.group === "Other" ? "National" : o.group, term: o.term })),
-    ...councilProfile(council.institute).officials.filter((o) => personKey(o.name) === name).map((o) => ({ title: o.position, body: council.short, term: o.term.replace("/", "-") })),
-  ].sort((a, b) => b.term.localeCompare(a.term));
+    ...listNationalOfficials().filter((o) => personKey(o.name) === name && ours(o.council)).map((o) => ({ source: "national" as const, id: o.id as number | null, title: o.position, body: o.group === "Other" ? "National" : o.group, term: o.term })),
+    ...councilProfile(council.institute).officials.filter((o) => personKey(o.name) === name).map((o) => ({ source: "council" as const, id: null, title: o.position, body: council.short, term: o.term.replace("/", "-") })),
+  ];
+}
+
+const allPositions = (member: Member) => [
+  ...positionsHeld(member),
+  ...entriesOf(member.id).filter((e) => e.kind === "position").map((e) => ({ source: "added" as const, id: e.id as number | null, title: e.title, body: e.issuer, term: e.on ?? "" })),
+].sort((a, b) => b.term.localeCompare(a.term));
+
+/** Changes one of the member's positions where it is kept, or takes it off when `next` is null. */
+export function changePosition(member: Member, ref: PositionRef, next: PositionInput | null): void {
+  const found = allPositions(member).find((p) => p.source === ref.source && p.id === ref.id && p.title === ref.title && p.term === ref.term);
+  if (!found) throw new TRPCError({ code: "CONFLICT", message: "This position was changed in the meantime. Reload the page." });
+  const twice = () => new TRPCError({ code: "CONFLICT", message: "This person already has this position in this term." });
+  if (found.source === "national") {
+    if (!next) return removeNationalOfficial(found.id!);
+    const group = next.body === "National" ? "Other" : (next.body as NationalGroup);
+    if (!NATIONAL_GROUPS.includes(group)) throw new TRPCError({ code: "BAD_REQUEST", message: "Choose the body from the list." });
+    const { id, ...official } = findNationalOfficial(found.id!)!;
+    const changed = { ...official, group, position: next.title, term: next.term };
+    if (hasNationalOfficial(changed, id)) throw twice();
+    return updateNationalOfficial(id, changed);
+  }
+  if (found.source === "council") {
+    const { institute } = councilFor(member.localCouncil ?? member.institution)!;
+    const profile = councilProfile(institute), name = personKey(member.name);
+    const is = (o: (typeof profile.officials)[number], title: string, term: string) => personKey(o.name) === name && o.position === title && o.term.replace("/", "-") === term;
+    const at = profile.officials.findIndex((o) => is(o, found.title, found.term));
+    if (next && profile.officials.some((o, i) => i !== at && is(o, next.title, next.term))) throw twice();
+    const officials = next ? profile.officials.map((o, i) => (i === at ? { ...o, position: next.title, term: next.term } : o)) : profile.officials.filter((_, i) => i !== at);
+    return saveCouncilProfile(institute, { ...profile, officials });
+  }
+  if (!next) return void removeEntry(member.id, found.id!);
+  const changed = { title: next.title, issuer: next.body, on: next.term };
+  if (state.entries.some((e) => e.id !== found.id && same(e, { ...e, ...changed, kind: "position", userId: member.id }))) throw twice();
+  state = { ...state, entries: state.entries.map((e) => (e.id === found.id ? { ...e, ...changed } : e)) };
+  save();
 }
 
 async function fromDatabase(userId: number) {
@@ -113,10 +149,7 @@ export async function memberRecord(member: Member, mayOpen: (caseId: number) => 
       ...added.filter((e) => e.kind === "achievement").map((e) => ({ title: e.title, issuer: e.issuer, on: e.on, details: e.details, url: e.link, entryId: e.hasFile ? e.id : null })),
       ...won.map((a) => ({ title: a.title, issuer: "MSA-Pakistan award", on: day(a.date), details: "", url: null, entryId: null })),
     ],
-    positions: [
-      ...positionsHeld(member),
-      ...added.filter((e) => e.kind === "position").map((e) => ({ title: e.title, body: e.issuer, term: e.on ?? "" })),
-    ],
+    positions: allPositions(member),
     activities: taken.map((a) => ({ title: a.title, role: a.role ?? "participant", on: day(a.date) })),
     investigations: cases.filter((c) => !measure(c)),
     actions: cases.filter(measure),

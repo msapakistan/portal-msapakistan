@@ -1,13 +1,13 @@
 /** A member's record: the member's own page, and the National Office adding to it. */
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { recordInput } from "@shared/memberRecord";
+import { positionInput, positionRef, recordInput } from "@shared/memberRecord";
 import { officialModuleProcedure, protectedProcedure, router } from "./_core/trpc";
 import { logAuditForUser } from "./config/auditService";
 import { canOpenCase, memberCasesFor } from "./services/disciplinaryService";
 import * as accounts from "./services/memberAccountService";
 import { deleteEvidence, evidenceFile, saveEvidence } from "./services/memberEditRequestService";
-import { addEntries, hasEntry, memberRecord, membershipChanges, recordFile, removeEntry } from "./services/memberRecordService";
+import { addEntries, changePosition, entriesOf, hasEntry, memberRecord, membershipChanges, recordFile, removeEntry } from "./services/memberRecordService";
 
 const userId = z.number().int().positive();
 const entryId = z.number().int().positive();
@@ -46,6 +46,24 @@ export const adminMemberRecordRouter = router({
     const [file = null] = input.file ? await saveEvidence([input.file]) : [];
     addEntries([{ ...entry, file, addedBy: ctx.user!.name?.trim() || "National Office" }]);
     void logAuditForUser(ctx.user!, "member.record_added", { category: "member", entityType: "member", entityId: member.id, after: input.entry });
+  }),
+  /** Adds a position when `was` is null. */
+  savePosition: staff.input(z.object({ userId, was: positionRef.nullable(), position: positionInput })).mutation(({ ctx, input }) => {
+    const member = memberOrThrow(input.userId);
+    if (input.was) changePosition(member, input.was, input.position);
+    else {
+      const entry = { kind: "position" as const, title: input.position.title, issuer: input.position.body, on: input.position.term, details: "", link: null, userId: member.id };
+      if (hasEntry(entry)) throw new TRPCError({ code: "CONFLICT", message: "This person already has this position in this term." });
+      addEntries([{ ...entry, file: null, addedBy: ctx.user!.name?.trim() || "National Office" }]);
+    }
+    void logAuditForUser(ctx.user!, input.was ? "member.position_changed" : "member.position_added", { category: "member", entityType: "member", entityId: member.id, before: input.was, after: input.position });
+  }),
+  removePosition: staff.input(z.object({ userId, was: positionRef })).mutation(async ({ ctx, input }) => {
+    const member = memberOrThrow(input.userId);
+    const file = input.was.source === "added" ? entriesOf(member.id).find((e) => e.id === input.was.id)?.file : null;
+    changePosition(member, input.was, null);
+    if (file) await deleteEvidence([file]);
+    void logAuditForUser(ctx.user!, "member.position_removed", { category: "member", entityType: "member", entityId: member.id, before: input.was });
   }),
   remove: staff.input(z.object({ userId, entryId })).mutation(async ({ ctx, input }) => {
     const gone = removeEntry(input.userId, input.entryId);

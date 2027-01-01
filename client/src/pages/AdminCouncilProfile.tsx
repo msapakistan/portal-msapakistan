@@ -6,6 +6,7 @@ import type { inferRouterOutputs } from "@trpc/server";
 import { COUNCIL_DOCUMENTS, COUNCIL_EVENTS, COUNCIL_STATUS, councilDocumentInput, councilProfileSchema, personKey, showPartialDate, UPGRADES, type CouncilDocumentType, type CouncilEvent, type CouncilProfile, type CouncilStatus } from "@shared/councilProfile";
 import type { AppRouter } from "../../../server/routers";
 import { useAuth } from "@/_core/hooks/useAuth";
+import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { canAccessModule } from "@/_core/access";
 import { FilePick, RecordSections } from "@/components/MemberRecord";
 import { Rows, Section, showDate, statusTone } from "@/components/MemberProfileSheet";
@@ -115,6 +116,7 @@ function MemberSheet({ userId, onClose }: { userId: number | null; onClose: () =
 function MemberDetails({ userId }: { userId: number }) {
   const { user } = useAuth();
   const utils = trpc.useUtils();
+  const mayEditMembers = useModuleAccess().hasAccess("members", "edit");
   const query = trpc.admin.councils.member.useQuery({ userId }, { retry: false });
   const m = query.data;
   return (
@@ -139,7 +141,7 @@ function MemberDetails({ userId }: { userId: number }) {
               ...(m.contact ? [["Email", m.contact.email], ["Phone", m.contact.phone]] as [string, string | null][] : []),
             ]} />
           </Section>
-          <RecordSections record={m.record} openFile={(entryId) => utils.admin.councils.memberFile.fetch({ userId, entryId })} caseHref={() => "/admin/disciplinary"} />
+          <RecordSections record={m.record} openFile={(entryId) => utils.admin.councils.memberFile.fetch({ userId, entryId })} caseHref={() => "/admin/disciplinary"} editPositionsOf={mayEditMembers ? userId : undefined} />
         </>
       )}
     </div>
