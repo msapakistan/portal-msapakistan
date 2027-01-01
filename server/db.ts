@@ -6,8 +6,6 @@ import {
   localCouncils,
   positions,
   memberPositions,
-  opportunities,
-  opportunityApplications,
   votingSessions,
   votes,
   documents,
@@ -27,10 +25,6 @@ import {
   InsertPosition,
   MemberPosition,
   InsertMemberPosition,
-  Opportunity,
-  InsertOpportunity,
-  OpportunityApplication,
-  InsertOpportunityApplication,
   VotingSession,
   InsertVotingSession,
   Vote,
@@ -171,88 +165,6 @@ export async function getMemberPositions(userId: number) {
   } catch (error) {
     log.warn({ err: error }, "Failed to get member positions");
     return [];
-  }
-}
-
-// ============ OPPORTUNITIES ============
-
-export async function getOpportunities() {
-  const db = await getDb();
-  if (!db) return [];
-
-  try {
-    return await db.select().from(opportunities);
-  } catch (error) {
-    log.warn({ err: error }, "Failed to get opportunities");
-    return [];
-  }
-}
-
-export async function getOpportunityById(id: number) {
-  const db = await getDb();
-  if (!db) return undefined;
-
-  try {
-    const result = await db.select().from(opportunities).where(eq(opportunities.id, id)).limit(1);
-    return result.length > 0 ? result[0] : undefined;
-  } catch (error) {
-    log.warn({ err: error }, "Failed to get opportunity");
-    return undefined;
-  }
-}
-
-// ============ OPPORTUNITY APPLICATIONS ============
-
-export async function getOpportunityApplications(opportunityId: number) {
-  const db = await getDb();
-  if (!db) return [];
-
-  try {
-    return await db
-      .select()
-      .from(opportunityApplications)
-      .where(eq(opportunityApplications.opportunityId, opportunityId));
-  } catch (error) {
-    log.warn({ err: error }, "Failed to get opportunity applications");
-    return [];
-  }
-}
-
-export async function getUserOpportunityApplications(userId: number) {
-  const db = await getDb();
-  if (!db) return [];
-
-  try {
-    return await db
-      .select()
-      .from(opportunityApplications)
-      .where(eq(opportunityApplications.memberId, userId));
-  } catch (error) {
-    log.warn({ err: error }, "Failed to get user opportunity applications");
-    return [];
-  }
-}
-
-/**
- * Record a member's application for an opportunity.
- * Returns the new row id, or null when the database is unavailable/failed.
- */
-export async function createOpportunityApplication(
-  opportunityId: number,
-  memberId: number,
-  applicationText: string
-) {
-  const db = await getDb();
-  if (!db) return null;
-
-  try {
-    const result = await db
-      .insert(opportunityApplications)
-      .values({ opportunityId, memberId, applicationText });
-    return { id: Number(result[0].insertId) };
-  } catch (error) {
-    log.warn({ err: error }, "Failed to create opportunity application");
-    return null;
   }
 }
 

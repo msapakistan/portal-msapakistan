@@ -2,7 +2,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { ACCESS_AREAS, ACCESS_LEVELS, MEMBER_TYPES, STATUS_TYPES, statusKey, typeKey } from "@shared/moduleAccess";
-import { ACCOUNT_TYPES } from "@shared/officialPositions";
+import { ACCOUNT_TYPES, hasFullAccess } from "@shared/officialPositions";
 import { protectedProcedure, publicProcedure, router, superAdminProcedure } from "./_core/trpc";
 import { logAuditForUser } from "./config/auditService";
 import * as access from "./config/modulePermissionService";
@@ -50,7 +50,7 @@ export const modulePermissionsRouter = router({
     }
   }),
 
-  savePosition: superAdminProcedure.input(z.object({ position: z.string().refine((p) => POSITIONS.includes(p), "Choose a position from the list."), levels })).mutation(({ ctx, input }) => {
+  savePosition: superAdminProcedure.input(z.object({ position: z.string().refine((p) => p !== "president" && POSITIONS.includes(p), "Choose a position from the list."), levels })).mutation(({ ctx, input }) => {
     const before = access.positionLevels(input.position);
     access.setPositionLevels(input.position, input.levels as Record<string, (typeof ACCESS_LEVELS)[number]>);
     void logAuditForUser(ctx.user!, "access.position_saved", { category: "admin", entityType: "module_access", before: { position: input.position, ...before }, after: { position: input.position, ...access.positionLevels(input.position) } });
@@ -64,13 +64,13 @@ export const modulePermissionsRouter = router({
     const official = accounts.isOfficialRole(user.role);
     // What this person has without their exceptions.
     const usual = access.withoutExceptions(user, official);
-    return { person: personRow(user), official, ended: access.termEnded(user), exceptions, usual };
+    return { person: personRow(user), full: hasFullAccess(user), official, ended: access.termEnded(user), exceptions, usual };
   }),
 
   /** Replaces all of a person's exceptions. */
   savePerson: superAdminProcedure.input(z.object({ userId, levels })).mutation(({ ctx, input }) => {
     const user = personOrThrow(input.userId);
-    if (user.role === "superadmin") throw new TRPCError({ code: "BAD_REQUEST", message: "The super admin always has full access." });
+    if (hasFullAccess(user)) throw new TRPCError({ code: "BAD_REQUEST", message: "The super admin and the President always have full access." });
     const before = access.peopleWithExceptions().get(user.id) ?? {};
     access.setPersonLevels(user.id, input.levels as Record<string, (typeof ACCESS_LEVELS)[number]>);
     void logAuditForUser(ctx.user!, "access.person_saved", { category: "admin", entityType: "module_access", entityId: user.id, before, after: input.levels });

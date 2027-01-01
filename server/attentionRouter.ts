@@ -10,6 +10,8 @@ import * as feedback from "./services/feedbackService";
 import * as disciplinary from "./services/disciplinaryService";
 import * as assets from "./services/assetsService";
 import * as safeguarding from "./services/safeguardingService";
+import { waitingApplications } from "./services/opportunityService";
+import { isModuleEnabled } from "./config/modulePermissionService";
 import * as db from "./db";
 
 export type AttentionItem = {
@@ -71,6 +73,9 @@ export const attentionRouter = router({
     } else if (safeguarding.isCoccMember(sgActor)) {
       const s = safeguarding.reportStats(sgActor);
       add({ key: "safeguarding", label: "COCC investigations", count: s.withCocc, detail: "Reports transferred to the committee", path: "/admin/safeguarding" });
+    }
+    if (isModuleEnabled("recruitment") && userCanUseModule(user, "recruitment")) {
+      add({ key: "opportunities", label: "Applications for opportunities", count: waitingApplications(), detail: "New applications to read", path: "/admin/opportunities" });
     }
     if (userCanUseModule(user, "finance")) {
       const t = assets.travelStats();

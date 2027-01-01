@@ -2,13 +2,14 @@
  * Which modules are open, and what each position or person may do in them.
  *
  * A level comes from the first of these that says something:
- *   1. super admin: always edit
+ *   1. super admin and National President: always edit
  *   2. an official whose term has ended: no official pages
  *   3. an exception for that person
  *   4. a module ticked for that official on the Officials page
  *   5. the level set for the position
  *   6. the level set for the kind of account, such as every LC Executive Board
- *   7. the standard: what the bylaws give the position, and View for members
+ *   7. the standard: what the bylaws give the position; for members, View in what
+ *      is meant for them and nothing in the rest
  *
  * On the member side, a seat in the coming or running assembly (NGA delegate,
  * plenary vote) comes after an exception and before the level of members. A
@@ -18,11 +19,11 @@
 import * as fs from "fs";
 import * as path from "path";
 import {
-  ACCESS_AREAS, accessArea, atLeast, higher, isStatusKey, isTypeKey, MEMBER_POSITION, memberKey, SEAT_LEVELS, typeKey,
+  ACCESS_AREAS, accessArea, atLeast, higher, isStatusKey, isTypeKey, MEMBER_POSITION, memberKey, memberStandard, SEAT_LEVELS, typeKey,
   type AccessLevel, type AreaAccess,
 } from "@shared/moduleAccess";
 import { canAccessModule, isOfficialRole } from "../services/memberAccountService";
-import { accountTypeOf } from "@shared/officialPositions";
+import { accountTypeOf, hasFullAccess } from "@shared/officialPositions";
 import { seatAccess } from "../services/ngaDelegationService";
 import { registerSnapshotStore } from "../services/snapshotStore";
 
@@ -147,7 +148,7 @@ const accountTypeLevel = (position: string, area: string): AccessLevel | undefin
 /** What someone may do on the official pages of an area. */
 export function officialAccess(user: Subject | null | undefined, name: string, exceptions = true): AreaAccess {
   const area = accessArea(name);
-  if (user?.role === "superadmin") return { level: "edit", source: "superadmin" };
+  if (hasFullAccess(user)) return { level: "edit", source: "superadmin" };
   if (!user || !area || !isOfficialRole(user.role)) return { level: "none", source: "standard" };
   if (termEnded(user)) return { level: "none", source: "expired" };
   const person = exceptions ? state.permissions[`${user.id}:${area.id}`] : undefined;
@@ -163,17 +164,17 @@ export function officialAccess(user: Subject | null | undefined, name: string, e
 /** What someone may do on the member pages of an area. */
 export function memberAccess(user: Subject, name: string, exceptions = true): AreaAccess {
   const area = accessArea(name);
-  if (user.role === "superadmin") return { level: "edit", source: "superadmin" };
+  if (hasFullAccess(user)) return { level: "edit", source: "superadmin" };
   const person = exceptions && area && !isOfficialRole(user.role) ? state.permissions[`${user.id}:${area.id}`] : undefined;
   if (person) return { level: person, source: "person" };
   const seats = area ? seatAccess(user.id) : [];
   if (area && seats.length) return { level: seats.map((s) => seatLevel(s, area.id)).reduce(higher), source: "seat" };
   const key = isOfficialRole(user.role) ? MEMBER_POSITION : memberKey(user.membershipStatus);
   const position = area && (state.positions[key]?.[area.id] ?? state.positions[MEMBER_POSITION]?.[area.id]);
-  return position ? { level: position, source: "position" } : { level: "view", source: "standard" };
+  return position ? { level: position, source: "position" } : { level: isOfficialRole(user.role) ? "view" : memberStandard(name), source: "standard" };
 }
 /** A seat has what members have and a little more, unless the page sets something else for it. */
-const seatStandard = (seat: string, area: string): AccessLevel => higher(state.positions[MEMBER_POSITION]?.[area] ?? "view", SEAT_LEVELS[seat][area] ?? "none");
+const seatStandard = (seat: string, area: string): AccessLevel => higher(state.positions[MEMBER_POSITION]?.[area] ?? memberStandard(area), SEAT_LEVELS[seat][area] ?? "none");
 const seatLevel = (seat: string, area: string): AccessLevel => state.positions[seat]?.[area] ?? seatStandard(seat, area);
 
 /** The most someone may do in an area, on either side of the portal. */
@@ -181,7 +182,7 @@ export const accessLevel = (user: Subject, name: string): AccessLevel => higher(
 
 /** True when the module is open and this person has the level in it. */
 export const hasAccess = (user: Subject, name: string, needed: AccessLevel): boolean =>
-  (user.role === "superadmin" || isModuleEnabled(accessArea(name)?.module ?? name)) && atLeast(accessLevel(user, name), needed);
+  (hasFullAccess(user) || isModuleEnabled(accessArea(name)?.module ?? name)) && atLeast(accessLevel(user, name), needed);
 
 const levelsOf = (read: (id: string) => AccessLevel): Levels => Object.fromEntries(ACCESS_AREAS.map((a) => [a.id, read(a.id)]));
 export const officialLevels = (user: Subject): Levels => levelsOf((id) => officialAccess(user, id).level);
@@ -189,8 +190,9 @@ export const accessLevels = (user: Subject): Levels => levelsOf((id) => accessLe
 
 /** The level a position has while nothing is set for it on the page. */
 export function standardLevels(position: string): Levels {
-  if (position === MEMBER_POSITION) return levelsOf(() => "view");
-  if (isStatusKey(position)) return levelsOf((id) => state.positions[MEMBER_POSITION]?.[id] ?? "view");
+  if (position === "president") return levelsOf(() => "edit");
+  if (position === MEMBER_POSITION) return levelsOf(memberStandard);
+  if (isStatusKey(position)) return levelsOf((id) => state.positions[MEMBER_POSITION]?.[id] ?? memberStandard(id));
   // The positions in it differ, so there is no one standard.
   if (isTypeKey(position)) return {};
   if (Object.hasOwn(SEAT_LEVELS, position)) return levelsOf((id) => seatStandard(position, id));

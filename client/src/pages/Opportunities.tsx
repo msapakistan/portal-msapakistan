@@ -1,219 +1,122 @@
-import { useAuth } from "@/_core/hooks/useAuth";
-import { trpc } from "@/lib/trpc";
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Briefcase, Calendar, Search, Filter, Loader2 } from "lucide-react";
+import { Link } from "wouter";
+import { Briefcase, ExternalLink, Search } from "lucide-react";
 import { toast } from "sonner";
-import { useLocation } from "wouter";
+import type { inferRouterOutputs } from "@trpc/server";
+import { showPartialDate } from "@shared/councilProfile";
+import { APPLICATION_STATUS, applicationInput, OPPORTUNITY_TYPES, type ApplicationStatus, type OpportunityType } from "@shared/opportunities";
+import type { AppRouter } from "../../../server/routers";
+import { PageHeader } from "@/components/PageHeader";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { trpc } from "@/lib/trpc";
 
-const APPLY_TEXT =
-  "I would like to apply for this opportunity through my MSAP membership.";
+type Data = inferRouterOutputs<AppRouter>["opportunity"]["list"];
+type Item = Data["opportunities"][number];
+const primary = "bg-[#138A73] text-white hover:bg-[#106E5B]";
+export const APPLICATION_TONE: Record<ApplicationStatus, string> = {
+  submitted: "bg-sky-100 text-sky-900", review: "bg-amber-100 text-amber-900", accepted: "bg-emerald-100 text-emerald-900", rejected: "bg-slate-200 text-slate-800", withdrawn: "bg-slate-100 text-slate-700",
+};
+export const lastDay = (o: { deadline: string | null }) => (o.deadline ? `Apply by ${showPartialDate(o.deadline)}` : "No last day");
+const applied = (o: Item) => o.application && o.application.status !== "withdrawn";
 
+/** What members can apply for, and the answers to what they sent. */
 export default function Opportunities() {
-  const { isAuthenticated } = useAuth();
-  const [, navigate] = useLocation();
-  const [searchTerm, setSearchTerm] = useState("");
-  const [filterType, setFilterType] = useState<string>("all");
-
-  const opportunitiesQuery = trpc.opportunity.list.useQuery({ limit: 100, offset: 0 });
-  const apply = trpc.opportunity.submitApplication.useMutation({
-    onSuccess: () => toast.success("Application submitted successfully!"),
-    onError: (err) =>
-      toast.error(err.message || "Could not submit your application. Please try again."),
-  });
-
-  const opportunities = opportunitiesQuery.data ?? [];
-  const types = Array.from(
-    new Set(opportunities.map((o) => o.type).filter((t): t is string => Boolean(t)))
-  );
-
-  const filteredOpportunities = opportunities.filter((opp) => {
-    const matchesSearch =
-      (opp.title ?? "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (opp.description ?? "").toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesType = filterType === "all" || opp.type === filterType;
-    return matchesSearch && matchesType;
-  });
-
-  const openNow = filteredOpportunities.filter((o) => o.status === "Open");
-  const otherOpportunities = filteredOpportunities.filter((o) => o.status !== "Open");
-
-  const handleApply = (opportunityId: number, title: string) => {
-    if (!isAuthenticated) {
-      toast.error("Please sign in to apply for opportunities.");
-      navigate("/login?next=/opportunities");
-      return;
-    }
-    apply.mutate({ opportunityId, applicationText: `"${title}" - ${APPLY_TEXT}` });
-  };
-
-  const getTypeColor = (type: string | null) => {
-    switch (type) {
-      case "internship":
-        return "bg-blue-100 text-blue-700 border-blue-200";
-      case "position":
-        return "bg-emerald-100 text-emerald-700 border-emerald-200";
-      case "project":
-        return "bg-violet-100 text-violet-700 border-violet-200";
-      case "scholarship":
-        return "bg-amber-100 text-amber-700 border-amber-200";
-      default:
-        return "bg-[#E7F4F0] text-[#106E5B] border-[#A8D8CD]";
-    }
-  };
-
-  const getStatusColor = (status: string | null) => {
-    switch (status) {
-      case "Open":
-        return "bg-emerald-100 text-emerald-700 border-emerald-200";
-      case "Closed":
-        return "bg-red-100 text-red-700 border-red-200";
-      case "Completed":
-        return "bg-blue-100 text-blue-700 border-blue-200";
-      default:
-        return "bg-slate-100 text-slate-600 border-slate-200";
-    }
-  };
-
-  const getTypeLabel = (type: string | null) =>
-    type ? type.charAt(0).toUpperCase() + type.slice(1) : "Opportunity";
-
-  const OpportunityCard = ({ opp }: { opp: (typeof opportunities)[number] }) => (
-    <Card className="msap-card msap-card-hover">
-      <CardContent className="p-6">
-        <div className="flex items-start justify-between">
-          <div className="flex-1">
-            <div className="mb-2 flex flex-wrap items-center gap-2">
-              <h3 className="text-lg font-semibold text-[#1B355E]">{opp.title}</h3>
-              <Badge className={`border ${getTypeColor(opp.type)}`}>
-                {getTypeLabel(opp.type)}
-              </Badge>
-              <Badge className={`border ${getStatusColor(opp.status)}`}>
-                {opp.status ?? "Unknown"}
-              </Badge>
-            </div>
-            <p className="text-sm leading-6 text-[#5D7086]">{opp.description}</p>
-
-            {opp.applicationDeadline && (
-              <div className="mt-4 flex items-center text-sm text-[#5D7086]">
-                <Calendar className="mr-2 h-4 w-4 text-[#138A73]" />
-                Deadline: {new Date(opp.applicationDeadline).toLocaleDateString()}
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="mt-5">
-          <Button
-            onClick={() => handleApply(opp.id, opp.title)}
-            disabled={apply.isPending || opp.status !== "Open"}
-            className="msap-primary-action w-full text-white disabled:opacity-50"
-          >
-            {apply.isPending ? "Submitting..." : opp.status === "Open" ? "Apply Now" : "Applications Closed"}
-          </Button>
-        </div>
-      </CardContent>
-    </Card>
-  );
-
-  const EmptyState = ({ message }: { message: string }) => (
-    <Card className="msap-card py-12 text-center">
-      <CardContent>
-        <Briefcase className="mx-auto mb-4 h-12 w-12 text-[#8A9BAE]" />
-        <p className="text-[#5D7086]">{message}</p>
-      </CardContent>
-    </Card>
-  );
-
+  const query = trpc.opportunity.list.useQuery(undefined, { retry: false });
+  const [text, setText] = useState("");
+  const [type, setType] = useState<OpportunityType | "">("");
+  const [openId, setOpenId] = useState<number | null>(null);
+  const all = query.data?.opportunities ?? [];
+  const shown = all.filter((o) => (!type || o.type === type) && `${o.title} ${o.description}`.toLowerCase().includes(text.trim().toLowerCase()));
+  const groups = [
+    { label: "Your applications", list: shown.filter(applied) },
+    { label: "Open now", list: shown.filter((o) => !applied(o) && o.open) },
+    { label: "Closed", list: shown.filter((o) => !applied(o) && !o.open) },
+  ].filter((g) => g.list.length);
+  const open = all.find((o) => o.id === openId);
   return (
-    <div className="msap-page min-h-screen p-4 md:p-8">
-      <div className="mx-auto max-w-6xl">
-        {/* Header */}
-        <div className="mb-8">
-          <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-[#106E5B]">
-            Member benefits
-          </p>
-          <h1 className="mt-1.5 text-3xl font-extrabold tracking-tight text-[#1B355E] sm:text-4xl">
-            Opportunities
-          </h1>
-          <p className="mt-2 text-[#66788D]">
-            Discover internships, positions, projects, and scholarships
-          </p>
+    <div className="mx-auto max-w-5xl space-y-5 px-4 py-8 sm:px-6">
+      <PageHeader title="Opportunities" description="Positions in MSA-Pakistan, electives, scholarships and more. Apply here and follow the answer." />
+      {query.error && <p role="alert" className="text-sm text-red-700">{query.error.message}</p>}
+      {query.isLoading && <div className="h-64 animate-pulse rounded-xl bg-white" />}
+      {all.length > 0 && (
+        <div className="flex flex-wrap gap-3">
+          <div className="relative min-w-56 flex-1"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5D7086]" aria-hidden /><Input aria-label="Search opportunities" placeholder="Search" className="bg-white pl-9" value={text} onChange={(e) => setText(e.target.value)} /></div>
+          <select aria-label="Type" className="h-9 rounded-md border border-input bg-white px-2 text-sm" value={type} onChange={(e) => setType(e.target.value as OpportunityType | "")}><option value="">All types</option>{Object.entries(OPPORTUNITY_TYPES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
         </div>
-
-        {/* Search and Filters */}
-        <div className="mb-8 grid gap-4 md:grid-cols-3">
-          <div className="md:col-span-2">
-            <div className="relative">
-              <Search className="absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-[#8A9BAE]" />
-              <Input
-                aria-label="Search opportunities" placeholder="Search opportunities..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="h-12 pl-10"
-              />
-            </div>
-          </div>
-
-          <Select value={filterType} onValueChange={setFilterType}>
-            <SelectTrigger className="h-12">
-              <Filter className="mr-2 h-4 w-4" />
-              <SelectValue placeholder="Type" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Types</SelectItem>
-              {types.map((type) => (
-                <SelectItem key={type} value={type}>
-                  {getTypeLabel(type)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        {opportunitiesQuery.isLoading ? (
-          <Card className="msap-card py-16 text-center">
-            <CardContent>
-              <Loader2 className="mx-auto mb-4 h-8 w-8 animate-spin text-[#138A73]" />
-              <p className="text-[#5D7086]">Loading opportunities...</p>
-            </CardContent>
-          </Card>
-        ) : opportunities.length === 0 ? (
-          <EmptyState message="No opportunities are available right now. Check back soon." />
-        ) : filteredOpportunities.length === 0 ? (
-          <EmptyState message="No opportunities match your filters." />
-        ) : (
-          <>
-            {openNow.length > 0 && (
-              <div className="mb-8">
-                <h2 className="mb-4 text-xl font-bold text-[#1B355E]">Open now</h2>
-                <div className="grid gap-4 md:grid-cols-2">
-                  {openNow.map((opp) => (
-                    <OpportunityCard key={opp.id} opp={opp} />
-                  ))}
+      )}
+      {query.data && !shown.length && <div className="rounded-xl border border-[#D9E4E1] bg-white p-10 text-center text-sm text-[#5D7086]"><Briefcase className="mx-auto mb-3 h-8 w-8" aria-hidden />{all.length ? "Nothing matches your search." : "Nothing is open right now. New opportunities appear here."}</div>}
+      {groups.map((g) => (
+        <section key={g.label} className="space-y-3">
+          <h2 className="text-lg font-bold text-[#1B355E]">{g.label}</h2>
+          <ul className="grid gap-3 md:grid-cols-2">
+            {g.list.map((o) => (
+              <li key={o.id} className="flex flex-col rounded-xl border border-[#D9E4E1] bg-white p-5">
+                <p className="text-xs font-semibold text-[#106E5B]">{OPPORTUNITY_TYPES[o.type]}</p>
+                <h3 className="break-words font-bold text-[#1B355E]">{o.title}</h3>
+                <p className="mt-1 line-clamp-3 whitespace-pre-line break-words text-sm text-[#5D7086]">{o.description}</p>
+                <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-4">
+                  <span className="text-sm text-[#5D7086]">{applied(o) ? <Badge className={APPLICATION_TONE[o.application!.status]}>{APPLICATION_STATUS[o.application!.status]}</Badge> : o.open ? lastDay(o) : "Applications closed"}</span>
+                  <Button size="sm" variant={o.open && !applied(o) ? "default" : "outline"} className={o.open && !applied(o) ? primary : ""} onClick={() => setOpenId(o.id)}>{o.open && !applied(o) ? "See and apply" : "See details"}</Button>
                 </div>
-              </div>
-            )}
-
-            {otherOpportunities.length > 0 && (
-              <div>
-                <h2 className="mb-4 text-xl font-bold text-[#1B355E]">
-                  All opportunities ({filteredOpportunities.length})
-                </h2>
-                <div className="grid gap-4 md:grid-cols-2">
-                  {otherOpportunities.map((opp) => (
-                    <OpportunityCard key={opp.id} opp={opp} />
-                  ))}
-                </div>
-              </div>
-            )}
-          </>
-        )}
-      </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      {open && <Details key={open.id} item={open} cvs={query.data!.cvs} onClose={() => setOpenId(null)} />}
     </div>
+  );
+}
+
+function Details({ item: o, cvs, onClose }: { item: Item; cvs: Data["cvs"]; onClose: () => void }) {
+  const utils = trpc.useUtils();
+  const [text, setText] = useState("");
+  const [cvId, setCvId] = useState<number | null>(cvs[0]?.id ?? null);
+  const [sure, setSure] = useState(false);
+  const done = (message: string) => () => { toast.success(message); void utils.opportunity.invalidate(); onClose(); };
+  const onError = (e: { message: string }) => toast.error(e.message);
+  const apply = trpc.opportunity.submit.useMutation({ onSuccess: done("Your application was sent."), onError });
+  const withdraw = trpc.opportunity.withdraw.useMutation({ onSuccess: done("Your application was taken back."), onError });
+  const a = applied(o) ? o.application! : null;
+  const points = o.requirements.split("\n").map((l) => l.trim()).filter(Boolean);
+  return (
+    <Dialog open onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader><DialogTitle className="break-words pr-6">{o.title}</DialogTitle><DialogDescription>{[OPPORTUNITY_TYPES[o.type], o.council, o.places && `${o.places} ${o.places === 1 ? "place" : "places"}`, o.open ? lastDay(o) : "Applications closed"].filter(Boolean).join(" · ")}</DialogDescription></DialogHeader>
+        <div className="space-y-4 text-sm text-[#1B355E]">
+          <p className="whitespace-pre-line break-words">{o.description}</p>
+          {points.length > 0 && <div><h3 className="font-bold">Who can apply</h3><ul className="ml-5 list-disc space-y-1">{points.map((p) => <li key={p}>{p}</li>)}</ul></div>}
+          {o.link && <a href={o.link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-[#106E5B] underline"><ExternalLink className="h-4 w-4" aria-hidden /> More information</a>}
+          {a ? (
+            <div className="space-y-2 rounded-lg bg-[#F3FAF7] p-4">
+              <p><Badge className={APPLICATION_TONE[a.status]}>{APPLICATION_STATUS[a.status]}</Badge> <span className="text-[#5D7086]">Sent {showPartialDate(a.appliedAt.slice(0, 10))}</span></p>
+              {a.note && <p className="whitespace-pre-line"><strong>Note from the National Office:</strong> {a.note}</p>}
+              <p className="whitespace-pre-line break-words text-[#5D7086]">{a.text}</p>
+              {(a.status === "submitted" || a.status === "review") && <Button size="sm" variant="ghost" className="text-red-700" disabled={withdraw.isPending} onClick={() => (sure ? withdraw.mutate({ id: a.id }) : setSure(true))}>{sure ? "Take it back?" : "Take back my application"}</Button>}
+            </div>
+          ) : o.open && (
+            <form className="space-y-4 border-t border-[#E7EFEC] pt-4" onSubmit={(e) => {
+              e.preventDefault();
+              const input = applicationInput.safeParse({ opportunityId: o.id, text, cvId });
+              if (!input.success) return void toast.error(input.error.issues[0].message);
+              apply.mutate(input.data);
+            }}>
+              <div className="space-y-1"><Label htmlFor="op-text">Why are you applying?</Label><Textarea id="op-text" rows={6} maxLength={3000} value={text} onChange={(e) => setText(e.target.value)} placeholder="Your motivation, and what you have done that fits" /></div>
+              <div className="space-y-1"><Label htmlFor="op-cv">CV{o.cvNeeded ? "" : " (optional)"}</Label>
+                {cvs.length > 0
+                  ? <select id="op-cv" className="h-9 w-full rounded-md border border-input bg-white px-2 text-sm" value={cvId ?? ""} onChange={(e) => setCvId(Number(e.target.value) || null)}>{!o.cvNeeded && <option value="">Without a CV</option>}{cvs.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+                  : <p className="text-[#5D7086]">You have no CV yet. <Link href="/cv-maker" className="font-semibold text-[#106E5B] underline">Make one in the CV Builder</Link>.</p>}
+                <p className="text-xs text-[#5D7086]">The officials who decide see your name, contact details, membership and this CV.</p></div>
+              <Button type="submit" className={primary} disabled={apply.isPending || (o.cvNeeded && !cvId)}>{apply.isPending ? "Sending…" : "Send application"}</Button>
+            </form>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

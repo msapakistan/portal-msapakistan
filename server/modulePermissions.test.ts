@@ -38,7 +38,7 @@ describe("what a position or person may do", () => {
     expect(level(user("Ticked", "official", "lc-president", ["nef-nrf"]), "nef")).toBe("edit");
     expect(level(user("Admin", "admin"), "nga")).toBe("edit");
     expect(level(user("Member", "user"), "finance")).toBe("none");
-    expect(access.accessLevel(user("Member", "user"), "finance")).toBe("view");
+    expect(access.accessLevel(user("Member", "user"), "finance")).toBe("none");
     expect(access.accessLevel(user("Super", "superadmin"), "anything")).toBe("edit");
   });
 
@@ -103,10 +103,10 @@ describe("what a position or person may do", () => {
     expect(officialRouteLevel(vpprc, "config", "admin.documents.list")).toBe("edit");
     expect(officialRouteLevel(vpprc, "config", "admin.finance.list")).toBe("none");
     expect(officialRouteLevel(vpprc, "config", "admin.workflows.list")).toBe("none");
-    const president = user("Pres", "official", "president");
-    access.setPositionLevels("president", { finance: "view" });
-    expect(officialRouteLevel(president, "config", "admin.finance.list")).toBe("view");
-    expect(officialRouteLevel(president, "config", "admin.documents.list")).toBe("edit");
+    const supco = user("Supco", "official", "supco");
+    access.setPositionLevels("supco", { finance: "view" });
+    expect(officialRouteLevel(supco, "config", "admin.finance.list")).toBe("view");
+    expect(officialRouteLevel(supco, "config", "admin.documents.list")).toBe("edit");
   });
 });
 

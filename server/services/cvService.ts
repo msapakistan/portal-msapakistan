@@ -1,5 +1,5 @@
 /** Members' CVs, kept apart from their record: the member writes them, and may fill them from the record. */
-import { applyPreset, CV_SECTION_IDS, cvSchema, emptyEntry, typedMsap, type Cv, type CvEntry, type CvPreset, type CvSectionId } from "@shared/cv";
+import { applyPreset, CV_SECTION_IDS, cvSchema, emptyEntry, typedMsap, withAllSections, type Cv, type CvEntry, type CvPreset, type CvSectionId } from "@shared/cv";
 import { termYears } from "@shared/memberRecord";
 import * as accounts from "./memberAccountService";
 import { memberRecord } from "./memberRecordService";
@@ -15,6 +15,9 @@ export function resetCvsForTests(): void {
   state = initial();
 }
 export const cvsOf = (userId: number): SavedCv[] => state.cvs[userId] ?? [];
+
+/** The profile photo, when it is kept in the portal itself. */
+export const photoOf = (user: Member) => { const m = /^data:image\/(?:png|jpeg);base64,(.+)$/.exec(user.profilePhotoUrl ?? ""); return m ? Buffer.from(m[1], "base64") : null; };
 
 const month = (d: string | null | undefined) => (/^(19|20)\d{2}-\d{2}/.test(d ?? "") ? d!.slice(0, 7) : /^(19|20)\d{2}$/.test(d ?? "") ? d! : "");
 const cut = (s: string | null | undefined, max: number) => (s ?? "").trim().slice(0, max);
@@ -65,7 +68,7 @@ export async function startingCv(user: Member, portal: string): Promise<Cv> {
 /** Record lines as the record has them now; one that left the record leaves the CV. */
 export function withRecord<T extends Cv>(cv: T, lines: Awaited<ReturnType<typeof recordLines>>): T {
   const known = new Map(lines.map((l) => [`${l.section}|${l.entry.record}`, l.entry]));
-  return { ...cv, sections: cv.sections.map((s) => ({ ...s, entries: s.entries.flatMap((e) => {
+  return { ...cv, sections: withAllSections(cv).sections.map((s) => ({ ...s, entries: s.entries.flatMap((e) => {
     if (!e.record) return [e];
     const now = known.get(`${s.id}|${e.record}`);
     return now ? [{ ...now, id: e.id }] : [];

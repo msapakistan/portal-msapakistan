@@ -1,3 +1,4 @@
+import { hasFullAccess } from "@shared/officialPositions";
 import { useState } from "react";
 import { Link } from "wouter";
 import { Pencil, Plus } from "lucide-react";
@@ -16,7 +17,7 @@ import { trpc } from "@/lib/trpc";
 export default function AdminNationalOfficials() {
   const { user, loading } = useAuth();
   const allowed = isNationalOfficial(user);
-  const canEdit = user?.role === "superadmin";
+  const canEdit = hasFullAccess(user);
   const query = trpc.admin.nationalOfficials.list.useQuery(undefined, { enabled: allowed });
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState<NationalOfficial | "new" | null>(null);

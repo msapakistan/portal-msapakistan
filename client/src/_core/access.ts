@@ -15,7 +15,7 @@
  */
 
 import { accessArea, type AccessLevel } from "@shared/moduleAccess";
-import { OFFICIAL_POSITION_LABELS as POSITION_LABELS } from "@shared/officialPositions";
+import { hasFullAccess, OFFICIAL_POSITION_LABELS as POSITION_LABELS } from "@shared/officialPositions";
 
 /** Module keys grantable to officials. "officials" is super-admin reserved. */
 export const OFFICIAL_MODULES = [
@@ -104,7 +104,7 @@ export function isSuperAdmin(role: string | null | undefined): boolean {
 /** What the user may do on a module's official pages. The server decides and sends it with the session. */
 export function officialLevel(user: PortalUserLike | null | undefined, module: string): AccessLevel {
   if (!user || !isOfficialRole(user.role)) return "none";
-  if (user.role === "superadmin") return "edit";
+  if (hasFullAccess(user)) return "edit";
   return user.access?.[accessArea(module)?.id ?? ""] ?? "none";
 }
 

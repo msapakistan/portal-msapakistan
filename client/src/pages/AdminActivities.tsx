@@ -1,3 +1,4 @@
+import { hasFullAccess } from "@shared/officialPositions";
 import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "wouter";
 import { Award, Plus } from "lucide-react";
@@ -68,7 +69,7 @@ export default function AdminActivities() {
           <p className="text-sm text-[#5D7086]">Local, national and international activities of every term.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {user?.role === "superadmin" && <Button variant="outline" asChild><Link href="/admin/bulk-import">Import a list</Link></Button>}
+          {hasFullAccess(user) && <Button variant="outline" asChild><Link href="/admin/bulk-import">Import a list</Link></Button>}
           {canEditLetter(user) && <Button variant="outline" asChild><Link href="/admin/certificate-design">Certificate design</Link></Button>}
           <Button className="bg-[#138A73] text-white hover:bg-[#106E5B]" onClick={() => setEditing("new")}><Plus className="mr-1 h-4 w-4" aria-hidden /> Add activity</Button>
         </div>

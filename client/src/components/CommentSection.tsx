@@ -1,3 +1,4 @@
+import { hasFullAccess } from "@shared/officialPositions";
 import { useState, useRef, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -101,7 +102,7 @@ export function CommentSection({
   // Permission checks
   const canComment = hasAccess(moduleId, "comment");
   const canEdit = hasAccess(moduleId, "edit");
-  const isSuperadmin = user?.role === "superadmin";
+  const isSuperadmin = hasFullAccess(user);
 
   // tRPC queries
   const commentsQuery = trpc.comments.list.useQuery(

@@ -1,6 +1,5 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
-import { isSuperAdmin } from "@/_core/access";
 import {
   OFFICIAL_MODULES,
   OFFICIAL_MODULE_LABELS,
@@ -34,7 +33,7 @@ import {
 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { useLocation } from "wouter";
-import { ACCOUNT_TYPES, accountTypeOf, isLocalPosition, POSITION_MODULE_MAP, type OfficialPosition } from "@shared/officialPositions";
+import { ACCOUNT_TYPES, accountTypeOf, hasFullAccess, isLocalPosition, POSITION_MODULE_MAP, type OfficialPosition } from "@shared/officialPositions";
 import { Link } from "wouter";
 import { AccessDenied } from "@/components/AccessDenied";
 
@@ -117,7 +116,7 @@ export default function OfficialsManagement() {
   const [localCouncil, setLocalCouncil] = useState("");
   const [typeId, setTypeId] = useState(ACCOUNT_TYPES[0].id);
   const accountType = ACCOUNT_TYPES.find((t) => t.id === typeId);
-  const councils = trpc.admin.councils.list.useQuery(undefined, { enabled: isSuperAdmin(user?.role) });
+  const councils = trpc.admin.councils.list.useQuery(undefined, { enabled: hasFullAccess(user) });
   const [modules, setModules] = useState<string[]>([]);
   const [createdLink, setCreatedLink] = useState<string | null>(null);
 
@@ -201,7 +200,7 @@ export default function OfficialsManagement() {
     );
   }
 
-  if (!user || !isSuperAdmin(user.role)) {
+  if (!user || !hasFullAccess(user)) {
     return <AccessDenied />;
   }
 

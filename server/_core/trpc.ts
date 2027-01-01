@@ -1,3 +1,4 @@
+import { hasFullAccess } from "@shared/officialPositions";
 import {
   NOT_ADMIN_ERR_MSG,
   NOT_OFFICIAL_ERR_MSG,
@@ -93,6 +94,7 @@ const MODULE_PROCEDURE_PREFIXES: Record<string, string> = {
   "enterprise.memberLifecycle": "members",
   "enterprise.onboarding": "members",
   opportunity: "recruitment",
+  "admin.opportunities": "recruitment",
   "enterprise.applications": "recruitment",
   "enterprise.integrations": "recruitment",
   "myNotifications": "communications",
@@ -183,7 +185,8 @@ const enforceModuleAvailability = t.middleware(async ({ ctx, next, path }) => {
   // communications, so those are never closed to them.
   const root = path.split(".")[0];
   const area = moduleId ?? (root.startsWith("my") ? null : MODULE_PROCEDURE_PREFIXES[root]);
-  if (area && area !== "members" && ctx.user && accessLevel(ctx.user, area) === "none") {
+  // The bylaws and the governance overview are public, so a signed-in member may read them too.
+  if (area && area !== "members" && root !== "governance" && ctx.user && accessLevel(ctx.user, area) === "none") {
     throw new TRPCError({ code: "FORBIDDEN", message: `${accessArea(area)?.label ?? "This module"} is not open to your account.` });
   }
   return next({ ctx });
@@ -235,7 +238,7 @@ export const adminProcedure = publicProcedure.use(
   t.middleware(async opts => {
     const { ctx, next } = opts;
 
-    if (!ctx.user || (ctx.user.role !== 'admin' && ctx.user.role !== 'superadmin')) {
+    if (!ctx.user || (ctx.user.role !== 'admin' && !hasFullAccess(ctx.user))) {
       throw new TRPCError({ code: "FORBIDDEN", message: NOT_ADMIN_ERR_MSG });
     }
 
@@ -269,12 +272,12 @@ export const officialProcedure = publicProcedure.use(
   }),
 );
 
-/** Only the super admin can pass. Powers the officials-management portal. */
+/** Only the super admin and the National President can pass. Powers the officials-management portal. */
 export const superAdminProcedure = publicProcedure.use(
   t.middleware(async opts => {
     const { ctx, next } = opts;
 
-    if (!ctx.user || ctx.user.role !== "superadmin") {
+    if (!hasFullAccess(ctx.user) || !ctx.user) {
       throw new TRPCError({
         code: "FORBIDDEN",
         message: NOT_SUPER_ADMIN_ERR_MSG,
@@ -313,7 +316,7 @@ export function moduleGuardedProcedure(
       const { ctx, next } = opts;
 
       // Superadmins bypass module-level permissions entirely
-      if (ctx.user?.role === "superadmin") {
+      if (hasFullAccess(ctx.user)) {
         return next({ ctx });
       }
 
@@ -396,7 +399,7 @@ export function capabilityProcedure(capability: string) {
       const { ctx, next } = opts;
 
       // Super admins bypass all capability checks
-      if (ctx.user?.role === "superadmin") {
+      if (hasFullAccess(ctx.user)) {
         return next({ ctx });
       }
 
@@ -421,7 +424,7 @@ export function anyCapabilityProcedure(...capabilities: string[]) {
     t.middleware(async opts => {
       const { ctx, next } = opts;
 
-      if (ctx.user?.role === "superadmin") {
+      if (hasFullAccess(ctx.user)) {
         return next({ ctx });
       }
 
@@ -453,7 +456,7 @@ export function featureFlaggedProcedure(flagKey: string) {
       const { ctx, next } = opts;
 
       // Super admins always bypass feature flags
-      if (ctx.user?.role === "superadmin") {
+      if (hasFullAccess(ctx.user)) {
         return next({ ctx });
       }
 

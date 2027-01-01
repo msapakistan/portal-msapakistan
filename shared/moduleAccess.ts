@@ -14,32 +14,36 @@ export type AccessArea = {
   module: string;
   /** Other names the code uses for the same area. */
   aliases?: string[];
-  /** Ordinary members have pages in it, so their level can be set too. */
-  members?: boolean;
+  /**
+   * The member portal has pages in it, so the level of members can be set too.
+   * "open" is meant for every member. "closed" is work of officials: a member
+   * only gets it by a role, a seat in the assembly or an exception.
+   */
+  members?: "open" | "closed";
 };
 
 export const ACCESS_AREAS: AccessArea[] = [
   { id: "members", label: "Members", description: "Directory, applications, invitations and change requests", module: "members" },
   { id: "cards", label: "Card queue", description: "Holder signatures and card re-issues", module: "members", aliases: ["card-queue"] },
   { id: "lifecycle", label: "Member lifecycle", description: "Suspend, terminate or reinstate a member", module: "members" },
-  { id: "recruitment", label: "Recruitment", description: "Vacancies, applications, interviews and appointments", module: "recruitment", aliases: ["interviews"], members: true },
-  { id: "activities", label: "Activities", description: "Camps, workshops and campaigns", module: "activities", members: true },
-  { id: "nef", label: "NEF and NRF", description: "Activity enrolment and report forms", module: "nef", aliases: ["nef-nrf"], members: true },
-  { id: "events", label: "Events", description: "Conferences, assemblies and other events", module: "events", members: true },
-  { id: "projects", label: "Projects", description: "Projects, tasks and milestones", module: "projects", members: true },
-  { id: "training", label: "Training", description: "Courses and enrolment", module: "training", members: true },
-  { id: "chapters", label: "Chapters", description: "Standing of each local council", module: "chapters", members: true },
-  { id: "meetings", label: "Meetings", description: "Schedules, agendas and minutes", module: "meetings", members: true },
-  { id: "governance", label: "Governance", description: "Bylaws, motions and decisions", module: "governance", aliases: ["governance-config"], members: true },
+  { id: "recruitment", label: "Opportunities and recruitment", description: "Positions and opportunities members can apply for, and their applications", module: "recruitment", aliases: ["interviews"], members: "open" },
+  { id: "activities", label: "Activities", description: "Camps, workshops and campaigns", module: "activities", members: "open" },
+  { id: "nef", label: "NEF and NRF", description: "Activity enrolment and report forms", module: "nef", aliases: ["nef-nrf"], members: "closed" },
+  { id: "events", label: "Events", description: "Conferences, assemblies and other events", module: "events", members: "open" },
+  { id: "projects", label: "Projects", description: "Projects, tasks and milestones", module: "projects", members: "closed" },
+  { id: "training", label: "Training", description: "Courses and enrolment", module: "training", members: "open" },
+  { id: "chapters", label: "Chapters", description: "Standing of each local council", module: "chapters", members: "closed" },
+  { id: "meetings", label: "Meetings", description: "Schedules, agendas and minutes", module: "meetings", members: "closed" },
+  { id: "governance", label: "Governance", description: "Bylaws, motions and decisions", module: "governance", aliases: ["governance-config"], members: "closed" },
   { id: "plenary", label: "Plenary", description: "Plenary sessions and quorum", module: "governance" },
   { id: "nga", label: "NGA", description: "Delegations, agenda, roll call and CCC review", module: "governance" },
-  { id: "elections", label: "Elections", description: "Elections, nominations and voting", module: "elections", members: true },
-  { id: "finance", label: "Finance", description: "Budgets, expenses, inventory and travel decisions", module: "finance", members: true },
-  { id: "documents", label: "Documents", description: "Files, templates and archives", module: "documents", members: true },
-  { id: "communications", label: "Communications", description: "Announcements and publications", module: "communications", members: true },
-  { id: "volunteer", label: "Volunteer", description: "Volunteer opportunities and sign-ups", module: "volunteer", members: true },
-  { id: "recognition", label: "Recognition", description: "Awards and achievements", module: "recognition", members: true },
-  { id: "credentials", label: "Credentials", description: "Certificates and their verification", module: "credentials", members: true },
+  { id: "elections", label: "Elections", description: "Elections, nominations and voting", module: "elections", members: "open" },
+  { id: "finance", label: "Finance", description: "Budgets, expenses, inventory and travel decisions", module: "finance", members: "closed" },
+  { id: "documents", label: "Documents", description: "Files, templates and archives", module: "documents", members: "open" },
+  { id: "communications", label: "Communications", description: "Announcements and publications", module: "communications", members: "open" },
+  { id: "volunteer", label: "Volunteer", description: "Volunteer opportunities and sign-ups", module: "volunteer", members: "open" },
+  { id: "recognition", label: "Recognition", description: "Awards and achievements", module: "recognition", members: "open" },
+  { id: "credentials", label: "Credentials", description: "Certificates and their verification", module: "credentials", members: "open" },
   { id: "dashboard", label: "Dashboard", description: "Statistics for the whole portal", module: "members" },
   { id: "settings", label: "Settings and website", description: "Website pages, branding and portal rules", module: "settings", aliases: ["config", "modules"] },
   { id: "audit", label: "Audit log", description: "Who changed what", module: "settings" },
@@ -47,6 +51,14 @@ export const ACCESS_AREAS: AccessArea[] = [
 
 const BY_NAME = new Map(ACCESS_AREAS.flatMap((a) => [a.id, ...(a.aliases ?? [])].map((name) => [name, a] as const)));
 export const accessArea = (name: string): AccessArea | undefined => BY_NAME.get(name);
+
+/** Parts of the website and of a member's own record run on these, so they are never closed by standard. */
+const ALWAYS = ["members", "settings"];
+/** What members may do in an area while nothing is set for it. */
+export const memberStandard = (name: string): AccessLevel => {
+  const area = accessArea(name);
+  return !area || ALWAYS.includes(area.id) || area.members === "open" ? "view" : "none";
+};
 
 /** The position that stands for ordinary members on the permissions page. */
 export const MEMBER_POSITION = "member";

@@ -1,3 +1,4 @@
+import { hasFullAccess } from "@shared/officialPositions";
 import { checkRateLimit, resetRateLimit } from "./_core/rateLimit";
 import { childLogger } from "./_core/logger";
 import { memberInvitesRouter } from "./memberInvitesRouter";
@@ -31,6 +32,7 @@ import { sdk } from "./_core/sdk";
 import { MEMBERSHIP_ID_EXAMPLE, MEMBERSHIP_ID_FORMAT } from "@shared/localCouncils";
 import { certificateRouter } from "./activityCertificatesRouter";
 import { adminMemberRecordRouter, myRecordRouter } from "./memberRecordRouter";
+import { adminOpportunityRouter, opportunityRouter } from "./opportunityRouter";
 import { cvRouter } from "./cvRouter";
 import { adminEditRequestsRouter, councilMembersRouter, memberEditRequestsRouter, mySeatRouter } from "./councilMembersRouter";
 import { adminActivitiesRouter } from "./adminActivitiesRouter";
@@ -813,44 +815,7 @@ export const appRouter = router({
   }),
 
   // ============ OPPORTUNITIES ROUTES ============
-  opportunity: router({
-    list: protectedProcedure
-      .input(
-        z.object({
-          limit: z.number().default(50),
-          offset: z.number().default(0),
-        })
-      )
-      .query(async ({ input }) => {
-        return await db.getOpportunities();
-      }),
-
-    submitApplication: protectedProcedure
-      .input(
-        z.object({
-          opportunityId: z.number(),
-          applicationText: z.string().min(1).max(2000),
-        })
-      )
-      .mutation(async ({ ctx, input }) => {
-        const result = await db.createOpportunityApplication(
-          input.opportunityId,
-          ctx.user.id,
-          input.applicationText
-        );
-        if (!result) {
-          throw new TRPCError({
-            code: "INTERNAL_SERVER_ERROR",
-            message: "Could not record your application. Please try again.",
-          });
-        }
-        return { success: true, applicationId: result.id };
-      }),
-
-    getMyApplications: protectedProcedure.query(async ({ ctx }) => {
-      return await db.getUserOpportunityApplications(ctx.user.id);
-    }),
-  }),
+  opportunity: opportunityRouter,
 
   // ============ VOTING ROUTES ============
   voting: router({
@@ -2677,6 +2642,7 @@ export const appRouter = router({
     // ── Disciplinary (§95) ───────────────────────────────────────────
     disciplinary: adminDisciplinaryRouter,
     attention: attentionRouter,
+    opportunities: adminOpportunityRouter,
 
     // Safeguarding reports: VPI and SupCo receive, COCC investigates, SupCo judges.
     safeguarding: safeguardingCasesRouter,
@@ -4276,7 +4242,7 @@ export const appRouter = router({
         };
 
         const restricted = RESTRICTED_FIELDS[input.entityType] ?? [];
-        const isSuperAdmin = ctx.user?.role === "superadmin";
+        const isSuperAdmin = hasFullAccess(ctx.user);
 
         // Block restricted field edits unless super admin
         if (!isSuperAdmin) {

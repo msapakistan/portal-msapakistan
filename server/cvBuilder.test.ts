@@ -75,6 +75,7 @@ describe("the CV Builder", () => {
     const cv = body((await as(a).open()).cvs[0]);
     const many = Array.from({ length: 40 }, (_, i) => ({ ...emptyEntry(`x${i}`), title: `Elective number ${i} \u0160 \u{1F600}`, org: "A Hospital", from: "2024-01", to: "2024-02", details: "One thing\n- Another thing, with 20 patients", link: "https://example.com" }));
     cv.sections = cv.sections.map((s) => ({ ...s, entries: s.id === "clinical" ? many : [{ ...emptyEntry("z"), title: "Something", org: "Somewhere", details: "a, b" }] }));
+    expect((await renderCvPdf({ ...cv, photo: true, template: "detailed" }, Buffer.from("not a picture"))).length).toBeGreaterThan(500);
     for (const preset of ["general", "residency", "research", "europe"] as const) {
       const pdf = await renderCvPdf(applyPreset(cv, preset), Buffer.from("not a picture"));
       expect(pdf.toString("latin1").match(/\/Type \/Page\b/g)!.length).toBeGreaterThan(2);

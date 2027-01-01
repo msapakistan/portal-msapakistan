@@ -1,3 +1,4 @@
+import { hasFullAccess } from "@shared/officialPositions";
 import { MANUAL_STATUSES } from "@shared/moduleAccess";
 import { useState } from "react";
 import { Link } from "wouter";
@@ -173,7 +174,7 @@ function Profile({ member, councils, onNotice }: { member: DirectoryRow; council
 
 function EditForm({ member, councils, onDone, onSaved }: { member: DirectoryRow; councils: string[]; onDone: () => void; onSaved: () => void }) {
   const { user } = useAuth();
-  const isSuperAdmin = user?.role === "superadmin";
+  const isSuperAdmin = hasFullAccess(user);
   const [draft, setDraft] = useState<Record<string, string>>(() => Object.fromEntries(FIELDS.map((f) => [f.key, String(member[f.key] ?? "")])));
   const [email, setEmail] = useState(member.email ?? "");
   const [membershipId, setMembershipId] = useState(member.membershipId ?? "");

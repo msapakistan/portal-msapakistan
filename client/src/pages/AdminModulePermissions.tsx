@@ -3,7 +3,7 @@ import { Search } from "lucide-react";
 import { toast } from "sonner";
 import type { inferRouterOutputs } from "@trpc/server";
 import { ACCESS_AREAS, ACCESS_LABELS, ACCESS_LEVELS, MEMBER_POSITION, isStatusKey, isTypeKey, MEMBER_TYPES, NGA_DELEGATE, PLENARY_VOTER, STATUS_TYPES, statusKey, typeKey, type AccessArea, type AccessLevel, type AccessSource } from "@shared/moduleAccess";
-import { ACCOUNT_TYPES, accountTypeOf, OFFICIAL_POSITION_LABELS } from "@shared/officialPositions";
+import { ACCOUNT_TYPES, accountTypeOf, OFFICIAL_POSITION_LABELS, hasFullAccess } from "@shared/officialPositions";
 import type { AppRouter } from "../../../server/routers";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { AccessDenied } from "@/components/AccessDenied";
@@ -43,13 +43,13 @@ const NOTHING: Levels = {};
 
 const MEANING: Record<"official" | "member", Record<AccessLevel, string>> = {
   official: { none: "The pages are hidden and closed.", view: "Can read, not change.", comment: "Can read and comment.", edit: "Can add, change and delete." },
-  member: { none: "The pages are hidden and closed.", view: "Can open the pages and register.", comment: "Can also comment. In Governance, it opens the NGA and Plenary pages.", edit: "Can take part: vote in Elections and Governance, file NEF, NRF and expense claims." },
+  member: { none: "The pages are hidden and closed.", view: "Can open the pages, register and apply.", comment: "Can also comment. In Governance, it opens the NGA and Plenary pages.", edit: "Can take part: vote in Elections and Governance, file NEF, NRF and expense claims." },
 };
 
 /** Super admin: which modules are open, and what each position or person may do in them. */
 export default function AdminModulePermissions() {
   const { user, loading } = useAuth();
-  const allowed = user?.role === "superadmin";
+  const allowed = hasFullAccess(user);
   const overview = trpc.modulePermissions.overview.useQuery(undefined, { enabled: allowed });
   const [unsaved, setUnsaved] = useState(false);
   const [tab, setTab] = useState("modules");
@@ -90,7 +90,7 @@ function Modules({ data }: { data: Overview }) {
     onSuccess: async (_r, { enabled }) => { await utils.modulePermissions.invalidate(); toast.success(enabled ? "Module opened." : "Module closed."); },
     onError: (e) => toast.error(e.message),
   });
-  const positions = ACCOUNT_TYPES.flatMap((t) => t.positions as string[]).filter((p) => p !== "admin");
+  const positions = ACCOUNT_TYPES.flatMap((t) => t.positions as string[]).filter((p) => p !== "admin" && p !== "president");
   const open = data.modules.filter((m) => m.enabled).length;
   return (
     <div className="space-y-3">
@@ -105,7 +105,7 @@ function Modules({ data }: { data: Overview }) {
                 <h2 className="text-sm font-bold text-[#1B355E]">{area.label}</h2>
                 <p className="text-sm text-[#5D7086]">{area.description}</p>
                 {area.members && <p className="mt-1 text-xs text-[#5D7086]">{MEMBER_TYPES.map((t) => <span key={t} className="mr-3 inline-block"><span className="font-semibold text-[#1B355E]">{TYPE_SHORT[t]}:</span> {ACCESS_LABELS[levelOf(data, t, area.id)]}</span>)}</p>}
-                <p className="mt-1 text-xs text-[#5D7086]"><span className="font-semibold text-[#1B355E]">Officials who can edit:</span> {["Administrator", ...editors.map(positionLabel)].join(", ")}</p>
+                <p className="mt-1 text-xs text-[#5D7086]"><span className="font-semibold text-[#1B355E]">Officials who can edit:</span> {["President", "Administrator", ...editors.map(positionLabel)].join(", ")}</p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 <span className="text-sm text-[#5D7086]">{m.locked ? "Always open" : m.enabled ? "Open" : "Closed"}</span>
@@ -164,9 +164,9 @@ function Positions({ data, unsaved, setUnsaved }: { data: Overview } & Saving) {
           {isTypeKey(position) && own.length > 0 && <p className="text-sm text-amber-800">These keep what is set for them alone: {own.map(positionLabel).join(", ")}.</p>}
         </div>
       )}
-      <AccessEditor key={position} official={!isMemberType(position)} modules={data.modules}
+      {position === "president" ? <p className="rounded-xl border border-[#D9E4E1] bg-white p-4 text-sm text-[#1B355E]">The National President has the same access as the super admin until their term ends, so there is nothing to set here. Safeguarding reports stay with the VPI and the Supervising Council.</p> : <AccessEditor key={position} official={!isMemberType(position)} modules={data.modules}
         saved={data.positions[position] ?? NOTHING} usual={(area) => ({ level: data.standard[position][area] ?? null, why: isTypeKey(position) ? "Each position has its own level" : isStatusKey(position) ? "Same as active members" : "Standard" })}
-        busy={save.isPending} setUnsaved={setUnsaved} onSave={(levels) => save.mutate({ position, levels })} />
+        busy={save.isPending} setUnsaved={setUnsaved} onSave={(levels) => save.mutate({ position, levels })} />}
     </div>
   );
 }
@@ -223,7 +223,7 @@ function PersonAccess({ userId, data, setUnsaved, onBack }: { userId: number; da
       {d && (
         <>
           <div><h2 className="text-lg font-bold text-[#1B355E]">{d.person.name}</h2><p className="text-sm text-[#5D7086]">{describe(d.person)}</p></div>
-          {d.person.role === "superadmin" ? <p className="text-sm text-[#1B355E]">The super admin always has full access.</p> : (
+          {d.full ? <p className="text-sm text-[#1B355E]">{d.person.role === "superadmin" ? "The super admin" : "The President"} always has full access.</p> : (
             <>
               {d.ended && <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">This official's term has ended, so the official pages are closed to them whatever is set here.</p>}
               <AccessEditor key={userId} official={d.official} modules={data.modules} saved={d.exceptions} keepEqual

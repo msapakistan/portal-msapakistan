@@ -14,7 +14,6 @@ const me = (userId: number) => {
   return user;
 };
 const gone = () => new TRPCError({ code: "NOT_FOUND", message: "This CV no longer exists." });
-const photoOf = (user: ReturnType<typeof me>) => { const m = /^data:image\/(?:png|jpeg);base64,(.+)$/.exec(user.profilePhotoUrl ?? ""); return m ? Buffer.from(m[1], "base64") : null; };
 const lines = (user: ReturnType<typeof me>) => cvs.recordLines(user, accounts.getPortalBaseUrl());
 
 export const cvRouter = router({
@@ -25,7 +24,7 @@ export const cvRouter = router({
       if (!cvs.cvsOf(user.id).length) cvs.addCv(user.id, first, null);
     }
     const fromRecord = await lines(user);
-    return { cvs: cvs.cvsOf(user.id).map((c) => cvs.withRecord(c, fromRecord)), fromRecord, hasPhoto: Boolean(photoOf(user)) };
+    return { cvs: cvs.cvsOf(user.id).map((c) => cvs.withRecord(c, fromRecord)), fromRecord, hasPhoto: Boolean(cvs.photoOf(user)) };
   }),
   /** A copy of one of the member's CVs, arranged for a purpose. */
   create: protectedProcedure.input(z.object({ from: id, name: cvSchema.shape.name, preset: z.enum(Object.keys(CV_PRESETS) as [CvPreset, ...CvPreset[]]).nullable() })).mutation(async ({ ctx, input }) => {
@@ -46,6 +45,6 @@ export const cvRouter = router({
   /** The PDF, in base64. */
   draw: protectedProcedure.input(z.object({ cv: cvSchema })).mutation(async ({ ctx, input }) => {
     const user = me(ctx.user!.id);
-    return (await renderCvPdf(cvs.withRecord(input.cv, await lines(user)), photoOf(user))).toString("base64");
+    return (await renderCvPdf(cvs.withRecord(input.cv, await lines(user)), cvs.photoOf(user))).toString("base64");
   }),
 });

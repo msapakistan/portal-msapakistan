@@ -1,3 +1,4 @@
+import { hasFullAccess } from "@shared/officialPositions";
 import { useMemo, useState, type ChangeEvent } from "react";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -47,7 +48,7 @@ const MAX_LISTED = 100;
 export default function AdminMemberInvites() {
   const { user, loading } = useAuth();
   const allowed = Boolean(user && canAccessModule(user, "members"));
-  const isSuperAdmin = user?.role === "superadmin";
+  const isSuperAdmin = hasFullAccess(user);
   const utils = trpc.useUtils();
   const overview = trpc.memberInvites.overview.useQuery(undefined, {
     enabled: allowed,

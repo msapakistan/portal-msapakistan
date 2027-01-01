@@ -1,3 +1,4 @@
+import { hasFullAccess } from "@shared/officialPositions";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { ModuleAccessBadge } from "@/components/ModuleAccessBadge";
@@ -25,6 +26,7 @@ import {
   BarChart3,
   Bug,
   Bell,
+  Briefcase,
   Building,
   Calendar,
   ChevronDown,
@@ -118,8 +120,8 @@ export const SUPER_ADMIN_ONLY_PATHS = new Set([
 
 /** The IT Manager runs the technical pages, but not who may do what. */
 const NOT_FOR_IT = new Set(["/admin/module-permissions", "/admin/bulk-import", "/admin/impersonation"]);
-const mayOpenTechnical = (user: { role?: string | null; officialPosition?: string | null }, path: string) =>
-  user.role === "superadmin" || !SUPER_ADMIN_ONLY_PATHS.has(path) ||
+const mayOpenTechnical = (user: Parameters<typeof hasFullAccess>[0] & object, path: string) =>
+  hasFullAccess(user) || !SUPER_ADMIN_ONLY_PATHS.has(path) ||
   (user.officialPosition === "it-manager" && !NOT_FOR_IT.has(path));
 
 type NavGroup = {
@@ -147,6 +149,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: "Modules",
     items: [
       { module: "activities", label: "Activities", path: "/admin/activities", icon: Calendar },
+      { module: "recruitment", label: "Opportunities", path: "/admin/opportunities", icon: Briefcase },
       { module: "events", label: "Events", path: "/admin/events", icon: Calendar },
       { module: "elections", label: "Elections", path: "/admin/elections", icon: Vote },
       { module: "finance", label: "Finance", path: "/admin/finance", icon: DollarSign },
@@ -177,7 +180,7 @@ const NAV_GROUPS: NavGroup[] = [
       { module: "config", label: "Workflows", path: "/admin/workflows", icon: GitBranch },
       { module: "config", label: "Forms Builder", path: "/admin/forms", icon: FileTextIcon },
       { module: "config", label: "Notifications", path: "/admin/notifications", icon: Bell },
-      { module: null, label: "Bulk Import", path: "/admin/bulk-import", icon: ClipboardList, show: (u) => u?.role === "superadmin" },
+      { module: null, label: "Bulk Import", path: "/admin/bulk-import", icon: ClipboardList, show: hasFullAccess },
       { module: "config", label: "Analytics", path: "/admin/analytics", icon: BarChart3 },
       { module: "config", label: "Feature Flags", path: "/admin/feature-flags", icon: ToggleRight },
       { module: "config", label: "I18n / Localization", path: "/admin/i18n", icon: Languages },
@@ -262,7 +265,7 @@ export default function OfficialLayout({
         ...group,
         items: group.items.filter(
           (item) =>
-            (user.role === "superadmin" && item.path === "/admin/module-permissions") ||
+            (hasFullAccess(user) && item.path === "/admin/module-permissions") ||
             (mayOpenTechnical(user, item.path) &&
               (!item.module || moduleAccess.isModuleEnabled(item.module)) &&
               (!item.module || canAccessModule(user, item.module)) &&
@@ -580,7 +583,7 @@ export default function OfficialLayout({
             <div className="mx-auto max-w-3xl py-16 text-center" role="status">
               <h1 className="text-xl font-semibold text-[#1B355E]">Module not available yet</h1>
               <p className="mt-2 text-sm text-[#66788D]">
-                {user.role === "superadmin" ? <>Switch it on at <a href="/admin/module-permissions" className="font-semibold text-[#106E5B] underline">Module Permissions</a>.</> : "The super admin has not opened this module."}
+                {hasFullAccess(user) ? <>Switch it on at <a href="/admin/module-permissions" className="font-semibold text-[#106E5B] underline">Module Permissions</a>.</> : "The super admin has not opened this module."}
               </p>
             </div>
           ) : activeNavItem?.module && !canAccessModule(user, activeNavItem.module) ? (

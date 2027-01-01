@@ -59,7 +59,7 @@ describe("council delegations", () => {
 
   it("gives delegates and the plenary voter their access until the assembly ends", async () => {
     const s = ccc.scheduleSession({ title: "NGA" });
-    expect(gov(a)).toEqual(["view", "view"]);
+    expect(gov(a)).toEqual(["none", "view"]);
     await send([president.id, a.id, b.id], a.id);
     expect([gov(a), gov(b), gov(president)]).toEqual([["edit", "edit"], ["comment", "edit"], ["comment", "edit"]]);
     access.setPositionLevels("nga-delegate", { governance: "view" });
@@ -70,11 +70,11 @@ describe("council delegations", () => {
     expect(gov(b)[0]).toBe("none");
     // A limit lowered later leaves out those at the end of the list.
     await as(boss).ccc.delegations.saveRules({ limits: { ...DEFAULT_LIMITS, "Permanent LC": { delegates: 1, plenary: true } }, closesOn: null });
-    expect(gov(a)).toEqual(["view", "view"]);
+    expect(gov(a)).toEqual(["none", "view"]);
     await as(boss).ccc.delegations.saveRules({ limits: DEFAULT_LIMITS, closesOn: null });
     ccc.startSession(s.id);
     ccc.concludeSession(s.id, null);
-    expect(gov(a)).toEqual(["view", "view"]);
+    expect(gov(a)).toEqual(["none", "view"]);
   });
 
   it("fills the voter list, and a new proxy ends the old voting link", async () => {

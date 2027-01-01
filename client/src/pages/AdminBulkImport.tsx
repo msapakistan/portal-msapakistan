@@ -1,3 +1,4 @@
+import { hasFullAccess } from "@shared/officialPositions";
 import { useState } from "react";
 import { Link } from "wouter";
 import { Download } from "lucide-react";
@@ -22,7 +23,7 @@ const MAX_LISTED = 100;
 /** Super admin: bring existing records into a module from Excel, Google Sheets or CSV. */
 export default function AdminBulkImport() {
   const { user, loading } = useAuth();
-  const isSuperAdmin = user?.role === "superadmin";
+  const isSuperAdmin = hasFullAccess(user);
   const utils = trpc.useUtils();
   const overview = trpc.admin.bulkImport.overview.useQuery(undefined, { enabled: isSuperAdmin });
   const settings = trpc.memberInvites.updateSettings.useMutation({

@@ -17,6 +17,7 @@
  * - Only safe profile fields are ever returned to the client.
  */
 
+import { hasFullAccess } from "@shared/officialPositions";
 import type { ImportedMember } from "./memberImport";
 import type {
   CvEntry,
@@ -486,7 +487,7 @@ export function canAccessModule(
   module: string
 ): boolean {
   if (!user) return false;
-  if (user.role === "superadmin") return true;
+  if (hasFullAccess(user)) return true;
   // The bylaws position map names the card module "cards"; the Card Queue
   // API and grant list call it "card-queue". They are the same module.
   if (module === "card-queue" || module === "cards") {

@@ -1,3 +1,4 @@
+import { hasFullAccess } from "@shared/officialPositions";
 import { useState } from "react";
 import { Link } from "wouter";
 import { Pencil, Plus } from "lucide-react";
@@ -18,7 +19,7 @@ type Council = inferRouterOutputs<AppRouter>["admin"]["councils"]["list"][number
 /** Every local council with the code used in its members' IDs. */
 export default function AdminCouncils() {
   const { user } = useAuth();
-  const canEdit = user?.role === "superadmin";
+  const canEdit = hasFullAccess(user);
   const councils = trpc.admin.councils.list.useQuery();
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<Council | "new" | null>(null);

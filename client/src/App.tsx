@@ -40,6 +40,7 @@ import GovernanceTransparency from "./pages/GovernanceTransparency";
 import AdminModules from "./pages/AdminModules";
 import AdminCertificateDesign from "./pages/AdminCertificateDesign";
 import AdminCertificates from "./pages/AdminCertificates";
+import AdminOpportunities from "./pages/AdminOpportunities";
 import AdminActivities from "./pages/AdminActivities";
 import AdminEvents from "./pages/AdminEvents";
 import AdminElections from "./pages/AdminElections";
@@ -359,6 +360,11 @@ function Router() {
       <Route path={"/admin/certificate-design"}>
         <OfficialLayout>
           <AdminCertificateDesign />
+        </OfficialLayout>
+      </Route>
+      <Route path={"/admin/opportunities"}>
+        <OfficialLayout>
+          <AdminOpportunities />
         </OfficialLayout>
       </Route>
       <Route path={"/admin/activities"}>

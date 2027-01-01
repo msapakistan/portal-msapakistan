@@ -9,6 +9,7 @@ const link = z.string().trim().max(500).regex(/^(https?:\/\/\S+)?$/i, "A link st
 export const CV_SECTIONS = {
   education: { label: "Education", title: "Degree or qualification", org: "Institution", details: "Marks, distinctions, electives chosen" },
   clinical: { label: "Clinical experience and electives", title: "Role, such as Clinical elective", org: "Hospital and department", details: "What you saw and did, one point per line" },
+  work: { label: "Work experience", title: "Job title", org: "Employer", details: "What you did and what came of it, one point per line" },
   positions: { label: "Leadership and positions", title: "Position", org: "Organization", details: "What you led and what came of it, one point per line" },
   research: { label: "Research experience", title: "Role or project", org: "Department and supervisor", details: "Your part: design, data, analysis, writing" },
   publications: { label: "Publications", title: "Full reference, authors first", org: "Journal", details: "Status if not yet published, such as In review" },
@@ -47,6 +48,7 @@ export const CV_TEMPLATES = {
   modern: { label: "Modern", about: "Clean sans serif with a colour accent." },
   academic: { label: "Academic", about: "Dates in the margin, for research posts and scholarships." },
   european: { label: "European", about: "Headings at the side, in the style of Europass." },
+  detailed: { label: "Detailed", about: "Photo and contact table on top, each role in a framed bar, several roles under one organization." },
 } as const;
 export type CvTemplate = keyof typeof CV_TEMPLATES;
 
@@ -88,6 +90,17 @@ export function applyPreset(cv: Cv, preset: CvPreset): Cv {
   return { ...cv, template: p.template, paper: p.paper, photo: preset === "europe" && cv.photo, sections: p.order.map((id) => of.get(id) ?? { id, hidden: false, entries: [] }) };
 }
 
+/** A CV saved before a section existed gets it, empty, in its usual place. */
+export function withAllSections<T extends Cv>(cv: T): T {
+  const sections = [...cv.sections];
+  CV_SECTION_IDS.forEach((id, i) => {
+    if (sections.some((s) => s.id === id)) return;
+    const before = sections.findIndex((s) => s.id === CV_SECTION_IDS[i - 1]);
+    sections.splice(before + 1, 0, { id, hidden: false, entries: [] });
+  });
+  return { ...cv, sections };
+}
+
 /** "Mar 2024", or the year alone. */
 export function showWhen(d: string): string {
   if (!d) return "";
@@ -105,7 +118,7 @@ export type CvTip = { done: boolean; text: string; weight: number };
 export function cvTips(cv: Cv): CvTip[] {
   const entries = (id: CvSectionId) => { const s = cv.sections.find((x) => x.id === id); return s && !s.hidden ? s.entries.filter((e) => e.title) : []; };
   const dated = cv.sections.filter((s) => !s.hidden && !UNDATED.includes(s.id)).flatMap((s) => s.entries).filter((e) => e.title);
-  const told = [...entries("clinical"), ...entries("positions"), ...entries("research")].filter((e) => !e.record);
+  const told = [...entries("clinical"), ...entries("work"), ...entries("positions"), ...entries("research")].filter((e) => !e.record);
   const words = cv.summary.split(/\s+/).filter(Boolean).length;
   return [
     { weight: 15, done: Boolean(cv.person.name && cv.person.email.includes("@") && cv.person.phone), text: "Add your name, a professional email address and a phone number with its country code." },

@@ -1,3 +1,4 @@
+import { hasFullAccess } from "@shared/officialPositions";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { canAccessModule } from "@/_core/access";
 import { useLocation } from "wouter";
@@ -74,7 +75,7 @@ export default function AdminFeatureFlags() {
     );
   }
 
-  if (!user || user.role !== "superadmin") {
+  if (!user || !hasFullAccess(user)) {
     return <AccessDenied />;
   }
 

@@ -20,6 +20,7 @@ import "../services/memberEditRequestService";
 import "../services/memberRecordService";
 import "../services/certificateService";
 import "../services/cvService";
+import "../services/opportunityService";
 import "../services/letterDesignService";
 import "../services/localCouncilService";
 import "../services/nationalOfficialService";

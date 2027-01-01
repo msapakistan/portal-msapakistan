@@ -1,3 +1,4 @@
+import { hasFullAccess } from "@shared/officialPositions";
 import { useState, type ReactNode } from "react";
 import { Link, useParams } from "wouter";
 import { ArrowLeft, ExternalLink, FileText, Pencil, Plus, Search, Trash2 } from "lucide-react";
@@ -46,7 +47,7 @@ export default function AdminCouncilProfile() {
       <Link href="/admin/councils" className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#106E5B] hover:underline"><ArrowLeft className="h-4 w-4" aria-hidden /> All local councils</Link>
       {query.error && <p role="alert" className="text-sm text-red-700">{query.error.message}</p>}
       {query.isLoading && <div className="h-64 animate-pulse rounded-xl bg-white" />}
-      {d && (editing ? <Editor data={d} onClose={() => setEditing(false)} /> : <Profile data={d} onEdit={user?.role === "superadmin" ? () => setEditing(true) : undefined} />)}
+      {d && (editing ? <Editor data={d} onClose={() => setEditing(false)} /> : <Profile data={d} onEdit={hasFullAccess(user) ? () => setEditing(true) : undefined} />)}
     </div>
   );
 }

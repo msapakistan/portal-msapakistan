@@ -115,3 +115,10 @@ export const POSITION_MODULE_MAP: Record<string, string[]> = {
   nowa: ["activities"],
   "it-manager": ["config", "modules", "audit"],
 };
+
+/** The super admin, and the National President until their term ends: both may do everything in the portal. */
+export function hasFullAccess(user: { role?: string | null; officialPosition?: string | null; termEnd?: Date | string | null } | null | undefined): boolean {
+  if (user?.role === "superadmin") return true;
+  if (user?.officialPosition !== "president" || (user.role !== "official" && user.role !== "admin")) return false;
+  return !user.termEnd || new Date(user.termEnd).getTime() >= Date.now();
+}
