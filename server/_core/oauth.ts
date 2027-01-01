@@ -81,7 +81,7 @@ export function registerOAuthRoutes(app: Express) {
         !member ||
         member.active === false ||
         !mayEnter(member) ||
-        member.membershipStatus !== "Active"
+        ["Pending", "Suspended", "Terminated"].includes(member.membershipStatus ?? "Pending")
       ) {
         log.warn({ email }, "Sign-in refused — no active member account");
         redirectToLoginError("no_account");

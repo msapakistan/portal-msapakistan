@@ -62,6 +62,19 @@ export const SEAT_LEVELS: Record<string, Record<string, AccessLevel>> = {
 /** Everyone who is not an official, by what they do. */
 export const MEMBER_TYPES = [MEMBER_POSITION, NGA_DELEGATE, PLENARY_VOTER] as const;
 
+/** Statuses that can have their own access. Suspended and terminated members can't sign in at all. */
+export const STATUS_TYPES = ["Pending", "Inactive", "Expired", "Alumni"] as const;
+const STATUS = "status:", TYPE = "type:";
+export const statusKey = (status: string) => STATUS + status;
+export const isStatusKey = (key: string) => key.startsWith(STATUS);
+/** Where the access of a member with this status is kept. */
+export const memberKey = (status: string | null | undefined) => ((STATUS_TYPES as readonly string[]).includes(status ?? "") ? statusKey(status!) : MEMBER_POSITION);
+/** Everyone in one kind of official account, such as the LC Executive Boards. */
+export const typeKey = (accountType: string) => TYPE + accountType;
+export const isTypeKey = (key: string) => key.startsWith(TYPE);
+/** Statuses the members office sets by hand; suspending and terminating go through Lifecycle. */
+export const MANUAL_STATUSES = ["Active", "Inactive", "Expired", "Alumni"] as const;
+
 /** Where a level comes from, most specific first. */
 export type AccessSource = "superadmin" | "person" | "officials-page" | "seat" | "position" | "standard" | "expired";
 export type AreaAccess = { level: AccessLevel; source: AccessSource };

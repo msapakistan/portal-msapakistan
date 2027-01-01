@@ -1,3 +1,4 @@
+import { MANUAL_STATUSES } from "@shared/moduleAccess";
 import { useState } from "react";
 import { Link } from "wouter";
 import { trpc } from "@/lib/trpc";
@@ -181,9 +182,12 @@ function EditForm({ member, councils, onDone, onSaved }: { member: DirectoryRow;
   const savedJoinDate = pakistanDay(new Date(member.joinDate));
   const [joinDate, setJoinDate] = useState(savedJoinDate);
   const changeJoinDate = trpc.admin.members.directory.changeJoinDate.useMutation();
+  const statusLocked = member.membershipStatus === "Suspended" || member.membershipStatus === "Terminated";
+  const [status, setStatus] = useState(member.membershipStatus ?? "Pending");
+  const changeStatus = trpc.admin.members.directory.changeStatus.useMutation();
   const update = trpc.admin.members.directory.update.useMutation();
   const changeEmail = trpc.admin.members.directory.changeEmail.useMutation();
-  const saving = update.isPending || changeEmail.isPending || changeId.isPending || changeJoinDate.isPending;
+  const saving = update.isPending || changeEmail.isPending || changeId.isPending || changeJoinDate.isPending || changeStatus.isPending;
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -204,8 +208,10 @@ function EditForm({ member, councils, onDone, onSaved }: { member: DirectoryRow;
       const e1 = emailChanged ? await changeEmail.mutateAsync({ userId: member.id, email: newEmail }) : null;
       const joinChanged = joinDate !== savedJoinDate;
       if (joinChanged) await changeJoinDate.mutateAsync({ userId: member.id, joinDate });
+      const statusChanged = status !== (member.membershipStatus ?? "Pending");
+      if (statusChanged) await changeStatus.mutateAsync({ userId: member.id, status: status as (typeof MANUAL_STATUSES)[number] });
       const r = Object.keys(fields).length ? await update.mutateAsync({ userId: member.id, fields }) : null;
-      toast.success(e0 || e1 || joinChanged || r?.changed ? "Saved." : "Nothing was changed.");
+      toast.success(e0 || e1 || joinChanged || statusChanged || r?.changed ? "Saved." : "Nothing was changed.");
       if (e1?.linkCancelled) toast.message("The setup link sent to the old address no longer works. Send a new one.");
       if (r?.reissue) toast.message("The issued card shows the old details until the re-issue is approved in the Card Queue.");
       onDone();
@@ -241,6 +247,14 @@ function EditForm({ member, councils, onDone, onSaved }: { member: DirectoryRow;
             </div>
           );
         })}
+        <div className="space-y-1 sm:col-span-2">
+          <Label htmlFor="member-status">Member status</Label>
+          <select id="member-status" className="h-9 w-full rounded-md border border-input bg-white px-2 text-sm" value={status} disabled={statusLocked} onChange={(e) => setStatus(e.target.value as typeof status)}>
+            {!(MANUAL_STATUSES as readonly string[]).includes(member.membershipStatus ?? "Pending") && <option value={member.membershipStatus ?? "Pending"}>{member.membershipStatus ?? "Pending"}</option>}
+            {MANUAL_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+          <p className="text-xs text-[#5D7086]">{statusLocked ? "Reinstate this member in Lifecycle to change it." : "Each status can have its own access, set under Module Permissions. To suspend or terminate, open a case in Lifecycle."}</p>
+        </div>
         <div className="space-y-1 sm:col-span-2">
           <Label htmlFor="member-joined">Joined MSAP on</Label>
           <Input id="member-joined" type="date" value={joinDate} required max={pakistanDay(new Date())} onChange={(e) => setJoinDate(e.target.value)} />

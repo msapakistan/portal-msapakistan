@@ -7,18 +7,22 @@
  *   3. an exception for that person
  *   4. a module ticked for that official on the Officials page
  *   5. the level set for the position
- *   6. the standard: what the bylaws give the position, and View for members
+ *   6. the level set for the kind of account, such as every LC Executive Board
+ *   7. the standard: what the bylaws give the position, and View for members
  *
  * On the member side, a seat in the coming or running assembly (NGA delegate,
- * plenary vote) comes after an exception and before the level of members.
+ * plenary vote) comes after an exception and before the level of members. A
+ * member who is pending, inactive, expired or an alumnus has what active
+ * members have, unless that status was given its own level.
  */
 import * as fs from "fs";
 import * as path from "path";
 import {
-  ACCESS_AREAS, accessArea, atLeast, higher, MEMBER_POSITION, SEAT_LEVELS,
+  ACCESS_AREAS, accessArea, atLeast, higher, isStatusKey, isTypeKey, MEMBER_POSITION, memberKey, SEAT_LEVELS, typeKey,
   type AccessLevel, type AreaAccess,
 } from "@shared/moduleAccess";
 import { canAccessModule, isOfficialRole } from "../services/memberAccountService";
+import { accountTypeOf } from "@shared/officialPositions";
 import { seatAccess } from "../services/ngaDelegationService";
 import { registerSnapshotStore } from "../services/snapshotStore";
 
@@ -131,11 +135,14 @@ export type Subject = {
   officialPosition?: string | null;
   moduleAccess?: string[] | null;
   termEnd?: Date | string | null;
+  membershipStatus?: string | null;
 };
 
 export const termEnded = (user: Subject) => user.role === "official" && Boolean(user.termEnd) && new Date(user.termEnd!).getTime() < Date.now();
 const positionOf = (user: Subject) => (user.role === "admin" ? "admin" : user.officialPosition ?? "official");
 const ticked = (user: Subject, names: string[]) => user.role === "official" && names.some((n) => (user.moduleAccess ?? []).includes(n));
+
+const accountTypeLevel = (position: string, area: string): AccessLevel | undefined => state.positions[typeKey(accountTypeOf(position)?.id ?? "")]?.[area];
 
 /** What someone may do on the official pages of an area. */
 export function officialAccess(user: Subject | null | undefined, name: string, exceptions = true): AreaAccess {
@@ -147,7 +154,7 @@ export function officialAccess(user: Subject | null | undefined, name: string, e
   if (person) return { level: person, source: "person" };
   const names = [area.id, ...(area.aliases ?? [])];
   if (ticked(user, names)) return { level: "edit", source: "officials-page" };
-  const position = state.positions[positionOf(user)]?.[area.id];
+  const position = state.positions[positionOf(user)]?.[area.id] ?? accountTypeLevel(positionOf(user), area.id);
   if (position) return { level: position, source: "position" };
   const standard = user.role === "admin" || names.some((n) => canAccessModule({ role: user.role as "official", officialPosition: user.officialPosition as never, moduleAccess: [], termEnd: null }, n));
   return { level: standard ? "edit" : "none", source: "standard" };
@@ -161,7 +168,8 @@ export function memberAccess(user: Subject, name: string, exceptions = true): Ar
   if (person) return { level: person, source: "person" };
   const seats = area ? seatAccess(user.id) : [];
   if (area && seats.length) return { level: seats.map((s) => seatLevel(s, area.id)).reduce(higher), source: "seat" };
-  const position = area && state.positions[MEMBER_POSITION]?.[area.id];
+  const key = isOfficialRole(user.role) ? MEMBER_POSITION : memberKey(user.membershipStatus);
+  const position = area && (state.positions[key]?.[area.id] ?? state.positions[MEMBER_POSITION]?.[area.id]);
   return position ? { level: position, source: "position" } : { level: "view", source: "standard" };
 }
 /** A seat has what members have and a little more, unless the page sets something else for it. */
@@ -179,12 +187,15 @@ const levelsOf = (read: (id: string) => AccessLevel): Levels => Object.fromEntri
 export const officialLevels = (user: Subject): Levels => levelsOf((id) => officialAccess(user, id).level);
 export const accessLevels = (user: Subject): Levels => levelsOf((id) => accessLevel(user, id));
 
-/** The standard level of a position, before anything is changed on the page. */
+/** The level a position has while nothing is set for it on the page. */
 export function standardLevels(position: string): Levels {
   if (position === MEMBER_POSITION) return levelsOf(() => "view");
+  if (isStatusKey(position)) return levelsOf((id) => state.positions[MEMBER_POSITION]?.[id] ?? "view");
+  // The positions in it differ, so there is no one standard.
+  if (isTypeKey(position)) return {};
   if (Object.hasOwn(SEAT_LEVELS, position)) return levelsOf((id) => seatStandard(position, id));
   const names = (id: string) => [id, ...(accessArea(id)!.aliases ?? [])];
-  return levelsOf((id) => (position === "admin" || names(id).some((n) => canAccessModule({ role: "official", officialPosition: position as never, moduleAccess: [], termEnd: null }, n)) ? "edit" : "none"));
+  return levelsOf((id) => accountTypeLevel(position, id) ?? (position === "admin" || names(id).some((n) => canAccessModule({ role: "official", officialPosition: position as never, moduleAccess: [], termEnd: null }, n)) ? "edit" : "none"));
 }
 
 export const positionLevels = (position: string): Levels => ({ ...state.positions[position] });

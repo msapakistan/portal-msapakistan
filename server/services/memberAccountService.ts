@@ -1512,6 +1512,13 @@ export function newMemberOpenId(membershipId: string): string {
   return getByOpenId(openId) ? `${openId}:${randomBytes(4).toString("hex")}` : openId;
 }
 
+export function changeMembershipStatus(userId: number, membershipStatus: "Active" | "Inactive" | "Expired" | "Alumni"): void {
+  const user = getById(userId);
+  if (!user) return;
+  indexUser({ ...user, membershipStatus, updatedAt: new Date() });
+  persistStore();
+}
+
 export function changeJoinDate(userId: number, joined: Date): void {
   const user = getById(userId);
   if (!user) return;

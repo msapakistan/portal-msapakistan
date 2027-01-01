@@ -1,6 +1,7 @@
 /** National Office members directory: find, open and edit members, and send them notices. */
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
+import { MANUAL_STATUSES } from "@shared/moduleAccess";
 import { officialModuleProcedure, protectedProcedure, router, superAdminProcedure } from "./_core/trpc";
 import { logAuditForUser } from "./config/auditService";
 import * as accounts from "./services/memberAccountService";
@@ -134,6 +135,14 @@ export const adminMemberDirectoryRouter = router({
       }
       return { changed: result === "changed" };
     }),
+
+  /** Suspending, terminating and reinstating need a second official, so they stay in Lifecycle. */
+  changeStatus: staff.input(z.object({ userId, status: z.enum(MANUAL_STATUSES) })).mutation(({ ctx, input }) => {
+    const before = memberOrThrow(input.userId).membershipStatus ?? null;
+    if (before === "Suspended" || before === "Terminated") throw new TRPCError({ code: "BAD_REQUEST", message: "Reinstate this member in Lifecycle first." });
+    accounts.changeMembershipStatus(input.userId, input.status);
+    void logAuditForUser(ctx.user!, "member.status_changed", { category: "member", entityType: "member", entityId: input.userId, before: { status: before }, after: { status: input.status } });
+  }),
 
   /** The joining date decides which term's officials sign the membership letter. */
   changeJoinDate: staff

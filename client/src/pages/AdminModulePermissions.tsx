@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import { toast } from "sonner";
 import type { inferRouterOutputs } from "@trpc/server";
-import { ACCESS_AREAS, ACCESS_LABELS, ACCESS_LEVELS, MEMBER_POSITION, MEMBER_TYPES, NGA_DELEGATE, PLENARY_VOTER, type AccessArea, type AccessLevel, type AccessSource } from "@shared/moduleAccess";
-import { ACCOUNT_TYPES, OFFICIAL_POSITION_LABELS } from "@shared/officialPositions";
+import { ACCESS_AREAS, ACCESS_LABELS, ACCESS_LEVELS, MEMBER_POSITION, isStatusKey, isTypeKey, MEMBER_TYPES, NGA_DELEGATE, PLENARY_VOTER, STATUS_TYPES, statusKey, typeKey, type AccessArea, type AccessLevel, type AccessSource } from "@shared/moduleAccess";
+import { ACCOUNT_TYPES, accountTypeOf, OFFICIAL_POSITION_LABELS } from "@shared/officialPositions";
 import type { AppRouter } from "../../../server/routers";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { AccessDenied } from "@/components/AccessDenied";
@@ -19,15 +19,19 @@ type Overview = Outputs["overview"];
 type Person = Outputs["searchPeople"][number];
 type Levels = Record<string, AccessLevel>;
 
-const TYPE_LABELS: Record<string, string> = { [MEMBER_POSITION]: "Members", [NGA_DELEGATE]: "NGA delegates", [PLENARY_VOTER]: "Plenary vote (President or proxy)" };
+const TYPE_LABELS: Record<string, string> = { [MEMBER_POSITION]: "Active members", [NGA_DELEGATE]: "NGA delegates", [PLENARY_VOTER]: "Plenary vote (President or proxy)", ...Object.fromEntries(STATUS_TYPES.map((s) => [statusKey(s), s === "Alumni" ? "Alumni" : `${s} members`])) };
 const TYPE_ABOUT: Record<string, string> = {
-  [MEMBER_POSITION]: "Every member with an active account.",
+  [MEMBER_POSITION]: "Every active member. Members with another status have the same access until you change it for that status.",
   [NGA_DELEGATE]: "The voting delegates each LC President names. They have this access until the assembly ends, and everything members have.",
   [PLENARY_VOTER]: "The one delegate who casts a council's vote in plenary sessions: its President, or the proxy they chose.",
-  official: "Choose a position. Each has its own access.",
 };
-const isMemberType = (p: string) => (MEMBER_TYPES as readonly string[]).includes(p);
-const positionLabel = (p: string) => ((OFFICIAL_POSITION_LABELS as Record<string, string>)[p] ?? TYPE_LABELS[p] ?? p);
+const STATUS_ABOUT = "They have the same access as active members, except where you set something else here. A member's status is changed in the Members Directory.";
+const isMemberType = (p: string) => (MEMBER_TYPES as readonly string[]).includes(p) || isStatusKey(p);
+const MEMBER_GROUPS = [
+  { label: "Members, by status", keys: [MEMBER_POSITION, ...STATUS_TYPES.map(statusKey)] },
+  { label: "General Assembly", keys: [NGA_DELEGATE, PLENARY_VOTER] },
+];
+const positionLabel = (p: string) => (isTypeKey(p) ? ACCOUNT_TYPES.find((t) => typeKey(t.id) === p)!.label : (OFFICIAL_POSITION_LABELS as Record<string, string>)[p] ?? TYPE_LABELS[p] ?? p);
 /** Shorter words for the overview. */
 const TYPE_SHORT: Record<string, string> = { [MEMBER_POSITION]: "Members", [NGA_DELEGATE]: "NGA delegates", [PLENARY_VOTER]: "Plenary vote" };
 const areasFor = (official: boolean) => ACCESS_AREAS.filter((a) => official || a.members);
@@ -125,29 +129,43 @@ function Positions({ data, unsaved, setUnsaved }: { data: Overview } & Saving) {
     onError: (e) => toast.error(e.message),
   });
   const changed = (p: string) => Object.keys(data.positions[p] ?? {}).length;
-  const option = (p: string) => <option key={p} value={p}>{positionLabel(p)}{changed(p) ? ` (${changed(p)} changed)` : ""}</option>;
+  const go = (p: string) => { if (p !== position && mayLeave(unsaved)) { setUnsaved(false); setPosition(p); } };
+  const accountType = isMemberType(position) ? undefined : ACCOUNT_TYPES.find((t) => typeKey(t.id) === position) ?? accountTypeOf(position);
+  const choice = (key: string, label: string, on: boolean, count: number) => (
+    <Button key={key} type="button" size="sm" variant="outline" aria-pressed={on} className={on ? "border-[#138A73] bg-[#E7F4F0] hover:bg-[#E7F4F0]" : ""} onClick={() => { if (!on) go(key); }}>
+      {label}{count > 0 && <span className="ml-1 text-[#106E5B]">({count} changed)</span>}
+    </Button>
+  );
+  const own = (accountType?.positions as string[] | undefined)?.filter(changed) ?? [];
   return (
     <div className="space-y-4">
-      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4" role="group" aria-label="Type of person">
-        {[...MEMBER_TYPES, "official"].map((t) => {
-          const on = t === "official" ? !isMemberType(position) : t === position;
-          const count = t === "official" ? 0 : changed(t);
-          return (
-            <button key={t} type="button" aria-pressed={on} className={`rounded-xl border p-3 text-left ${on ? "border-[#138A73] bg-[#E7F4F0]" : "border-[#D9E4E1] bg-white hover:bg-[#F6F9F8]"}`} onClick={() => { if (!on && mayLeave(unsaved)) { setUnsaved(false); setPosition(t === "official" ? "president" : t); } }}>
-              <span className="block text-sm font-bold text-[#1B355E]">{TYPE_LABELS[t] ?? "Officials"}{count > 0 && ` (${count} changed)`}</span>
-              <span className="block text-xs text-[#5D7086]">{TYPE_ABOUT[t]}</span>
-            </button>
-          );
-        })}
+      <div className="space-y-3 rounded-xl border border-[#D9E4E1] bg-white p-4">
+        {MEMBER_GROUPS.map((g) => (
+          <div key={g.label} role="group" aria-label={g.label}>
+            <h2 className="mb-1.5 text-sm font-bold text-[#1B355E]">{g.label}</h2>
+            <div className="flex flex-wrap gap-2">{g.keys.map((k) => choice(k, TYPE_LABELS[k], k === position, changed(k)))}</div>
+          </div>
+        ))}
+        <div role="group" aria-label="Official accounts">
+          <h2 className="mb-1.5 text-sm font-bold text-[#1B355E]">Official accounts</h2>
+          <div className="flex flex-wrap gap-2">
+            {ACCOUNT_TYPES.map((t) => choice(t.positions.length > 1 ? typeKey(t.id) : t.positions[0], t.label, t === accountType, changed(typeKey(t.id)) + (t.positions as string[]).reduce((n, p) => n + changed(p), 0)))}
+          </div>
+        </div>
       </div>
-      {!isMemberType(position) && <div className="max-w-md space-y-1">
-        <Label htmlFor="perm-position">Position</Label>
-        <select id="perm-position" className="h-10 w-full rounded-md border border-input bg-white px-2 text-sm" value={position} onChange={(e) => { if (mayLeave(unsaved)) { setUnsaved(false); setPosition(e.target.value); } }}>
-          {ACCOUNT_TYPES.map((t) => <optgroup key={t.id} label={t.label}>{t.positions.map(option)}</optgroup>)}
-        </select>
-      </div>}
+      {isMemberType(position) && <p className="text-sm text-[#5D7086]">{TYPE_ABOUT[position] ?? STATUS_ABOUT}{position === MEMBER_POSITION && " Suspended and terminated members can't sign in."}</p>}
+      {accountType && accountType.positions.length > 1 && (
+        <div className="max-w-md space-y-1">
+          <Label htmlFor="perm-position">Who in the {accountType.label}</Label>
+          <select id="perm-position" className="h-10 w-full rounded-md border border-input bg-white px-2 text-sm" value={position} onChange={(e) => go(e.target.value)}>
+            <option value={typeKey(accountType.id)}>Everyone</option>
+            {(accountType.positions as string[]).map((p) => <option key={p} value={p}>{positionLabel(p)}{changed(p) ? ` (${changed(p)} changed)` : ""}</option>)}
+          </select>
+          {isTypeKey(position) && own.length > 0 && <p className="text-sm text-amber-800">These keep what is set for them alone: {own.map(positionLabel).join(", ")}.</p>}
+        </div>
+      )}
       <AccessEditor key={position} official={!isMemberType(position)} modules={data.modules}
-        saved={data.positions[position] ?? NOTHING} usual={(area) => ({ level: data.standard[position][area], why: "Standard" })}
+        saved={data.positions[position] ?? NOTHING} usual={(area) => ({ level: data.standard[position][area] ?? null, why: isTypeKey(position) ? "Each position has its own level" : isStatusKey(position) ? "Same as active members" : "Standard" })}
         busy={save.isPending} setUnsaved={setUnsaved} onSave={(levels) => save.mutate({ position, levels })} />
     </div>
   );
@@ -224,7 +242,8 @@ function AccessEditor({ official, modules, saved, usual, keepEqual = false, busy
   official: boolean;
   modules: Overview["modules"];
   saved: Levels;
-  usual: (area: string) => { level: AccessLevel; why: string };
+  /** No level when the people in it differ. */
+  usual: (area: string) => { level: AccessLevel | null; why: string };
   /** An exception equal to the usual level still counts, because the usual level can change later. */
   keepEqual?: boolean;
   busy: boolean;
@@ -260,7 +279,7 @@ function AccessEditor({ official, modules, saved, usual, keepEqual = false, busy
                 <h3 className="text-sm font-bold text-[#1B355E]">{area.label}{closed && <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">Module closed</span>}</h3>
                 <p className="text-sm text-[#5D7086]">{area.description}</p>
                 <p className="text-xs text-[#5D7086]">
-                  {own ? <>{keepEqual ? "Exception" : "Changed"}. {normal.why} is {ACCESS_LABELS[normal.level]}. <button type="button" className="font-semibold text-[#106E5B] underline" aria-label={`Reset ${area.label}`} onClick={() => choose(area, null)}>Reset</button></> : normal.why}
+                  {own ? <>{keepEqual ? "Exception" : "Changed"}. {normal.level ? `${normal.why === "Same as active members" ? "Active members have" : `${normal.why} is`} ${ACCESS_LABELS[normal.level]}.` : ""} <button type="button" className="font-semibold text-[#106E5B] underline" aria-label={`Reset ${area.label}`} onClick={() => choose(area, null)}>Reset</button></> : normal.why}
                 </p>
               </div>
               <div role="radiogroup" aria-label={area.label} className="grid shrink-0 grid-cols-4 rounded-lg border border-[#CBD8D4] bg-white p-0.5 lg:w-96">

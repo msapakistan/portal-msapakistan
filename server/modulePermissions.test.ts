@@ -42,6 +42,26 @@ describe("what a position or person may do", () => {
     expect(access.accessLevel(user("Super", "superadmin"), "anything")).toBe("edit");
   });
 
+  it("can be set for a kind of account and for a member status", async () => {
+    const vpi = user("L1", "official", "lc-vpi"), vpf = user("L2", "official", "lc-vpf"), to = user("L3", "official", "lc-lpo");
+    access.setPositionLevels("type:lc-eb", { documents: "view" });
+    access.setPositionLevels("lc-vpf", { documents: "edit" });
+    expect([vpi, vpf, to].map((u) => level(u, "documents"))).toEqual(["view", "edit", "none"]);
+    expect(access.standardLevels("lc-vpi").documents).toBe("view");
+    access.setPositionLevels("type:national-team", { nef: "none" });
+    const boss = as(user("Boss", "superadmin")), m = user("M", "user");
+    const mine = () => access.accessLevel(accounts.findUserById(m.id)!, "documents");
+    await boss.modulePermissions.savePosition({ position: "status:Alumni", levels: { documents: "none" } });
+    expect(mine()).toBe("view");
+    await boss.admin.members.directory.changeStatus({ userId: m.id, status: "Alumni" });
+    expect(mine()).toBe("none");
+    await boss.admin.members.directory.changeStatus({ userId: m.id, status: "Expired" });
+    access.setPositionLevels("member", { documents: "comment" });
+    expect(mine()).toBe("comment");
+    await expect(boss.modulePermissions.savePosition({ position: "status:Suspended", levels: {} })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(as(vpi).admin.members.directory.changeStatus({ userId: m.id, status: "Active" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
   it("puts a person's exception before the position, and the position before the standard", () => {
     const vpa = user("Vpa", "official", "vpa");
     access.setPositionLevels("vpa", { activities: "view", finance: "comment", events: "edit" });
