@@ -7,9 +7,10 @@ import {
   MEMBERSHIP_ID_FORMAT,
   type LocalCouncilEntry,
 } from "@shared/localCouncils";
-import { EMPTY_PROFILE, ONCE, type CouncilEvent, type CouncilProfile, type CouncilStatus } from "@shared/councilProfile";
+import { EMPTY_PROFILE, ONCE, personKey, type CouncilDocument, type CouncilDocumentInput, type CouncilEvent, type CouncilProfile, type CouncilStatus } from "@shared/councilProfile";
 import { pakistanDay } from "@shared/letterTerms";
-import { allMembershipIds, councilOfficialAccounts, membersWithCouncil } from "./memberAccountService";
+import { allMembershipIds, councilOfficialAccounts, membersWithCouncil, nationalOfficialAccounts } from "./memberAccountService";
+import { listNationalOfficials } from "./nationalOfficialService";
 import { registerSnapshotStore } from "./snapshotStore";
 
 type State = {
@@ -18,8 +19,11 @@ type State = {
   issued: Record<string, number>;
   /** By institute. */
   profiles: Record<string, CouncilProfile>;
+  /** NOCs, letters of support and the like, by institute. */
+  documents: Record<string, CouncilDocument[]>;
+  nextDocumentId: number;
 };
-const initial = (): State => ({ councils: structuredClone(DEFAULT_COUNCILS), issued: {}, profiles: {} });
+const initial = (): State => ({ councils: structuredClone(DEFAULT_COUNCILS), issued: {}, profiles: {}, documents: {}, nextDocumentId: 1 });
 let state = initial();
 const save = registerSnapshotStore(
   "local-councils",
@@ -62,10 +66,10 @@ export function membershipIdIssuer(alsoTaken: Iterable<string> = []) {
   return (code: string, year = new Date().getFullYear()) => formatMembershipId(code, (last[code] = (last[code] ?? 0) + 1), year);
 }
 
-function renamed(profiles: State["profiles"], from: string, to: string): State["profiles"] {
-  if (from === to || !Object.hasOwn(profiles, from)) return profiles;
-  const { [from]: profile, ...rest } = profiles;
-  return { ...rest, [to]: profile };
+function renamed<T>(kept: Record<string, T>, from: string, to: string): Record<string, T> {
+  if (from === to || !Object.hasOwn(kept, from)) return kept;
+  const { [from]: value, ...rest } = kept;
+  return { ...rest, [to]: value };
 }
 
 /** Add councils, or update the ones with the same institute or short name. Returns how many were new. */
@@ -73,7 +77,7 @@ export function saveCouncils(entries: Array<Omit<LocalCouncilEntry, "aliases"> &
   const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
   const councils = [...state.councils];
   const issued = { ...state.issued };
-  let profiles = state.profiles;
+  let { profiles, documents } = state;
   let added = 0;
   for (const { issued: count, ...entry } of entries) {
     const i = councils.findIndex((c) => key(c.institute) === key(entry.institute) || key(c.short) === key(entry.short));
@@ -82,12 +86,13 @@ export function saveCouncils(entries: Array<Omit<LocalCouncilEntry, "aliases"> &
       added++;
     } else {
       profiles = renamed(profiles, councils[i].institute, entry.institute);
+      documents = renamed(documents, councils[i].institute, entry.institute);
       councils[i] = { ...entry, aliases: entry.aliases?.length ? entry.aliases : councils[i].aliases };
     }
     if (count) issued[entry.code] = Math.max(issued[entry.code] ?? 0, count);
   }
   councils.sort((a, b) => a.institute.localeCompare(b.institute));
-  state = { councils, issued, profiles };
+  state = { ...state, councils, issued, profiles, documents };
   save();
   return { added, updated: entries.length - added };
 }
@@ -98,14 +103,16 @@ export function saveCouncil(previous: string | null, entry: LocalCouncilEntry): 
   const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
   if (others.some((c) => same(c.institute, entry.institute) || same(c.short, entry.short))) return false;
   const profiles = previous ? renamed(state.profiles, previous, entry.institute) : state.profiles;
-  state = { ...state, profiles, councils: [...others, entry].sort((a, b) => a.institute.localeCompare(b.institute)) };
+  const documents = previous ? renamed(state.documents, previous, entry.institute) : state.documents;
+  state = { ...state, profiles, documents, councils: [...others, entry].sort((a, b) => a.institute.localeCompare(b.institute)) };
   save();
   return true;
 }
 
 export function removeCouncil(institute: string): void {
   const { [institute]: _gone, ...profiles } = state.profiles;
-  state = { ...state, profiles, councils: state.councils.filter((c) => c.institute !== institute) };
+  const { [institute]: _papers, ...documents } = state.documents;
+  state = { ...state, profiles, documents, councils: state.councils.filter((c) => c.institute !== institute) };
   save();
 }
 
@@ -158,25 +165,89 @@ export function saveCouncilRecords(rows: Array<{ institute: string; record: Coun
   save();
 }
 
+// ── Documents ───────────────────────────────────────────────────────────
+
+/** Newest version first within each type. */
+export const councilDocuments = (institute: string): CouncilDocument[] =>
+  [...(Object.hasOwn(state.documents, institute) ? state.documents[institute] : [])].sort((a, b) => b.version - a.version || (b.on ?? "").localeCompare(a.on ?? "") || b.id - a.id);
+
+export const hasDocumentLink = (institute: string, type: CouncilDocument["type"], link: string): boolean => councilDocuments(institute).some((d) => d.type === type && d.link === link);
+
+export function addCouncilDocument(institute: string, input: CouncilDocumentInput, file: CouncilDocument["file"], addedBy: string): CouncilDocument {
+  const before = councilDocuments(institute);
+  const version = input.version ?? Math.max(0, ...before.filter((d) => d.type === input.type).map((d) => d.version)) + 1;
+  const doc: CouncilDocument = { ...input, version, file, id: state.nextDocumentId, addedBy, addedAt: new Date().toISOString() };
+  state = { ...state, nextDocumentId: doc.id + 1, documents: { ...state.documents, [institute]: [...before, doc] } };
+  const profile = councilProfile(institute);
+  const { type, on } = doc;
+  // The document's date belongs in the council's history too.
+  if (type !== "other" && on && !profile.history.some((h) => h.event === type && h.on === on)) saveCouncilProfile(institute, withRecord(profile, { kind: "event", event: type, on, note: doc.title }));
+  save();
+  return doc;
+}
+
+/** The document as it was, or undefined when it is gone. */
+export function updateCouncilDocument(institute: string, id: number, input: CouncilDocumentInput, file?: CouncilDocument["file"]): CouncilDocument | undefined {
+  const before = councilDocuments(institute).find((d) => d.id === id);
+  if (!before) return undefined;
+  const after = { ...before, ...input, version: input.version ?? before.version, ...(file !== undefined && { file }) };
+  state = { ...state, documents: { ...state.documents, [institute]: state.documents[institute].map((d) => (d.id === id ? after : d)) } };
+  save();
+  return before;
+}
+
+export function removeCouncilDocument(institute: string, id: number): CouncilDocument | undefined {
+  const before = councilDocuments(institute).find((d) => d.id === id);
+  if (before) {
+    state = { ...state, documents: { ...state.documents, [institute]: state.documents[institute].filter((d) => d.id !== id) } };
+    save();
+  }
+  return before;
+}
+
+/** True for every spelling of this council's name. Remembers them, because thousands of members share a few dozen. */
+export function councilTest(institute: string): (text: string | null | undefined) => boolean {
+  const known = new Map<string, boolean>();
+  return (text) => {
+    if (!text) return false;
+    if (!known.has(text)) known.set(text, councilFor(text)?.institute === institute);
+    return known.get(text)!;
+  };
+}
+
+/** Member by name, leaving out names that two members of the council share. */
+export function membersByName(members: Array<{ id: number; name: string }>): Record<string, number> {
+  const ids = new Map<string, number | null>();
+  for (const m of members) {
+    const key = personKey(m.name);
+    if (key) ids.set(key, ids.has(key) ? null : m.id);
+  }
+  return Object.fromEntries(Array.from(ids).filter((e): e is [string, number] => e[1] !== null));
+}
+
 /** Everything the council page shows: the saved profile plus what the portal's own accounts say. */
 export function councilOverview(council: LocalCouncilEntry) {
   const profile = councilProfile(council.institute);
-  // Thousands of members share a few dozen spellings.
-  const known = new Map<string, boolean>();
-  const ours = (c: string | null) => {
-    if (!c) return false;
-    if (!known.has(c)) known.set(c, councilFor(c)?.institute === council.institute);
-    return known.get(c)!;
-  };
+  const ours = councilTest(council.institute);
   const members = membersWithCouncil().filter((m) => ours(m.localCouncil));
   const first = members.reduce<(typeof members)[number] | null>((a, m) => (!a || m.joined < a.joined ? m : a), null);
   const fromPortal = first && { on: pakistanDay(first.joined), name: first.name };
+  const byName = membersByName(members);
+  const national = listNationalOfficials().filter((o) => ours(o.council));
+  const inOffice = nationalOfficialAccounts().filter((o) => ours(o.localCouncil));
+  const named = [...profile.officials, ...national, ...inOffice, ...(profile.firstMember ? [profile.firstMember] : [])].map((o) => personKey(o.name));
   return {
     council: { ...council, name: councilName(council) },
     profile,
     members: members.length,
+    memberList: members.map(({ id, name, membershipId, status, joined }) => ({ id, name, membershipId, status, joined })).sort((a, b) => a.name.localeCompare(b.name)),
     firstMember: fromPortal && (!profile.firstMember || fromPortal.on < profile.firstMember.on) ? fromPortal : profile.firstMember,
     accounts: councilOfficialAccounts().filter((o) => ours(o.localCouncil)).map(({ name, position }) => ({ name, position })),
+    national: national.map(({ term, group, name, position }) => ({ term, group, name, position })),
+    nationalAccounts: inOffice.map(({ name, position, group }) => ({ name, position, group })),
+    documents: councilDocuments(council.institute),
+    /** Members the officials' names lead to, by personKey. */
+    people: Object.fromEntries(named.filter((k) => Object.hasOwn(byName, k)).map((k) => [k, byName[k]])),
   };
 }
 

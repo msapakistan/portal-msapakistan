@@ -1,16 +1,14 @@
 /** A local council's Executive Board and its own members; edit requests pass through the member and the National Office. */
 import { TRPCError } from "@trpc/server";
-import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { canStartEdit, COUNCIL_REQUEST_FIELDS, isCouncilBoard, MAX_EVIDENCE_CHARS, MAX_EVIDENCE_FILES, REQUEST_FIELDS, type RequestField } from "@shared/councilAccess";
-import { activities, activityParticipants } from "../drizzle/schema.modules";
+import { canStartEdit, COUNCIL_REQUEST_FIELDS, isCouncilBoard, MAX_EVIDENCE_FILES, REQUEST_FIELDS, type RequestField } from "@shared/councilAccess";
 import { officialModuleProcedure, officialProcedure, protectedProcedure, router } from "./_core/trpc";
 import { logAuditForUser } from "./config/auditService";
-import { getDb } from "./db";
 import { applyMemberEdit, editableFields } from "./memberDirectoryRouter";
 import { councilFor, councilName, listCouncils } from "./services/localCouncilService";
 import * as accounts from "./services/memberAccountService";
 import * as requests from "./services/memberEditRequestService";
+import { memberRecord, recordFile } from "./services/memberRecordService";
 import { sendNotice } from "./services/memberNoticeService";
 
 type Viewer = Parameters<typeof isCouncilBoard>[0];
@@ -50,17 +48,6 @@ const withMember = (r: requests.EditRequest) => {
 const list = (changes: requests.EditRequest["changes"]) =>
   (Object.entries(changes) as Array<[RequestField, { from: requests.FieldValue; to: requests.FieldValue }]>).map(([k, c]) => `${REQUEST_FIELDS[k]}: ${c.to ?? "empty"} (instead of ${c.from ?? "empty"})`).join("\n");
 
-async function activityHistory(id: number) {
-  const db = getDb();
-  if (!db) return [];
-  return db
-    .select({ title: activities.title, date: activities.startDate, role: activityParticipants.role, status: activityParticipants.status, certificate: activityParticipants.certificateIssued })
-    .from(activityParticipants)
-    .innerJoin(activities, eq(activities.id, activityParticipants.activityId))
-    .where(eq(activityParticipants.userId, id))
-    .limit(200);
-}
-
 /** What would really change, or an error when nothing would. */
 function changesOf(member: Member, fields: z.infer<typeof editableFields>, allowed: readonly RequestField[]) {
   const changes: requests.EditRequest["changes"] = {};
@@ -83,15 +70,6 @@ function leavesCouncil(member: Member, changes: requests.EditRequest["changes"])
   for (const key of ["localCouncil", "institution"] as const) if (changes[key]) next[key] = changes[key]!.to as string | null;
   return (["localCouncil", "institution"] as const).some((key) => changes[key] && councilFor(next[key])?.institute !== now.institute);
 }
-
-const MAGIC: Record<string, string> = { "application/pdf": "%PDF-", "image/png": "\x89PNG", "image/jpeg": "\xff\xd8\xff" };
-const evidenceFile = z.object({
-  name: z.string().trim().min(1).max(120),
-  data: z.string().max(MAX_EVIDENCE_CHARS, "Each file must be under 1.5 MB.").refine((d) => {
-    const m = /^data:(application\/pdf|image\/png|image\/jpeg);base64,([A-Za-z0-9+/]+=*)$/.exec(d);
-    return Boolean(m && Buffer.from(m[2].slice(0, 24), "base64").toString("latin1").startsWith(MAGIC[m[1]]));
-  }, "Evidence must be a PDF, PNG or JPEG file."),
-});
 
 export const councilMembersRouter = router({
   list: board.query(({ ctx }) => {
@@ -116,8 +94,8 @@ export const councilMembersRouter = router({
       photoUrl: member.profilePhotoUrl ?? null,
       joinedPortal: Boolean(member.passwordHash || member.loginMethod === "google"),
       card: card && { issued: card.issued, issuedAt: card.issuedAt, expiresAt: card.expiresAt },
-      certificates: accounts.getMemberDocuments(member.id).filter((d) => d.type !== "Membership Letter" && d.type !== "Membership Card"),
-      activities: await activityHistory(member.id),
+      // Disciplinary cases are confidential to the President, the Supervising Council and the panel.
+      record: await memberRecord(member, () => false),
       // Reasons stay with the National Office.
       statusHistory: accounts
         .listLifecycleCases({ limit: Number.MAX_SAFE_INTEGER })
@@ -125,6 +103,8 @@ export const councilMembersRouter = router({
         .map((c) => ({ id: c.id, action: c.action, status: c.status, requestedAt: c.requestedAt })),
     };
   }),
+
+  file: board.input(z.object({ userId, entryId: z.number().int().positive() })).query(({ ctx, input }) => recordFile(ownMember(ctx.user, input.userId).id, input.entryId)),
 
   requestEdit: board
     .input(z.object({ userId, fields: editableFields, reason: note.min(5, "Say why this should change.") }))
@@ -170,7 +150,7 @@ export const memberEditRequestsRouter = router({
       fields: editableFields,
       reason: note.min(5, "Say why this should change."),
       transfer: z.enum(["migration", "readmission"]).nullable(),
-      evidence: z.array(evidenceFile).max(MAX_EVIDENCE_FILES),
+      evidence: z.array(requests.evidenceFile).max(MAX_EVIDENCE_FILES),
     }))
     .mutation(async ({ ctx, input }) => {
       const { member } = ctx;

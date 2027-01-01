@@ -28,6 +28,7 @@ import type {
 } from "../../drizzle/schema";
 import { createHmac, randomBytes, timingSafeEqual } from "crypto";
 import {
+  accountTypeOf,
   isLocalPosition,
   OFFICIAL_POSITION_LABELS,
   OFFICIAL_POSITIONS,
@@ -1480,13 +1481,28 @@ export function countMembersByCouncil(): Map<string, number> {
 export const membersWithCouncil = () =>
   Array.from(usersById.values())
     .filter((u) => (u.role ?? "user") === "user")
-    .map((u) => ({ name: u.name ?? "", localCouncil: u.localCouncil ?? u.institution, joined: joinedAt(u) }));
+    .map((u) => ({ id: u.id, name: u.name ?? "", membershipId: u.membershipId, status: u.membershipStatus, localCouncil: u.localCouncil ?? u.institution, joined: joinedAt(u) }));
 
 /** Working accounts that hold a position in a local council or coordinator institute. */
 export const councilOfficialAccounts = () =>
   Array.from(usersById.values())
     .filter((u) => u.active !== false && isOfficialRole(u.role) && (isLocalPosition(u.officialPosition) || u.officialPosition === "ci-coordinator"))
     .map((u) => ({ name: u.name ?? "", position: OFFICIAL_POSITION_LABELS[u.officialPosition!], localCouncil: u.localCouncil ?? null }));
+
+/** Working national accounts, with the council each person comes from. */
+export const nationalOfficialAccounts = () =>
+  Array.from(usersById.values()).flatMap((u) => {
+    const type = accountTypeOf(u.officialPosition);
+    const group = { "national-eb": "Executive Board", "national-to": "Team of Officials", supco: "Supervising Council", "national-team": "Other" }[type?.id ?? ""];
+    return group && u.active !== false && isOfficialRole(u.role) && u.officialPosition !== "ci-coordinator"
+      ? [{ name: u.name ?? "", position: OFFICIAL_POSITION_LABELS[u.officialPosition!], group, localCouncil: u.localCouncil ?? u.institution ?? null }]
+      : [];
+  });
+
+export function findUserByMembershipId(membershipId: string): StoredUser | undefined {
+  const wanted = membershipId.trim().toUpperCase();
+  return wanted ? Array.from(usersById.values()).find((u) => u.membershipId?.toUpperCase() === wanted) : undefined;
+}
 
 export function allMembershipIds(): string[] {
   return Array.from(usersById.values()).flatMap((u) => u.membershipId ? [u.membershipId] : []);

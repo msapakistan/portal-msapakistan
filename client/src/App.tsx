@@ -64,6 +64,7 @@ import AdminHelpdesk from "./pages/AdminHelpdesk";
 import MemberHelp from "./pages/MemberHelp";
 import MemberReportConcern from "./pages/MemberReportConcern";
 import MemberFeedback from "./pages/MemberFeedback";
+import MyRecord from "./pages/MyRecord";
 import MemberNotices from "./pages/MemberNotices";
 import AdminMembers from "./pages/AdminMembers";
 import AdminInventory from "./pages/AdminInventory";
@@ -224,6 +225,11 @@ function Router() {
       <Route path={"/communications"}>
         <MemberLayout>
           <MemberCommunications />
+        </MemberLayout>
+      </Route>
+      <Route path={"/my-record"}>
+        <MemberLayout>
+          <MyRecord />
         </MemberLayout>
       </Route>
       <Route path={"/notices"}>

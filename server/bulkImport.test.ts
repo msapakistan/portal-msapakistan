@@ -82,8 +82,8 @@ describe("bulk import of other modules", () => {
       const plan = await planBulkImport(kind.id, text);
       expect(plan.error, kind.id).toBeNull();
       expect(plan.columns.every((c) => c.field), kind.id).toBe(true);
-      // An NRF needs its activity in the portal first.
-      expect(plan.rows[0].outcome, `${kind.id}: ${plan.rows[0].notes}`).toBe(kind.id === "nrf" ? "problem" : "create");
+      // An NRF needs its activity in the portal first, and a certificate its member.
+      expect(plan.rows[0].outcome, `${kind.id}: ${plan.rows[0].notes}`).toBe(["nrf", "memberRecords"].includes(kind.id) ? "problem" : "create");
     }
     expect(KIND_IDS).toEqual(expect.arrayContaining(["activities", "nef", "nrf"]));
   });

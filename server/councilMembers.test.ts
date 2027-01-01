@@ -43,7 +43,7 @@ describe("a local council's own members", () => {
     const { members, mayRequest } = await callerOf(president).admin.councilMembers.list();
     expect(members.map((m) => m.id)).toEqual([ours.id]);
     expect(mayRequest).toBe(true);
-    await expect(callerOf(president).admin.councilMembers.get({ userId: ours.id })).resolves.toMatchObject({ activities: [] });
+    await expect(callerOf(president).admin.councilMembers.get({ userId: ours.id })).resolves.toMatchObject({ record: { activities: [] } });
     await expect(callerOf(president).admin.councilMembers.get({ userId: theirs.id })).rejects.toMatchObject({ code: "NOT_FOUND" });
     // The same rule guards the card and letter downloads.
     expect(memberOfBoard(president, ours.id)?.id).toBe(ours.id);

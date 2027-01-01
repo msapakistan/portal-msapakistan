@@ -64,3 +64,33 @@ export function isNationalOfficial(user: { role?: string | null; officialPositio
   if (user?.role !== "official" || user.officialPosition === "ci-coordinator") return false;
   return ["national-team", "national-eb", "national-to", "supco"].includes(accountTypeOf(user.officialPosition)?.id ?? "");
 }
+
+/** Papers from the college, each with its date and version. */
+export const COUNCIL_DOCUMENTS = { noc: COUNCIL_EVENTS.noc, support: COUNCIL_EVENTS.support, recognised: COUNCIL_EVENTS.recognised, other: "Other document" } as const;
+export type CouncilDocumentType = keyof typeof COUNCIL_DOCUMENTS;
+
+/** A web address people can open; never javascript: or file:. */
+export const webLink = z.string().trim().max(1000).regex(/^https?:\/\/[^\s/]+\.[^\s]+$/i, "Paste the full link, starting with https://");
+
+export const councilDocumentInput = z.object({
+  type: z.enum(Object.keys(COUNCIL_DOCUMENTS) as [CouncilDocumentType, ...CouncilDocumentType[]]),
+  title: text(200),
+  /** The letter's own number. */
+  reference: text(100),
+  on: partialDate.nullable(),
+  /** Empty gives the next number for this type. */
+  version: z.number().int().min(1).max(999).nullable(),
+  link: webLink.nullable(),
+});
+export type CouncilDocumentInput = z.infer<typeof councilDocumentInput>;
+export type CouncilDocument = Omit<CouncilDocumentInput, "version"> & {
+  id: number;
+  version: number;
+  file: { key: string; name: string } | null;
+  addedBy: string;
+  addedAt: string;
+};
+
+/** Two spellings of one person's name: no titles, dots, capitals or extra spaces. */
+export const personKey = (name: string | null | undefined): string =>
+  (name ?? "").toLowerCase().replace(/[^a-z0-9\u00c0-\uffff ]/g, " ").replace(/^\s*(dr|mr|ms|mrs|miss)\s+/, "").replace(/\s+/g, " ").trim();

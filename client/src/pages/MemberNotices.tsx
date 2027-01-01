@@ -38,6 +38,11 @@ export default function MemberNotices() {
     markRead.mutate({ ids: unread });
   }, [office.data]);
   const formal = notices.data ?? [];
+  // A link from My Record names the notice after the #.
+  const loaded = Boolean(notices.data && office.data);
+  useEffect(() => {
+    if (loaded && /^#notice-\d+$/.test(window.location.hash)) document.querySelector(window.location.hash)?.scrollIntoView();
+  }, [loaded]);
   const general = office.data ?? [];
   return (
     <div className="mx-auto max-w-3xl space-y-6 px-4 py-8">
@@ -81,7 +86,7 @@ function Notice({ n }: { n: inferRouterOutputs<AppRouter>["member"]["notices"]["
   });
   const overdue = new Date(n.respondBy) < new Date();
   return (
-    <Card>
+    <Card id={`notice-${n.id}`} className="scroll-mt-24">
       <CardContent className="space-y-4 pt-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="font-semibold text-[#1B355E]">Show-cause notice {n.number}</p>

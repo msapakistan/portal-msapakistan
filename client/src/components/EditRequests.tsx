@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { FIELDS, showDate } from "@/components/MemberProfileSheet";
-import { readDataUrl, shrinkImage } from "@/lib/letterFiles";
+import { openDataUrl, readDataUrl, shrinkImage } from "@/lib/letterFiles";
 import { trpc } from "@/lib/trpc";
 
 // Requests to change a member's record: the member's own form and answers,
@@ -236,16 +236,7 @@ function QueueItem({ r }: { r: inferRouterOutputs<AppRouter>["admin"]["editReque
     onError,
   });
   const open = async (key: string) => {
-    const tab = window.open("", "_blank");
-    try {
-      const blob = await (await fetch(await utils.admin.editRequests.evidence.fetch({ id: r.id, key }))).blob();
-      const url = URL.createObjectURL(blob);
-      if (tab) tab.location.href = url;
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    } catch (e) {
-      tab?.close();
-      toast.error((e as Error).message);
-    }
+    try { await openDataUrl(() => utils.admin.editRequests.evidence.fetch({ id: r.id, key })); } catch (e) { toast.error((e as Error).message); }
   };
   return (
     <Card>

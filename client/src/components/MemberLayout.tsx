@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/sidebar";
 import { useIsMobile } from "@/hooks/useMobile";
 import {
+  Award,
   Bell,
   BookOpen,
   Briefcase,
@@ -63,6 +64,7 @@ const navItems: NavItem[] = [
   { icon: LayoutDashboard, label: "Dashboard", path: "/dashboard", module: null, audience: "everyone" },
   { icon: IdCard, label: "Membership Card", path: "/membership-card", module: "members", audience: "everyone" },
   { icon: FileText, label: "Membership Letter", path: "/membership-letter", module: null, audience: "everyone" },
+  { icon: Award, label: "My Record", path: "/my-record", module: null, audience: "everyone" },
   { icon: FileText, label: "My documents", path: "/documents", module: "documents", audience: "everyone" },
   { icon: FolderOpen, label: "Activities", path: "/activities", module: "activities", audience: "everyone" },
   { icon: Calendar, label: "Events", path: "/events", module: "events", audience: "everyone" },

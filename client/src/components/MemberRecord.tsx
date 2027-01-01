@@ -1,0 +1,170 @@
+import { useState } from "react";
+import { Link } from "wouter";
+import { ExternalLink, FileText, Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import type { inferRouterOutputs } from "@trpc/server";
+import { MAX_EVIDENCE_CHARS } from "@shared/councilAccess";
+import { showPartialDate } from "@shared/councilProfile";
+import { RECORD_KINDS, recordInput, type RecordKind } from "@shared/memberRecord";
+import type { AppRouter } from "../../../server/routers";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Section, showDate } from "@/components/MemberProfileSheet";
+import { openDataUrl, readDataUrl } from "@/lib/letterFiles";
+import { trpc } from "@/lib/trpc";
+
+type Full = inferRouterOutputs<AppRouter>["member"]["record"]["get"];
+export type RecordData = Omit<Full, "changes"> & { changes?: Full["changes"] };
+
+const OUTCOME: Record<string, string> = {
+  warning: "Written warning", withhold_certificates: "Certificates withheld", deny_opportunities: "Not eligible for opportunities for now", expulsion: "Membership terminated",
+  no_action: "Closed, no action taken", dismissed: "Closed, complaint dismissed",
+};
+const CHANGE: Record<string, string> = { suspend: "Membership suspended", terminate: "Membership terminated", reinstate: "Membership reinstated" };
+const ROLE: Record<string, string> = { coordinator: "Activity coordinator", committee: "Organizing committee" };
+const roleName = (role: string) => ROLE[role] ?? role.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+
+function Item({ title, under, side, children }: { title: string; under?: string; side?: string; children?: React.ReactNode }) {
+  return (
+    <li className="flex flex-wrap items-start justify-between gap-x-3 gap-y-0.5 text-sm">
+      <span className="min-w-0 flex-1 basis-48 break-words"><span className="font-semibold text-[#1B355E]">{title}</span>{under && <span className="block text-[#5D7086]">{under}</span>}{children}</span>
+      {side && <span className="shrink-0 text-xs text-[#5D7086]">{side}</span>}
+    </li>
+  );
+}
+
+const linkClass = "mt-0.5 inline-flex items-center gap-1 font-semibold text-[#106E5B] underline-offset-2 hover:underline";
+
+/**
+ * What a member has earned and held, and any case about them. `openFile` reads
+ * an attached file; `caseHref` is where a case's details are.
+ */
+export function RecordSections({ record, openFile, caseHref, own = false }: { record: RecordData; openFile: (entryId: number) => Promise<string>; caseHref?: (id: number) => string; own?: boolean }) {
+  const open = async (id: number) => {
+    try { await openDataUrl(() => openFile(id)); } catch (e) { toast.error((e as Error).message); }
+  };
+  const papers = (list: RecordData["certificates"], empty: string) => (list.length ? (
+    <ul className="space-y-2.5">
+      {list.map((c, i) => (
+        <Item key={i} title={c.title} under={[c.issuer, c.details].filter(Boolean).join(". ")} side={c.on ? showPartialDate(c.on) : undefined}>
+          {c.entryId !== null && <button type="button" className={linkClass} onClick={() => void open(c.entryId!)}><FileText className="h-3.5 w-3.5" aria-hidden /> Open</button>}
+          {c.entryId === null && c.url && <a href={c.url} target="_blank" rel="noopener noreferrer" className={linkClass}><ExternalLink className="h-3.5 w-3.5" aria-hidden /> Open</a>}
+        </Item>
+      ))}
+    </ul>
+  ) : <p className="text-sm text-[#5D7086]">{empty}</p>);
+  const cases = (list: RecordData["investigations"]) => list.map((c) => (
+    <Item key={c.id} title={c.outcome ? OUTCOME[c.outcome] ?? c.outcome : `Open: ${c.stage}`} under={`Case ${c.number}, notice sent ${showDate(c.issuedAt)}`}>
+      {caseHref && <Link href={caseHref(c.id)} className={linkClass}>See details</Link>}
+    </Item>
+  ));
+  const { investigations, actions, changes = [] } = record;
+  return (
+    <>
+      <Section title="Certificates">{papers(record.certificates, "None in the portal yet.")}</Section>
+      <Section title="Achievements">{papers(record.achievements, "None recorded yet.")}</Section>
+      <Section title="Positions held">
+        {record.positions.length ? <ul className="space-y-2.5">{record.positions.map((p, i) => <Item key={i} title={p.title} under={p.body} side={/^\d{4}-\d{2}-\d{2}$/.test(p.term) ? showPartialDate(p.term) : p.term} />)}</ul> : <p className="text-sm text-[#5D7086]">None recorded yet.</p>}
+      </Section>
+      <Section title="Activities">
+        {record.activities.length ? <ul className="space-y-2.5">{record.activities.map((a, i) => <Item key={i} title={a.title} under={roleName(a.role)} side={a.on ? showPartialDate(a.on) : undefined} />)}</ul> : <p className="text-sm text-[#5D7086]">None recorded yet.</p>}
+      </Section>
+      {(own || investigations.length > 0) && (
+        <Section title="Investigations">{investigations.length ? <ul className="space-y-2.5">{cases(investigations)}</ul> : <p className="text-sm text-[#5D7086]">None.</p>}</Section>
+      )}
+      {(own || actions.length + changes.length > 0) && (
+        <Section title="Disciplinary action and membership changes">
+          {actions.length + changes.length ? (
+            <ul className="space-y-2.5">{cases(actions)}{changes.map((c) => <Item key={`m${c.id}`} title={CHANGE[c.action] ?? c.action} side={showDate(c.on)} />)}</ul>
+          ) : <p className="text-sm text-[#5D7086]">None.</p>}
+        </Section>
+      )}
+    </>
+  );
+}
+
+/** One PDF or picture under 1.5 MB, as a data URL. */
+export function FilePick({ id, file, onPick }: { id: string; file: { name: string; data: string } | null; onPick: (f: { name: string; data: string } | null) => void }) {
+  return (
+    <div className="space-y-1">
+      <Input id={id} type="file" accept="application/pdf,image/png,image/jpeg" className="bg-white" onChange={async (e) => {
+        const picked = e.target.files?.[0];
+        if (!picked) return onPick(null);
+        try {
+          const data = await readDataUrl(picked);
+          if (data.length > MAX_EVIDENCE_CHARS) throw new Error("This file is too large. Use one under 1.5 MB.");
+          onPick({ name: picked.name.slice(-120), data });
+        } catch (err) {
+          e.target.value = "";
+          onPick(null);
+          toast.error((err as Error).message);
+        }
+      }} />
+      <p className="text-xs text-[#5D7086]">{file ? "Ready to save." : "PDF, PNG or JPEG, under 1.5 MB."}</p>
+    </div>
+  );
+}
+
+/** The record inside the National Office's member sheet, with adding and removing. */
+export function OfficialRecord({ userId, mayEdit }: { userId: number; mayEdit: boolean }) {
+  const utils = trpc.useUtils();
+  const query = trpc.admin.members.record.get.useQuery({ userId }, { retry: false });
+  const [adding, setAdding] = useState(false);
+  const remove = trpc.admin.members.record.remove.useMutation({ onSuccess: () => { toast.success("Removed."); void utils.admin.members.record.invalidate(); }, onError: (e) => toast.error(e.message) });
+  if (query.error) return <p className="text-sm text-red-700">{query.error.message}</p>;
+  if (!query.data) return <div className="h-32 animate-pulse rounded-lg bg-[#EEF3F2]" />;
+  const { added } = query.data;
+  return (
+    <>
+      {/* The sheet lists status changes itself. */}
+      <RecordSections record={{ ...query.data, changes: [] }} openFile={(entryId) => utils.admin.members.record.file.fetch({ userId, entryId })} caseHref={() => "/admin/disciplinary"} />
+      {mayEdit && (
+        <Section title="Add to this record">
+          {added.length > 0 && !adding && (
+            <ul className="mb-3 space-y-1 text-sm">
+              {added.map((e) => (
+                <li key={e.id} className="flex items-center justify-between gap-2"><span className="min-w-0 break-words text-[#1B355E]">{RECORD_KINDS[e.kind]}: {e.title}</span>
+                  <Button size="icon" variant="ghost" aria-label={`Remove ${e.title}`} disabled={remove.isPending} onClick={() => remove.mutate({ userId, entryId: e.id })}><Trash2 className="h-4 w-4 text-red-700" /></Button></li>
+              ))}
+            </ul>
+          )}
+          {adding ? <AddEntry userId={userId} onDone={() => setAdding(false)} /> : <Button size="sm" variant="outline" onClick={() => setAdding(true)}><Plus className="mr-1.5 h-4 w-4" aria-hidden /> Add a certificate, achievement or position</Button>}
+        </Section>
+      )}
+    </>
+  );
+}
+
+function AddEntry({ userId, onDone }: { userId: number; onDone: () => void }) {
+  const utils = trpc.useUtils();
+  const [draft, setDraft] = useState({ kind: "certificate" as RecordKind, title: "", issuer: "MSA-Pakistan", on: "", details: "", link: "" });
+  const [file, setFile] = useState<{ name: string; data: string } | null>(null);
+  const add = trpc.admin.members.record.add.useMutation({ onSuccess: () => { toast.success("Added to the record."); void utils.admin.members.record.invalidate(); onDone(); }, onError: (e) => toast.error(e.message) });
+  const set = (patch: Partial<typeof draft>) => setDraft((d) => ({ ...d, ...patch }));
+  const field = (key: "title" | "issuer" | "on" | "details" | "link", label: string, placeholder = "") => (
+    <div className="space-y-1"><Label htmlFor={`rec-${key}`}>{label}</Label><Input id={`rec-${key}`} value={draft[key]} placeholder={placeholder} onChange={(e) => set({ [key]: e.target.value })} /></div>
+  );
+  return (
+    <form className="space-y-3" onSubmit={(e) => {
+      e.preventDefault();
+      const checked = recordInput.safeParse({ ...draft, on: draft.on.trim() || null, link: draft.link.trim() || null });
+      if (!checked.success) return void toast.error(checked.error.issues[0].message);
+      add.mutate({ userId, entry: checked.data, file });
+    }}>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-1"><Label htmlFor="rec-kind">Kind</Label>
+          <select id="rec-kind" className="h-9 w-full rounded-md border border-input bg-white px-2 text-sm" value={draft.kind} onChange={(e) => set({ kind: e.target.value as RecordKind })}>{(Object.keys(RECORD_KINDS) as RecordKind[]).map((k) => <option key={k} value={k}>{RECORD_KINDS[k]}</option>)}</select></div>
+        {field("on", "Date", "2026-05-12 or 2026-05")}
+      </div>
+      {field("title", "Title")}
+      {field("issuer", draft.kind === "position" ? "Body, such as LC or Executive Board" : "Issued by")}
+      {field("details", "Details")}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-1"><Label htmlFor="rec-file">File</Label><FilePick id="rec-file" file={file} onPick={setFile} /></div>
+        {field("link", "Or a link", "https://")}
+      </div>
+      <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={onDone}>Cancel</Button><Button type="submit" disabled={add.isPending} className="bg-[#138A73] text-white hover:bg-[#106E5B]">{add.isPending ? "Saving…" : "Add"}</Button></div>
+    </form>
+  );
+}

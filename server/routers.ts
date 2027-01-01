@@ -29,6 +29,7 @@ import { TRPCError } from "@trpc/server";
 import * as db from "./db";
 import { sdk } from "./_core/sdk";
 import { MEMBERSHIP_ID_EXAMPLE, MEMBERSHIP_ID_FORMAT } from "@shared/localCouncils";
+import { adminMemberRecordRouter, myRecordRouter } from "./memberRecordRouter";
 import { adminEditRequestsRouter, councilMembersRouter, memberEditRequestsRouter } from "./councilMembersRouter";
 import { adminActivitiesRouter } from "./adminActivitiesRouter";
 import { bulkImportRouter, councilsRouter } from "./bulkImportRouter";
@@ -596,6 +597,7 @@ export const appRouter = router({
     feedback: memberFeedbackRouter,
     notices: memberNoticesRouter,
     editRequests: memberEditRequestsRouter,
+    record: myRecordRouter,
     officeNotices: memberOfficeNoticesRouter,
     reportConcern: reportConcernRouter,
     getProfile: protectedProcedure.query(async ({ ctx }) => {
@@ -1615,6 +1617,7 @@ export const appRouter = router({
     // ===== Member account reconciliation (Phase 2) =====
     members: router({
       directory: adminMemberDirectoryRouter,
+      record: adminMemberRecordRouter,
 
       /** Every member record, for the bulk editor. */
       bulkList: officialModuleProcedure("members").query(async () =>

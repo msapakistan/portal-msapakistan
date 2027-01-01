@@ -412,3 +412,11 @@ export function myNotices(userId: number) {
       outcome: c.status === "implemented" ? c.decision?.outcome ?? null : c.status === "dismissed" ? "dismissed" : null,
     }));
 }
+
+/** A member's own cases, from the day a notice was issued. Before that nobody has told the member. */
+export function memberCases(userId: number) {
+  return myNotices(userId).map(({ id, number, issuedAt, stage, outcome }) => ({ id, number, issuedAt, stage, outcome }));
+}
+
+/** The same cases, only those this official may open. */
+export const memberCasesFor = (a: Actor, userId: number) => memberCases(userId).filter((c) => canOpenCase(a, find(c.id)));

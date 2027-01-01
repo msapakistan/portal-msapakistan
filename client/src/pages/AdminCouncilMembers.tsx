@@ -7,6 +7,7 @@ import type { AppRouter } from "../../../server/routers";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { AccessDenied } from "@/components/AccessDenied";
 import { ChangeList, FieldInputs, StateBadge, useFieldDraft } from "@/components/EditRequests";
+import { RecordSections } from "@/components/MemberRecord";
 import { Rows, Section, showDate, statusTone } from "@/components/MemberProfileSheet";
 import { PageHeader } from "@/components/PageHeader";
 import { Badge } from "@/components/ui/badge";
@@ -123,6 +124,7 @@ export default function AdminCouncilMembers() {
 
 function Profile({ member, mayRequest }: { member: Member; mayRequest: boolean }) {
   const details = trpc.admin.councilMembers.get.useQuery({ userId: member.id }, { retry: false });
+  const utils = trpc.useUtils();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState("");
   const d = details.data;
@@ -164,16 +166,7 @@ function Profile({ member, mayRequest }: { member: Member; mayRequest: boolean }
       {details.error && <p className="text-sm text-red-700">{details.error.message}</p>}
       {d && (
         <>
-          <Section title="Certificates">
-            {d.certificates.length ? (
-              <ul className="space-y-1.5 text-sm">{d.certificates.map((c) => <li key={c.viewUrl} className="flex justify-between gap-3"><a href={c.downloadUrl ?? c.viewUrl} target="_blank" rel="noopener noreferrer" className="break-words text-[#106E5B] underline">{c.fileName}</a><span className="shrink-0 text-xs text-[#5D7086]">{c.type}</span></li>)}</ul>
-            ) : <p className="text-sm text-[#5D7086]">None in the portal yet.</p>}
-          </Section>
-          <Section title="Activity history">
-            {d.activities.length ? (
-              <ul className="space-y-1.5 text-sm text-[#1B355E]">{d.activities.map((a, i) => <li key={i} className="flex justify-between gap-3"><span className="break-words">{a.title}{a.certificate ? " (certificate issued)" : ""}</span><span className="shrink-0 text-xs text-[#5D7086]">{showDate(a.date)}</span></li>)}</ul>
-            ) : <p className="text-sm text-[#5D7086]">None recorded yet.</p>}
-          </Section>
+          <RecordSections record={d.record} openFile={(entryId) => utils.admin.councilMembers.file.fetch({ userId: member.id, entryId })} />
           {d.statusHistory.length > 0 && (
             <Section title="Membership history">
               <ul className="space-y-1 text-sm text-[#1B355E]">{d.statusHistory.map((c) => <li key={c.id}><span className="capitalize">{c.action}</span>: {c.status.replace(/_/g, " ")}, {showDate(c.requestedAt)}</li>)}</ul>

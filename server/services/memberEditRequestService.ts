@@ -5,8 +5,9 @@
  */
 import { randomUUID } from "crypto";
 import { eq, inArray } from "drizzle-orm";
+import { z } from "zod";
 import { portalSnapshots } from "../../drizzle/schema";
-import type { RequestField, RequestState, TransferReason } from "@shared/councilAccess";
+import { MAX_EVIDENCE_CHARS, type RequestField, type RequestState, type TransferReason } from "@shared/councilAccess";
 import { registerSnapshotStore } from "./snapshotStore";
 
 export type FieldValue = string | number | null;
@@ -66,6 +67,16 @@ export function moveRequest(id: number, from: RequestState[], patch: Partial<Pic
   save();
   return true;
 }
+
+const MAGIC: Record<string, string> = { "application/pdf": "%PDF-", "image/png": "\x89PNG", "image/jpeg": "\xff\xd8\xff" };
+/** A PDF or picture sent with a form, checked by its first bytes. */
+export const evidenceFile = z.object({
+  name: z.string().trim().min(1).max(120),
+  data: z.string().max(MAX_EVIDENCE_CHARS, "Each file must be under 1.5 MB.").refine((d) => {
+    const m = /^data:(application\/pdf|image\/png|image\/jpeg);base64,([A-Za-z0-9+/]+=*)$/.exec(d);
+    return Boolean(m && Buffer.from(m[2].slice(0, 24), "base64").toString("latin1").startsWith(MAGIC[m[1]]));
+  }, "The file must be a PDF, PNG or JPEG file."),
+});
 
 // Each evidence file is a row of its own, read only when someone opens it.
 const files = new Map<string, string>();

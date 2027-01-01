@@ -15,6 +15,7 @@ import { Label } from "@/components/ui/label";
 import { isNationalOfficial } from "@shared/councilProfile";
 import { pakistanDay } from "@shared/letterTerms";
 import { MEMBERSHIP_ID_EXAMPLE } from "@shared/localCouncils";
+import { OfficialRecord } from "./MemberRecord";
 import CardMediaEditor from "./CardMediaEditor";
 import { Crop, Mail, Pencil, Scale, Send } from "lucide-react";
 
@@ -147,6 +148,7 @@ function Profile({ member, councils, onNotice }: { member: DirectoryRow; council
               ...(d.card?.reissueRequested ? [["Re-issue", <Link key="q" href="/admin/cards" className="text-[#106E5B] underline">Waiting in the Card Queue</Link>] as [string, React.ReactNode]] : []),
             ]} />
           </Section>
+          <OfficialRecord userId={member.id} mayEdit={mayInvite} />
           {d.statusHistory.length > 0 && (
             <Section title="Status history">
               <ul className="space-y-1 text-sm text-[#1B355E]">

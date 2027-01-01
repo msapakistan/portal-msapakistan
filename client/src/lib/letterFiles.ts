@@ -52,3 +52,24 @@ export async function downloadFrom(url: string, name: string): Promise<void> {
   if (!res.ok) throw new Error((await res.text()).slice(0, 200) || "Could not download that file.");
   download(await res.blob(), res.headers.get("content-type") ?? "application/octet-stream", name);
 }
+
+/** The page's security policy refuses fetch() on data URLs, so the bytes are decoded here. */
+function blobOf(dataUrl: string): Blob {
+  const [head, body] = dataUrl.split(",", 2);
+  return new Blob([Uint8Array.from(atob(body), (c) => c.charCodeAt(0))], { type: /^data:([^;]+)/.exec(head)?.[1] });
+}
+
+/** Opens a PDF or picture the server sends as a data URL. The tab opens at once, so it isn't blocked as a pop-up. */
+export async function openDataUrl(read: () => Promise<string>): Promise<void> {
+  const tab = window.open("", "_blank");
+  try {
+    const blob = blobOf(await read());
+    if (!tab) return download(blob, blob.type, `document.${blob.type.split("/")[1]}`);
+    const url = URL.createObjectURL(blob);
+    tab.location.href = url;
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  } catch (e) {
+    tab?.close();
+    throw e;
+  }
+}

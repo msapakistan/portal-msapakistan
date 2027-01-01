@@ -42,7 +42,8 @@ export default function AdminMembers() {
   const [access, setAccess] = useState("all");
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<Set<number>>(new Set());
-  const [openId, setOpenId] = useState<number | null>(null);
+  // The council page links to ?member=ID.
+  const [openId, setOpenId] = useState<number | null>(() => Number(new URLSearchParams(window.location.search).get("member")) || null);
   const [recipients, setRecipients] = useState<NoticeRecipient[] | null>(null);
 
   const rows = useMemo(() => [...(list.data ?? [])].sort((a, b) => (a.name ?? "").localeCompare(b.name ?? "")), [list.data]);

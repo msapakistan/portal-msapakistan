@@ -13,12 +13,15 @@ import { getDb } from "../db";
 import { parseDate, parseTable } from "./memberImport";
 import { ACTIVITY_LEVELS, ACTIVITY_MODES, ACTIVITY_STATUSES as ACTIVITY_STATUS, COMMITTEE_IDS as COMMITTEES } from "@shared/activities";
 import { NATIONAL_GROUPS, type NationalGroup, type NationalOfficialInput } from "@shared/nationalOfficials";
-import { COUNCIL_EVENTS, COUNCIL_STATUS, type CouncilEvent, type CouncilStatus } from "@shared/councilProfile";
-import { councilFor, councilProfile, listCouncils, saveCouncilRecords, saveCouncils, withRecord, type CouncilRecord } from "./localCouncilService";
+import { COUNCIL_DOCUMENTS, COUNCIL_EVENTS, COUNCIL_STATUS, webLink, type CouncilDocumentType, type CouncilEvent, type CouncilStatus } from "@shared/councilProfile";
+import { RECORD_KINDS, type RecordInput, type RecordKind } from "@shared/memberRecord";
+import { findUserByMembershipId } from "./memberAccountService";
+import { addEntries, hasEntry } from "./memberRecordService";
+import { addCouncilDocument, councilFor, councilProfile, hasDocumentLink, listCouncils, saveCouncilRecords, saveCouncils, withRecord, type CouncilRecord } from "./localCouncilService";
 import { addNationalOfficials, fillsCouncil, hasNationalOfficial, officialKey } from "./nationalOfficialService";
 
 /** "day or month" also takes May 2023, and then sets monthOnly on the row. */
-type FieldType = "text" | "long" | "date" | "day or month" | "number" | "list" | readonly string[];
+type FieldType = "text" | "link" | "long" | "date" | "day or month" | "number" | "list" | readonly string[];
 type Field = {
   key: string;
   label: string;
@@ -116,6 +119,8 @@ type Kind = {
 
 const COUNCIL_RECORDS = { status: "Status", location: "Location", firstMember: "First member", official: "Official" } as const;
 
+const documentType = (event: CouncilEvent): CouncilDocumentType => (event in COUNCIL_DOCUMENTS ? (event as CouncilDocumentType) : "other");
+
 /** 12/05/2023 and 2023-05-12 give a day; 2023-05 and May 2023 give a month. */
 function readPartialDate(value: Value): string | null | undefined {
   const text = String(value ?? "").trim();
@@ -164,6 +169,12 @@ const nationalOfficial = (v: Values): NationalOfficialInput => ({
   note: String(v.note ?? "").slice(0, 500),
 });
 
+const recordEntry = (v: Values): RecordInput & { userId: number } => ({
+  userId: v.userId as number,
+  kind: (Object.keys(RECORD_KINDS) as RecordKind[]).find((k) => RECORD_KINDS[k] === v.kind)!,
+  title: String(v.title).trim(), issuer: String(v.issuer ?? "").trim(), on: readPartialDate(v.on) ?? null, details: String(v.details ?? "").slice(0, 1000), link: v.link as string | null,
+});
+
 const titleKey = (v: Values) => `${norm(v.title)}|${day(v.startDate)}`;
 
 export const KINDS = {
@@ -197,7 +208,7 @@ export const KINDS = {
   },
   councilHistory: {
     label: "Local council history",
-    hint: "One row per fact: a council's status, a key date or one official of a term. For Status and Location, write the value under Details. For an official, Details is the position.",
+    hint: "One row per fact: a council's status, a key date or one official of a term. For Status and Location, write the value under Details. For an official, Details is the position. Put a link to the NOC or letter under Link, and it is also listed under the council's documents.",
     fields: [
       { ...council, required: true },
       { key: "record", label: "Record", type: [...Object.values(COUNCIL_RECORDS), ...Object.values(COUNCIL_EVENTS)], required: true, example: "Official" },
@@ -205,6 +216,9 @@ export const KINDS = {
       { key: "term", label: "Term", type: "text", example: "2025-26" },
       { key: "name", label: "Name", type: "text", example: "Ayesha Khan", also: ["fullname", "official"] },
       { key: "details", label: "Details", type: "text", example: "President", also: ["position", "note", "notes", "value"] },
+      { key: "link", label: "Link", type: "link", example: "", also: ["url", "document", "documentlink", "file"] },
+      { key: "version", label: "Version", type: "number", example: "", also: ["ver"] },
+      { key: "reference", label: "Letter number", type: "text", example: "", also: ["reference", "letterno", "ref"] },
     ],
     key: (v) => Object.values(v).map(norm).join("|"),
     rowTitle: (v) => [v.localCouncil, v.record, v.name].filter(Boolean).join(", "),
@@ -218,14 +232,30 @@ export const KINDS = {
         if (typeof record === "string") return { problem: record };
         const before = profiles.get(found.institute) ?? councilProfile(found.institute);
         const after = withRecord(before, record);
-        if (after === before) return { exists: "Already in the portal; not changed" };
+        const link = v.link as string | null;
+        if (link && record.kind !== "event") return { problem: "A link belongs on a NOC, a letter or another event" };
+        if (v.version === 0) return { problem: "Versions start at 1" };
+        const paper = link !== null && record.kind === "event" && !hasDocumentLink(found.institute, documentType(record.event), link);
+        if (after === before && !paper) return { exists: "Already in the portal; not changed" };
         profiles.set(found.institute, after);
         v.institute = found.institute;
         v.parsed = record as unknown as Value;
+        v.paper = paper ? 1 : 0;
         return { update: record.kind !== "official" && record.kind !== "event" };
       };
     },
-    save: (rows) => saveCouncilRecords(rows.map((v) => ({ institute: v.institute as string, record: v.parsed as unknown as CouncilRecord }))),
+    save: (rows) => {
+      saveCouncilRecords(rows.map((v) => ({ institute: v.institute as string, record: v.parsed as unknown as CouncilRecord })));
+      for (const v of rows) {
+        const record = v.parsed as unknown as CouncilRecord;
+        if (!v.paper || record.kind !== "event") continue;
+        const type = documentType(record.event);
+        if (hasDocumentLink(v.institute as string, type, v.link as string)) continue;
+        addCouncilDocument(v.institute as string, {
+          type, title: record.note.slice(0, 200), reference: String(v.reference ?? "").slice(0, 100), on: record.on, version: v.version as number | null, link: v.link as string,
+        }, null, "Bulk import");
+      }
+    },
   },
   nationalOfficials: {
     label: "National officials",
@@ -243,6 +273,30 @@ export const KINDS = {
     existing: async () => ({ find: (v) => (hasNationalOfficial(nationalOfficial(v)) && !fillsCouncil(nationalOfficial(v)) ? "Already in the portal; not changed" : undefined) }),
     check: () => (v) => (String(v.term).length > 20 || String(v.position).length > 150 ? { problem: "The term or position is too long" } : { update: fillsCouncil(nationalOfficial(v)) }),
     save: (rows) => addNationalOfficials(rows.map(nationalOfficial)),
+  },
+  memberRecords: {
+    label: "Member certificates and achievements",
+    hint: "One row per certificate, achievement or position, found by membership ID. Members see it under My Record.",
+    fields: [
+      { key: "membershipId", label: "Membership ID", type: "text", required: true, example: "MSAP-F2-0000/2026", also: ["id", "memberid", "msapid"] },
+      { key: "kind", label: "Kind", type: Object.values(RECORD_KINDS), required: true, example: "Certificate", also: ["type"] },
+      { key: "title", label: "Title", type: "text", required: true, example: "Basic life support", also: ["name", "certificate", "achievement", "position"] },
+      { key: "issuer", label: "Issued by", type: "text", example: "MSA-Pakistan", also: ["issuer", "organisation", "organization", "body"] },
+      { key: "on", label: "Date", type: "text", example: "12/05/2026", also: ["on", "issuedon"] },
+      { key: "details", label: "Details", type: "long", example: "", also: ["note", "notes", "description"] },
+      { key: "link", label: "Link", type: "link", example: "", also: ["url", "file"] },
+    ],
+    key: (v) => [v.membershipId, v.kind, v.title, v.issuer, v.on].map(norm).join("|"),
+    rowTitle: (v) => [v.title, v.membershipId].filter(Boolean).join(", "),
+    existing: async () => ({ find: () => undefined }),
+    check: () => (v) => {
+      const member = findUserByMembershipId(v.membershipId as string);
+      if (!member) return { problem: `No member has the ID ${v.membershipId}` };
+      if (readPartialDate(v.on) === undefined) return { problem: "Write the date like 12/05/2023, or May 2023 for a month" };
+      v.userId = member.id;
+      return hasEntry(recordEntry(v)) ? { exists: "Already on the member's record" } : { note: member.name ?? undefined };
+    },
+    save: (rows) => void addEntries(rows.map((v) => ({ ...recordEntry(v), file: null, addedBy: "Bulk import" }))),
   },
   activities: {
     label: "Activities",
@@ -373,6 +427,7 @@ function read(field: Field, raw: string | undefined): { value: Value; problem?: 
   const { type } = field;
   if (type === "long") return { value: text.slice(0, 20_000) };
   if (type === "text") return text.length > 255 ? { value: null, problem: `${field.label} is longer than 255 letters` } : { value: text };
+  if (type === "link") return webLink.safeParse(text).success ? { value: text } : { value: null, problem: `${field.label}: paste the full link, starting with https://` };
   if (type === "list") return { value: text.split(/[,;|]/).map((s) => s.trim()).filter(Boolean) };
   if (type === "date") {
     const date = parseDate(text);
