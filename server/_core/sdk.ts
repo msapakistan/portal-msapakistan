@@ -322,11 +322,15 @@ class SDKServer {
       throw ForbiddenError("Session has been revoked");
     }
 
-    await db.upsertUser({
-      openId: user.openId,
-      email: user.email || `${user.openId}@msap.local`,
-      lastSignedIn: signedInAt,
-    });
+    // Saving a member record compares the whole member list, so note the visit
+    // at most every 15 minutes and not with every request.
+    if (signedInAt.getTime() - (user.lastSignedIn?.getTime() ?? 0) > 15 * 60_000) {
+      await db.upsertUser({
+        openId: user.openId,
+        email: user.email || `${user.openId}@msap.local`,
+        lastSignedIn: signedInAt,
+      });
+    }
 
     return user;
   }

@@ -41,28 +41,14 @@ export function StatCard({
 
   return (
     <Wrapper {...wrapperProps}>
-      <Card
-        className={`overflow-hidden transition-all ${
-          onClick
-            ? "hover:-translate-y-0.5 hover:shadow-md hover:border-[#A8D8CD] cursor-pointer"
-            : ""
-        }`}
-      >
-        <CardContent className="p-4">
-          <div className="flex items-center justify-between">
-            <div
-              className={`flex h-9 w-9 items-center justify-center rounded-lg ${iconColor}`}
-            >
-              {icon}
-            </div>
-            <span className="text-2xl font-bold text-[#1B355E]">{value}</span>
+      <Card className={`h-full py-0 transition-all ${onClick ? "cursor-pointer hover:-translate-y-0.5 hover:border-[#A8D8CD] hover:shadow-md" : ""}`}>
+        <CardContent className="flex h-full items-start justify-between gap-3 p-4">
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-[#5D7086]">{label}</p>
+            <p className={`mt-1 font-bold text-[#1B355E] ${String(value).length > 8 ? "break-words text-base leading-6" : "text-2xl leading-8"}`}>{value}</p>
+            {detail && <p className="mt-0.5 line-clamp-2 text-xs text-[#5D7086]">{detail}</p>}
           </div>
-          <p className="mt-2 text-xs font-medium text-[#66788D]">{label}</p>
-          {detail && (
-            <p className="mt-0.5 text-[11px] text-[#8A9BAE] line-clamp-1">
-              {detail}
-            </p>
-          )}
+          <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${iconColor}`}>{icon}</div>
         </CardContent>
       </Card>
     </Wrapper>

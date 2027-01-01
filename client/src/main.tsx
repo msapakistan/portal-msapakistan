@@ -10,6 +10,15 @@ import "./index.css";
 
 installErrorReporting();
 
+// After an update the files of the previous version are gone: load the new version once.
+window.addEventListener("vite:preloadError", (event) => {
+  const last = Number(sessionStorage.getItem("msap-reloaded") ?? 0);
+  if (Date.now() - last < 30_000) return;
+  event.preventDefault();
+  sessionStorage.setItem("msap-reloaded", String(Date.now()));
+  window.location.reload();
+});
+
 const queryClient = new QueryClient();
 
 /** The server logs errors it answered itself; report the requests that never got a proper answer. */

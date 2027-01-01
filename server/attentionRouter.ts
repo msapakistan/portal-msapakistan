@@ -10,8 +10,18 @@ import * as feedback from "./services/feedbackService";
 import * as disciplinary from "./services/disciplinaryService";
 import * as assets from "./services/assetsService";
 import * as safeguarding from "./services/safeguardingService";
-import { waitingApplications } from "./services/opportunityService";
+import { listOpportunities, waitingApplications } from "./services/opportunityService";
 import { isModuleEnabled } from "./config/modulePermissionService";
+import { isCouncilBoard } from "@shared/councilAccess";
+import { isNationalOfficial } from "@shared/councilProfile";
+import { pakistanDay } from "@shared/letterTerms";
+import { acceptsApplications } from "@shared/opportunities";
+import { letterTermFor } from "./services/letterDesignService";
+import { councilFor, councilTest, listCouncils } from "./services/localCouncilService";
+import { requestsWhere } from "./services/memberEditRequestService";
+import { listNationalOfficials } from "./services/nationalOfficialService";
+import { delegationOf, openAssembly } from "./services/ngaDelegationService";
+import { officialAccess } from "./config/modulePermissionService";
 import * as db from "./db";
 
 export type AttentionItem = {
@@ -23,7 +33,31 @@ export type AttentionItem = {
   urgent?: boolean;
 };
 
+export type HomeNumber = { label: string; value: number; path: string };
+
 export const attentionRouter = router({
+  /** A few numbers for the home page: a board's own council, or the whole association for national officials. */
+  numbers: officialProcedure.query(({ ctx: { user } }): HomeNumber[] => {
+    const council = isCouncilBoard(user) ? councilFor(user.localCouncil) : null;
+    if (council) {
+      const ours = councilTest(council.institute);
+      const members = memberAccounts.membersWithCouncil().filter((m) => ours(m.localCouncil));
+      const numbers = [
+        { label: "Members in your council", value: members.length, path: "/admin/council-members" },
+        { label: "Active members", value: members.filter((m) => m.status === "Active").length, path: "/admin/council-members" },
+        { label: "Changes waiting for an answer", value: requestsWhere((r) => r.council === council.institute && (r.state === "member" || r.state === "office")).length, path: "/admin/council-members" },
+      ];
+      return openAssembly() ? [...numbers, { label: "Voting delegates sent", value: delegationOf(council.institute)?.userIds.length ?? 0, path: "/admin/delegation" }] : numbers;
+    }
+    if (!isNationalOfficial(user)) return [];
+    const term = letterTermFor(new Date()).name.replace("/", "-"), today = pakistanDay(new Date());
+    return [
+      ...(officialAccess(user, "members").level !== "none" ? [{ label: "Active members", value: memberAccounts.membersWithCouncil().filter((m) => m.status === "Active").length, path: "/admin/members" }] : []),
+      { label: "Local councils", value: listCouncils().length, path: "/admin/councils" },
+      { label: `National officials, ${term}`, value: listNationalOfficials().filter((o) => o.term === term).length, path: "/admin/national-officials" },
+      ...(isModuleEnabled("recruitment") && officialAccess(user, "recruitment").level !== "none" ? [{ label: "Open opportunities", value: listOpportunities().filter((o) => acceptsApplications(o, today)).length, path: "/admin/opportunities" }] : []),
+    ];
+  }),
   list: officialProcedure.query(async ({ ctx }) => {
     const user = ctx.user;
     const items: AttentionItem[] = [];

@@ -76,7 +76,8 @@ import {
   Table2,
   FileSpreadsheet,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, Suspense } from "react";
+import { PageLoading } from "@/components/PageLoading";
 import { useLocation } from "wouter";
 
 type NavItem = {
@@ -596,7 +597,7 @@ export default function OfficialLayout({
               {activeNavItem && readOnlyLevel(user, activeNavItem.module) && (
                 <p role="status" className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">You can read this page, but not change anything on it.</p>
               )}
-              {children}
+              <Suspense fallback={<PageLoading />}>{children}</Suspense>
             </>
           )}
         </main>

@@ -59,10 +59,14 @@ export function serveStatic(app: Express) {
     log.error({ distPath }, "Build directory not found — build the client first");
   }
 
-  app.use(express.static(distPath));
+  // Built files carry a hash in their name, so a browser may keep them. The page itself is checked each time.
+  app.use("/assets", express.static(path.join(distPath, "assets"), { immutable: true, maxAge: "1y" }), (_req, res) => {
+    res.status(404).end();
+  });
+  app.use(express.static(distPath, { setHeaders: (res, file) => { if (file.endsWith(".html")) res.setHeader("Cache-Control", "no-cache"); } }));
 
   // fall through to index.html if the file doesn't exist
   app.use("*", (_req, res) => {
-    res.sendFile(path.resolve(distPath, "index.html"));
+    res.sendFile(path.resolve(distPath, "index.html"), { headers: { "Cache-Control": "no-cache" } });
   });
 }

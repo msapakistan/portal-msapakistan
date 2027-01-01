@@ -412,15 +412,21 @@ export default function OfficialsManagement() {
 
       {/* Officials list */}
       <div className="mt-8">
-        <div className="mb-4 flex items-center justify-between">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 text-lg font-extrabold tracking-tight text-[#1B355E]">
             <Users className="h-5 w-5 text-[#106E5B]" />
-            Officials ({items.length})
+            Officials with a portal account ({items.length})
           </h2>
+          <Link href="/admin/national-officials" className="text-sm font-semibold text-[#106E5B] underline">Officials of every term</Link>
         </div>
 
         {officials.isLoading ? (
           <p className="py-8 text-center text-sm text-[#8A9BAE]">Loading…</p>
+        ) : officials.error ? (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-white p-4 text-sm text-red-700">
+            The list could not be loaded: {officials.error.message}
+            <Button variant="outline" onClick={() => officials.refetch()}>Try again</Button>
+          </div>
         ) : items.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-[#B9CBC6] bg-white/70 p-10 text-center">
             <UserCog className="mx-auto h-10 w-10 text-[#B9C6D0]" />

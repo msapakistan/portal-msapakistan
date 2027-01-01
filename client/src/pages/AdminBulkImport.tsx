@@ -51,7 +51,12 @@ export default function AdminBulkImport() {
         </div>
       </div>
 
-      {data && !data.enabled && <p className="rounded-xl border border-[#D9E4E1] bg-[#F6F9F8] p-4 text-sm text-[#1B355E]">Turn bulk import on to add a list, and off again when you are done.</p>}
+      {data && !data.enabled && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#D9E4E1] bg-[#F6F9F8] p-4 text-sm text-[#1B355E]">
+          <p>Bulk import stays off until you need it, so no list is added by mistake. It stays on until you turn it off.</p>
+          <Button disabled={settings.isPending} onClick={() => settings.mutate({ importEnabled: true })}>Turn on bulk import</Button>
+        </div>
+      )}
 
       {data?.enabled && (
         <div>

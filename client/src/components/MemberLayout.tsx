@@ -51,7 +51,8 @@ import {
   Users,
   Vote,
 } from "lucide-react";
-import { CSSProperties, useEffect, useRef, useState } from "react";
+import { CSSProperties, useEffect, useRef, useState, Suspense } from "react";
+import { PageLoading } from "@/components/PageLoading";
 import { useLocation } from "wouter";
 import { DashboardLayoutSkeleton } from "./DashboardLayoutSkeleton";
 import { canSeeMemberPage, hiddenReason, type Audience } from "@/lib/memberNav";
@@ -347,7 +348,7 @@ function MemberLayoutContent({ children, setSidebarWidth }: MemberLayoutContentP
               <p className="mt-2 text-sm text-[#66788D]">{blockedReason}</p>
               <a href="/dashboard" className="mt-4 inline-block text-sm font-semibold text-[#138A73] hover:underline">Back to your dashboard</a>
             </div>
-          ) : children}
+          ) : <Suspense fallback={<PageLoading />}>{children}</Suspense>}
         </main>
       </SidebarInset>
     </>
