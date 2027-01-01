@@ -6,6 +6,7 @@ import {
   isOfficialRole,
   positionLabelOf,
 } from "@/_core/access";
+import { canEditLetter } from "@shared/letterAccess";
 import { MSAPLogo } from "@/components/MSAPLogo";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -78,6 +79,8 @@ type NavItem = {
   label: string;
   path: string;
   icon: typeof LayoutDashboard;
+  /** Extra rule on top of the module check. */
+  show?: (user: Parameters<typeof canEditLetter>[0]) => boolean;
 };
 
 /**
@@ -122,6 +125,7 @@ const NAV_GROUPS: NavGroup[] = [
       { module: null, label: "Home", path: "/official", icon: LayoutDashboard },
       { module: "dashboard", label: "Dashboard", path: "/admin/dashboard", icon: BarChart3 },
       { module: "cards", label: "Card Queue", path: "/admin/cards", icon: IdCard },
+      { module: null, label: "Membership Letter", path: "/admin/letter", icon: FileText, show: canEditLetter },
       { module: "members", label: "Members Directory", path: "/admin/members", icon: Contact },
       { module: "members", label: "Membership Applications", path: "/admin/membership-applications", icon: Users },
     ],
@@ -242,7 +246,8 @@ export default function OfficialLayout({
             (user.role === "superadmin" && item.path === "/admin/module-permissions") ||
             ((user.role === "superadmin" || !SUPER_ADMIN_ONLY_PATHS.has(item.path)) &&
               (!item.module || moduleAccess.isModuleEnabled(item.module)) &&
-              (!item.module || canAccessModule(user, item.module)))
+              (!item.module || canAccessModule(user, item.module)) &&
+              (!item.show || item.show(user)))
         ),
       })).filter((group) => group.items.length > 0)
     : [];

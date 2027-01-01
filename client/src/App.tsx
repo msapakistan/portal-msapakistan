@@ -10,6 +10,7 @@ import Home from "./pages/Home";
 import MemberDashboard from "./pages/MemberDashboard";
 import AdminDashboard from "./pages/AdminDashboard";
 import AdminCardQueue from "./pages/AdminCardQueue";
+import AdminLetter from "./pages/AdminLetter";
 import AdminConfig from "./pages/AdminConfig";
 import AdminFeatureFlags from "./pages/AdminFeatureFlags";
 import AdminAudit from "./pages/AdminAudit";
@@ -267,6 +268,11 @@ function Router() {
       <Route path={"/admin/cards"}>
         <OfficialLayout>
           <AdminCardQueue />
+        </OfficialLayout>
+      </Route>
+      <Route path={"/admin/letter"}>
+        <OfficialLayout>
+          <AdminLetter />
         </OfficialLayout>
       </Route>
       <Route path={"/admin/members"}>

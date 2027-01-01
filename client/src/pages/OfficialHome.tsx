@@ -1,5 +1,6 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import { canAccessModule, isOfficialRole, positionLabelOf, type OfficialModule } from "@/_core/access";
+import { canEditLetter } from "@shared/letterAccess";
 import { trpc } from "@/lib/trpc";
 import { useEffect } from "react";
 import {
@@ -60,6 +61,7 @@ const CARD_GROUPS: CardGroup[] = [
       { module: "members", title: "Members Directory", description: "Find, open and edit members, and send them notices", path: "/admin/members", icon: Contact, accent: "from-[#106E5B] to-[#138A73]" },
       { module: "members", title: "Membership Applications", description: "Review and approve people applying to join", path: "/admin/membership-applications", icon: Users, accent: "from-[#106E5B] to-[#138A73]" },
       { module: "cards", title: "Card Queue", description: "Approve member signatures and card re-issues", path: "/admin/cards", icon: IdCard, accent: "from-[#106E5B] to-[#138A73]" },
+      { module: null, title: "Membership Letter", description: "Change the officials, signatures, text and design each term", path: "/admin/letter", icon: FileText, accent: "from-[#106E5B] to-[#138A73]", show: canEditLetter },
       { module: "members", title: "Helpdesk", description: "Answer members' help requests", path: "/admin/helpdesk", icon: LifeBuoy, accent: "from-sky-500 to-sky-600" },
       { module: "members", title: "Feedback", description: "Read and respond to member feedback", path: "/admin/feedback", icon: MessageSquare, accent: "from-sky-500 to-sky-600" },
       { module: "lifecycle", title: "Membership Lifecycle", description: "Suspend, terminate or reinstate memberships", path: "/admin/lifecycle", icon: Scale, accent: "from-[#8C3A2E] to-[#A9523F]" },

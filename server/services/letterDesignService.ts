@@ -1,0 +1,161 @@
+/**
+ * Saved design of the membership letter: the live version, earlier versions,
+ * and the pictures and fonts they use. Signatures and stamps live only here
+ * (in the database), never in the public repository.
+ */
+import { createHash } from "crypto";
+import PDFDocument from "pdfkit";
+import { DEFAULT_LETTER_DESIGN, LETTER_FILE_FORMAT, letterAssetIds, type LetterDesign } from "@shared/letterDesign";
+import { registerSnapshotStore } from "./snapshotStore";
+
+export class LetterDesignError extends Error {}
+
+type Version = { id: number; savedAt: string; savedBy: string; design: LetterDesign };
+type State = { nextId: number; versions: Version[] };
+type Asset = { dataUrl: string; addedAt: string };
+
+const KEEP_VERSIONS = 15;
+/** Uploads that were never saved into a design are dropped after a day. */
+const UNUSED_ASSET_MS = 24 * 60 * 60 * 1000;
+const MAX_ASSET_CHARS = 4_000_000;
+const MAX_PIXELS = 12_000_000;
+
+const initial = (): State => ({ nextId: 1, versions: [] });
+let state = initial();
+let assets: Record<string, Asset> = {};
+
+const save = registerSnapshotStore(
+  "letter-design",
+  () => state,
+  (saved: Partial<State>) => { state = { ...initial(), ...saved }; }
+);
+// Apart from the designs, so changing a word doesn't rewrite every picture.
+const saveAssets = registerSnapshotStore(
+  "letter-design-assets",
+  () => assets,
+  (saved: Record<string, Asset> | null) => { assets = saved ?? {}; }
+);
+
+export function resetLetterDesignForTests(): void {
+  state = initial();
+  assets = {};
+}
+
+/** The design members' letters use; null until one has been saved. */
+export function savedLetterDesign(): LetterDesign | null {
+  return state.versions[0]?.design ?? null;
+}
+
+export function letterDesignForEditing() {
+  return {
+    design: savedLetterDesign() ?? DEFAULT_LETTER_DESIGN,
+    saved: state.versions.length > 0,
+    versions: state.versions.map(({ id, savedAt, savedBy, design }) => ({ id, savedAt, savedBy, term: design.term })),
+  };
+}
+
+export function letterVersion(id: number): LetterDesign | null {
+  return state.versions.find((v) => v.id === id)?.design ?? null;
+}
+
+export function letterAssetUrl(id: string): string | null {
+  return Object.hasOwn(assets, id) ? assets[id].dataUrl : null;
+}
+
+export function letterAssetBuffer(id: string | null): Buffer | null {
+  const url = id ? letterAssetUrl(id) : null;
+  return url ? Buffer.from(url.slice(url.indexOf(",") + 1), "base64") : null;
+}
+
+function pixelsOf(buf: Buffer): number {
+  if (buf.subarray(1, 4).toString("latin1") === "PNG") return buf.readUInt32BE(16) * buf.readUInt32BE(20);
+  // JPEG: the size is in the first start-of-frame marker.
+  for (let i = 2; i + 9 < buf.length && buf[i] === 0xff; i += 2 + buf.readUInt16BE(i + 2)) {
+    const marker = buf[i + 1];
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+      return buf.readUInt16BE(i + 5) * buf.readUInt16BE(i + 7);
+    }
+  }
+  return Infinity;
+}
+
+/** Store a picture or font after checking that a letter can really use it. */
+export function addLetterAsset(dataUrl: string, kind: "image" | "font"): string {
+  const pattern = kind === "image" ? /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+=*$/ : /^data:[\w./+-]*;base64,[A-Za-z0-9+/]+=*$/;
+  if (dataUrl.length > MAX_ASSET_CHARS) throw new LetterDesignError("That file is too large. Please use one under 3 MB.");
+  if (!pattern.test(dataUrl)) {
+    throw new LetterDesignError(kind === "image" ? "Please use a PNG or JPEG picture." : "Please use a TTF or OTF font file.");
+  }
+  const buf = Buffer.from(dataUrl.slice(dataUrl.indexOf(",") + 1), "base64");
+  try {
+    const doc = new PDFDocument();
+    if (kind === "image") {
+      if (pixelsOf(buf) > MAX_PIXELS) throw new Error("too many pixels");
+      doc.image(buf, 0, 0, { width: 10 });
+    } else {
+      doc.font(buf).text("Aa");
+    }
+  } catch {
+    throw new LetterDesignError(kind === "image" ? "That picture can't be used. Try saving it again as PNG." : "That font file can't be used.");
+  }
+  const id = createHash("sha256").update(dataUrl).digest("hex").slice(0, 32);
+  if (!Object.hasOwn(assets, id)) {
+    assets[id] = { dataUrl, addedAt: new Date().toISOString() };
+    saveAssets();
+  }
+  return id;
+}
+
+function requireAssets(design: LetterDesign): void {
+  if (letterAssetIds(design).some((id) => !letterAssetUrl(id))) {
+    throw new LetterDesignError("A picture or font in this design is missing. Please upload it again.");
+  }
+}
+
+export function saveLetterDesign(design: LetterDesign, savedBy: string): void {
+  requireAssets(design);
+  state.versions = [
+    { id: state.nextId++, savedAt: new Date().toISOString(), savedBy, design },
+    ...state.versions,
+  ].slice(0, KEEP_VERSIONS);
+  save();
+
+  const used = new Set(state.versions.flatMap((v) => letterAssetIds(v.design)));
+  const cutoff = Date.now() - UNUSED_ASSET_MS;
+  const kept = Object.entries(assets).filter(([id, a]) => used.has(id) || Date.parse(a.addedAt) > cutoff);
+  if (kept.length !== Object.keys(assets).length) {
+    assets = Object.fromEntries(kept);
+    saveAssets();
+  }
+}
+
+export function exportLetterDesign(design: LetterDesign) {
+  requireAssets(design);
+  return {
+    format: LETTER_FILE_FORMAT,
+    design,
+    assets: Object.fromEntries(letterAssetIds(design).map((id) => [id, letterAssetUrl(id)!])),
+  };
+}
+
+/** Take in a design file. Its pictures are checked and stored like any upload. */
+export function importLetterDesign(file: { design: LetterDesign; assets: Record<string, string> }): LetterDesign {
+  const { design } = file;
+  const take = (id: string | null, kind: "image" | "font") => {
+    if (!id) return null;
+    if (!Object.hasOwn(file.assets, id)) throw new LetterDesignError("This design file is incomplete.");
+    return addLetterAsset(file.assets[id], kind);
+  };
+  return {
+    ...design,
+    background: take(design.background, "image"),
+    fonts: {
+      text: take(design.fonts.text, "font"),
+      italic: take(design.fonts.italic, "font"),
+      bold: take(design.fonts.bold, "font"),
+      heading: take(design.fonts.heading, "font"),
+      script: take(design.fonts.script, "font"),
+    },
+    officials: design.officials.map((o) => ({ ...o, signature: take(o.signature, "image"), stamp: take(o.stamp, "image") })),
+  };
+}

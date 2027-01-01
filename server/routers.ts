@@ -1,6 +1,7 @@
 import { checkRateLimit, resetRateLimit } from "./_core/rateLimit";
 import { childLogger } from "./_core/logger";
 import { memberInvitesRouter } from "./memberInvitesRouter";
+import { adminLetterRouter } from "./letterDesignRouter";
 import { adminMemberDirectoryRouter, memberOfficeNoticesRouter } from "./memberDirectoryRouter";
 import { getInvitationSettings, resendOwnLink } from "./services/memberInvitationService";
 import { COOKIE_NAME, UNAUTHED_ERR_MSG } from "@shared/const";
@@ -2657,6 +2658,7 @@ export const appRouter = router({
 
     // ── Helpdesk (§91) ───────────────────────────────────────────────
     helpdesk: adminHelpdeskRouter,
+    letter: adminLetterRouter,
     errorLog: adminErrorLogRouter,
 
     // ── Inventory (§92) ──────────────────────────────────────────────

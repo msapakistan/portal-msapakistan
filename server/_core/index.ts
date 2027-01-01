@@ -29,9 +29,9 @@ const log = childLogger("Server");
 import { buildMemberCard } from "../services/memberAccountService";
 import {
   generatePremiumMembershipCardPdf,
-  generateTemplateMembershipLetterPdf,
   LetterUnavailableError,
 } from "../services/documentService";
+import { generateMembershipLetterPdf } from "../services/letterPdf";
 import {
   initEmailBranding,
   isSmtpConfigured,
@@ -168,7 +168,7 @@ async function startServer() {
         res.status(404).send("Membership record not found.");
         return;
       }
-      const pdf = await generateTemplateMembershipLetterPdf(card);
+      const pdf = await generateMembershipLetterPdf(card);
       const safeId = (card.membershipId || "member").replace(/[^A-Za-z0-9_-]/g, "-");
       res.setHeader("Content-Type", "application/pdf");
       res.setHeader(

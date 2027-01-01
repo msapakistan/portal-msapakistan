@@ -42,9 +42,13 @@ Environment variables (hPanel only, never in Git or chat):
 - `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`,
   `S3_SECRET_ACCESS_KEY` for a **private** bucket (Cloudflare R2: endpoint
   `https://<account-id>.r2.cloudflarestorage.com`, region `auto`)
-- `MEMBERSHIP_LETTER_TEMPLATE` and `LETTER_FONT_DIR`: absolute paths in a private
-  folder outside the app and outside `public_html`. Upload the files there by
-  hand. They must not be in this public repository.
+- Membership letter: open Membership Letter in the portal, go to Versions, open
+  the private design file (signatures and stamps included), then save. It is kept
+  in the database, so nothing needs uploading to the server. The design file must
+  not be in this public repository.
+- Optional: `LETTER_FONT_DIR`, a private folder with the licensed letter fonts.
+  Without it the letter uses the free fonts that come with the portal.
+  `MEMBERSHIP_LETTER_TEMPLATE` is only used until a design is first saved.
 
 Hostinger builds each deployment in a new folder, so nothing may be kept inside
 the app folder.

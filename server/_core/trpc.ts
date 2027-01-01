@@ -150,7 +150,9 @@ export function moduleForProcedurePath(path: string): string | null {
     // Safeguarding is never switched off: access is checked per report.
     (root === "admin" && child === "safeguarding") ||
     // The super admin must be able to read errors whatever is switched off.
-    (root === "admin" && child === "errorLog")
+    (root === "admin" && child === "errorLog") ||
+    // Members can always download their letter, so it must stay editable.
+    (root === "admin" && child === "letter")
   ) {
     return null;
   }

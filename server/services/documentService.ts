@@ -20,7 +20,7 @@ const log = childLogger("CardPdf");
  */
 const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const BUILT_ASSETS_DIR = path.join(MODULE_DIR, "msap-assets");
-const MSAP_ASSETS_DIR = fs.existsSync(BUILT_ASSETS_DIR)
+export const MSAP_ASSETS_DIR = fs.existsSync(BUILT_ASSETS_DIR)
   ? BUILT_ASSETS_DIR
   : path.resolve(MODULE_DIR, "..", "..", "client", "src", "assets", "msap");
 
@@ -246,7 +246,7 @@ const MONO_FONT_BOLD = "Courier-Bold";
 let warnedMissingPortalBaseUrl = false;
 
 /** Base URL embedded in the verification QR; defaults to localhost in dev. */
-function portalBaseUrl(): string {
+export function portalBaseUrl(): string {
   const base = process.env.PORTAL_BASE_URL;
   if (!base && !warnedMissingPortalBaseUrl) {
     warnedMissingPortalBaseUrl = true;
@@ -350,7 +350,7 @@ async function imageToBuffer(
   }
 }
 
-function formatDatePdf(
+export function formatDatePdf(
   d: string | Date | null | undefined,
   monthYear = false
 ): string {
@@ -698,10 +698,10 @@ function loadLetterTemplate(): Buffer | null {
 }
 
 /** Reference number printed on the letter, e.g. MSAP/MEM/2026-27/0142. */
-export function letterReferenceOf(membershipId: string, term: string): string {
+export function letterReferenceOf(membershipId: string, term: string, prefix = "MSAP/MEM"): string {
   const groups = membershipId.match(/\d+/g) ?? [];
   const last = groups[groups.length - 1] ?? "1";
-  return `MSAP/MEM/${term.replace(/[–—]/g, "-")}/${last.padStart(4, "0")}`;
+  return `${prefix ? `${prefix}/` : ""}${term.replace(/[–—]/g, "-")}/${last.padStart(4, "0")}`;
 }
 
 export class LetterUnavailableError extends Error {}
@@ -718,12 +718,15 @@ const LETTER_FONTS = {
   bold: "AvenirLTStd-Heavy.otf",
   script: "ITCEDSCR.TTF",
 } as const;
-function registerLetterFonts(doc: PDFKit.PDFDocument): { text: string; bold: string; script: string } {
-  const dirs = [
+export function letterFontDirs(): string[] {
+  return [
     process.env.LETTER_FONT_DIR,
     path.resolve(MODULE_DIR, "..", "..", ".data", "fonts"),
     path.resolve(process.cwd(), ".data", "fonts"),
   ].filter(Boolean) as string[];
+}
+function registerLetterFonts(doc: PDFKit.PDFDocument): { text: string; bold: string; script: string } {
+  const dirs = letterFontDirs();
   const out = { text: "Helvetica", bold: "Helvetica-Bold", script: "Helvetica-Bold" };
   for (const key of Object.keys(LETTER_FONTS) as Array<keyof typeof LETTER_FONTS>) {
     for (const dir of dirs) {
