@@ -7,8 +7,8 @@ import { renderRegistryPdf } from "./registryPdf";
 import { registerSnapshotStore } from "./snapshotStore";
 
 type Own = { signature: string; stamp: string | null };
-type State = { nextId: number; documents: OfficialDocument[]; partners: Partner[]; table: IssuerTable; signatures: Record<number, Own>; counters: Record<string, number> };
-const initial = (): State => ({ nextId: 1, documents: [], partners: [], table: {}, signatures: {}, counters: {} });
+type State = { nextId: number; documents: OfficialDocument[]; partners: Partner[]; table: IssuerTable; signatures: Record<number, Own>; counters: Record<string, number>; /** While it runs, the super admin may sign on behalf of officials. */ testPeriod: boolean };
+const initial = (): State => ({ nextId: 1, documents: [], partners: [], table: {}, signatures: {}, counters: {}, testPeriod: true });
 let state = initial();
 const save = registerSnapshotStore("official-documents", () => state, (saved: Partial<State>) => { state = { ...initial(), ...saved }; });
 export function resetRegistryForTests(): void {
@@ -18,6 +18,12 @@ export function resetRegistryForTests(): void {
 export const issuerTable = (): IssuerTable => state.table;
 export function setIssuerTypes(position: string, types: DocumentType[]): void {
   state = { ...state, table: { ...state.table, [position]: types } };
+  save();
+}
+
+export const testPeriod = (): boolean => state.testPeriod;
+export function setTestPeriod(on: boolean): void {
+  state = { ...state, testPeriod: on };
   save();
 }
 
@@ -74,13 +80,14 @@ export async function picture(key: string | null, cache?: Map<string, Buffer | n
   return made;
 }
 
+export const verifyLink = (d: Pick<OfficialDocument, "number" | "token">): string => `${portalBaseUrl()}/verify?d=${encodeURIComponent(d.number ?? "")}&t=${d.token}`;
 /** The page as it is now; "not signed" is printed across it until everyone has. */
 export async function drawDocument(d: Omit<OfficialDocument, "id" | "createdBy">, signed: boolean, cache = new Map<string, Buffer | null>()): Promise<Buffer> {
   const pictures = new Map<Signer, { signature: Buffer | null; stamp: Buffer | null }>();
   for (const s of d.signers) if (s.at) pictures.set(s, { signature: await picture(s.signature, cache), stamp: await picture(s.stamp, cache) });
   return renderRegistryPdf({
     doc: d, partner: state.partners.find((p) => p.id === d.partnerId)?.name ?? null, pictures, draft: !signed,
-    verifyUrl: signed && d.number ? `${portalBaseUrl()}/verify?d=${encodeURIComponent(d.number)}&t=${d.token}` : null,
+    verifyUrl: signed && d.number ? verifyLink(d) : null,
   });
 }
 export const pdfUrl = (pdf: Buffer): string => `data:application/pdf;base64,${pdf.toString("base64")}`;

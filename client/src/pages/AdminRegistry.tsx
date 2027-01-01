@@ -25,9 +25,9 @@ export default function AdminRegistry() {
   const edit = async (id: number) => {
     try {
       const x = await utils.registry.open.fetch({ id });
-      const { type, on, term, title, body, recipient, position, council, group, partnerId, from, until, renews, signerId } = x;
+      const { type, on, term, title, body, recipient, position, council, group, partnerId, from, until, renews, mail, signerId } = x;
       setOpenId(null);
-      setView({ at: "edit", id, start: { type, on, term, title, body, recipient, position, council, group, partnerId, from, until, renews, signerId } });
+      setView({ at: "edit", id, start: { type, on, term, title, body, recipient, position, council, group, partnerId, from, until, renews, mail, signerId } });
     } catch (e) { toast.error((e as Error).message); }
   };
   if (tab === "partners" || params.get("new")) return <Redirect to="/admin/partnerships" replace />;
@@ -44,7 +44,7 @@ export default function AdminRegistry() {
       {d && view.at === "list" && (
         <>
           <nav aria-label="Register" className="flex gap-1 overflow-x-auto border-b border-[#D9E4E1]">{tabs.map(([k, l]) => <Link key={k} href={`/admin/registry?tab=${k}`} aria-current={tab === k ? "page" : undefined} className={`whitespace-nowrap border-b-2 px-3 py-2 text-sm font-semibold ${tab === k ? "border-[#138A73] text-[#106E5B]" : "border-transparent text-[#5D7086]"}`}>{l}</Link>)}</nav>
-          {tab === "permissions" ? <Permissions full={d.full} /> : <Documents d={d} onOpen={setOpenId} setView={setView} />}
+          {tab === "permissions" ? <>{d.superAdmin && <TestPeriod on={d.testPeriod} />}<Permissions full={d.full} /></> : <Documents d={d} onOpen={setOpenId} setView={setView} />}
         </>
       )}
       {d && view.at === "edit" && <DocumentEditor key={view.id ?? "new"} home={d} id={view.id} start={view.start} onClose={() => setView({ at: "list" })} onSaved={saved} />}
@@ -106,6 +106,13 @@ function Documents({ d, onOpen, setView }: { d: Home; onOpen: (id: number) => vo
       {shown.length > most && <Button variant="outline" onClick={() => setMost(most + PAGE)}>Show more</Button>}
     </div>
   );
+}
+
+/** The super admin can sign on behalf of officials until this is switched off. */
+function TestPeriod({ on }: { on: boolean }) {
+  const utils = trpc.useUtils();
+  const set = trpc.registry.setTestPeriod.useMutation({ onSuccess: () => { toast.success("Saved."); void utils.registry.invalidate(); }, onError: (e) => toast.error(e.message) });
+  return <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#D9E4E1] bg-white p-4 text-sm text-[#1B355E]"><div className="min-w-0"><h2 className="font-bold">{on ? "Test period is on" : "Test period has ended"}</h2><p className="text-[#5D7086]">{on ? "The super admin can sign a document on behalf of an official. Every such signature is marked on the document and recorded." : "Every official signs for themselves."}</p></div><Button variant="outline" disabled={set.isPending} onClick={() => { if (!on || window.confirm("End the test period? The super admin can then no longer sign on behalf of officials.")) set.mutate({ on: !on }); }}>{on ? "End the test period" : "Start a test period"}</Button></div>;
 }
 
 function Permissions({ full }: { full: boolean }) {

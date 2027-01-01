@@ -282,6 +282,45 @@ async function deliverEmail(
 }
 
 // ============================================================================
+// Letters from one official
+// ============================================================================
+
+export type OfficialMail = { from: { name: string; email: string | null }; to: string; subject: string; text: string; link: string | null; file: { name: string; data: Buffer } };
+const domainOf = (address: string) => address.slice(address.lastIndexOf("@") + 1).toLowerCase();
+/** The addresses a letter goes out with. Only our own domain can be written as the sender; any other official gets the replies instead. */
+export function senderFor(official: OfficialMail["from"], shared: string): { from: { name: string; address: string }; replyTo?: string; own: boolean } {
+  const mail = official.email?.trim() || null, own = Boolean(mail && domainOf(mail) === domainOf(shared));
+  return { from: { name: own ? official.name : `${official.name} via MSA-Pakistan`, address: own ? mail! : shared }, ...(mail && { replyTo: mail }), own };
+}
+/** Sends at once, with the signed PDF. Returns the address it went out from, or why it did not. */
+export async function sendOfficialMail(m: OfficialMail): Promise<{ sent: true; from: string } | { sent: false; why: string }> {
+  await getEmailDefaults();
+  const transport = await getTransport();
+  if (!transport) return { sent: false, why: "The portal's mail is not set up yet" };
+  const shared = getSmtpConfig().from, who = senderFor(m.from, shared);
+  const html = await wrapEmail("Official letter", `${m.text.split("\n").filter((l) => l.trim()).map((l) => `<p>${escapeHtml(l)}</p>`).join("")}${m.link ? `<p><a href="${safeLink(m.link)}" style="color:#106E5B;">Check that this document is genuine</a></p>` : ""}`);
+  const send = (from: { name: string; address: string }) => transport.sendMail({
+    from, envelope: { from: shared, to: [m.to, ...(who.replyTo ? [who.replyTo] : [])] }, to: m.to, replyTo: who.replyTo, subject: m.subject, html, text: `${m.text}${m.link ? `\n\n${m.link}` : ""}`,
+    attachments: [{ filename: m.file.name, content: m.file.data, contentType: "application/pdf" }],
+  });
+  try {
+    try {
+      await send(who.from);
+      return { sent: true, from: who.from.address };
+    } catch (e) {
+      // Some mail hosts refuse a sender other than the mailbox that signs in. The shared mailbox then writes in the official's name.
+      const code = (e as { responseCode?: number }).responseCode ?? 0;
+      if (!who.own || code < 500) throw e;
+      await send({ name: `${m.from.name} via MSA-Pakistan`, address: shared });
+      return { sent: true, from: shared };
+    }
+  } catch (e) {
+    log.error({ err: sanitizeEmailError(e) }, "Official letter could not be emailed");
+    return { sent: false, why: "The mail server refused it. Check the address and try again" };
+  }
+}
+
+// ============================================================================
 // Test email
 // ============================================================================
 

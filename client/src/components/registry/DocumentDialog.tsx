@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { showPartialDate } from "@shared/councilProfile";
-import { DOCUMENT_STATUS, DOCUMENT_TYPES, SIGNED_BY, SIGNER_ROLES } from "@shared/registry";
+import { behalfLine, DOCUMENT_STATUS, DOCUMENT_TYPES, SIGNED_BY, SIGNER_ROLES } from "@shared/registry";
 import LetterPreview from "@/components/LetterPreview";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { download } from "@/lib/letterFiles";
@@ -20,7 +21,7 @@ export function DocumentDialog({ id, onClose, onEdit }: { id: number; onClose: (
   const query = trpc.registry.open.useQuery({ id }, { retry: false });
   const pdf = trpc.registry.pdf.useMutation();
   const signature = trpc.registry.signature.useQuery(undefined, { retry: false });
-  const [ask, setAsk] = useState<"sendBack" | "cancel" | "invite" | "remove" | null>(null);
+  const [ask, setAsk] = useState<"sendBack" | "cancel" | "invite" | "remove" | "email" | { behalf: number; name: string } | null>(null);
   const [note, setNote] = useState(""), [drawing, setDrawing] = useState(false);
   const d = query.data;
   const version = d && `${d.status}-${d.signers.map((s) => `${s.userId}${s.at}`).join()}-${d.log.length}`;
@@ -37,7 +38,9 @@ export function DocumentDialog({ id, onClose, onEdit }: { id: number; onClose: (
   const remove = trpc.registry.remove.useMutation(done("Deleted.", true));
   const copy = trpc.registry.attachCopy.useMutation(done("The partner's copy was saved."));
   const getCopy = trpc.registry.pdf.useMutation({ onError: (e) => toast.error(e.message) });
-  const busy = [sign, send, sendBack, recall, cancel, remove, copy].some((m) => m.isPending);
+  const signFor = trpc.registry.signFor.useMutation(done("Signed on their behalf."));
+  const email = trpc.registry.email.useMutation({ onSuccess: () => { toast.success("Emailed."); setAsk(null); }, onError: (e) => toast.error(e.message), onSettled: () => void utils.registry.invalidate() });
+  const busy = [signFor, email, sign, send, sendBack, recall, cancel, remove, copy].some((m) => m.isPending);
   const save = (f: { name: string; data: string }) => download(Uint8Array.from(atob(f.data), (c) => c.charCodeAt(0)), "application/pdf", f.name);
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -54,11 +57,15 @@ export function DocumentDialog({ id, onClose, onEdit }: { id: number; onClose: (
               <Badge className={STATUS_TONE[d.status]}>{DOCUMENT_STATUS[d.status]}</Badge>
               <dl className="space-y-1">{[["For", d.type === "mou" ? d.partner ?? d.recipient.name : d.recipient.name], ["Date", showPartialDate(d.on)], ["In force", d.from && `${showPartialDate(d.from)}${d.until ? ` to ${showPartialDate(d.until)}` : ", no end date"}`], ["Prepared by", d.by]].filter(([, v]) => v).map(([k, v]) => <div key={k} className="flex gap-2"><dt className="w-24 shrink-0 text-[#5D7086]">{k}</dt><dd className="min-w-0 break-words font-semibold">{v}</dd></div>)}</dl>
               <div><h3 className="font-bold">Signatures</h3>
-                {d.signers.length > 0 && <ul className="mt-1 space-y-1">{d.signers.map((s, i) => <li key={i} className="break-words"><strong>{s.name}</strong>, {s.position}{s.as !== "signer" && ` (${SIGNER_ROLES[s.as].toLowerCase()})`}. <span className="text-[#5D7086]">{s.at ? `Signed ${when(s.at)}` : d.uploaded ? "Signed on the document itself" : "Not signed yet"}</span></li>)}</ul>}
+                {d.signers.length > 0 && <ul className="mt-1 space-y-1">{d.signers.map((s, i) => <li key={i} className="break-words"><strong>{s.name}</strong>, {s.position}{s.as !== "signer" && ` (${SIGNER_ROLES[s.as].toLowerCase()})`}. <span className="text-[#5D7086]">{s.at ? `${s.behalf ? behalfLine({ name: s.name }) : "Signed"} ${when(s.at)}` : d.uploaded ? "Signed on the document itself" : "Not signed yet"}</span>{s.signFor && <Button size="sm" variant="outline" className="mt-1 block h-auto whitespace-normal py-1 text-left" onClick={() => setAsk({ behalf: s.userId!, name: s.name })}>Sign on behalf of {s.name}</Button>}</li>)}</ul>}
                 {d.status === "draft" && <p className="mt-1 text-[#5D7086]">When sent, it must be signed by: {SIGNED_BY[DOCUMENT_TYPES[d.type].signs]}.</p>}
               </div>
               {ask === "invite" ? <Invite id={d.id} signers={d.signers} onDone={() => setAsk(null)} /> : ask === "remove" ? (
                 <div className="space-y-2 rounded-xl border border-red-200 bg-red-50 p-3"><p>{d.status === "final" || d.status === "cancelled" ? "Delete it with its signed PDF? Its QR code will no longer be found. This can't be undone." : "Delete this document? This can't be undone."}</p><div className="flex gap-2"><Button size="sm" variant="destructive" disabled={busy} onClick={() => remove.mutate({ ids: [id] })}>Delete</Button><Button size="sm" variant="ghost" onClick={() => setAsk(null)}>Keep it</Button></div></div>
+              ) : ask === "email" ? (
+                <form className="space-y-2 rounded-xl border border-[#D9E4E1] p-3" onSubmit={(e) => { e.preventDefault(); email.mutate({ id, to: note.trim() }); }}><Label htmlFor="doc-mail">Send the signed PDF to</Label><Input id="doc-mail" type="email" required value={note} onChange={(e) => setNote(e.target.value)} /><p className="text-xs text-[#5D7086]">It goes out in the name of the official who signed, who gets a copy and any reply.</p><div className="flex gap-2"><Button type="submit" size="sm" className={primary} disabled={busy}>{email.isPending ? "Sending…" : "Send"}</Button><Button type="button" size="sm" variant="ghost" onClick={() => { setAsk(null); setNote(""); }}>Close</Button></div></form>
+              ) : ask && typeof ask === "object" ? (
+                <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3"><p>The document will say: <strong>{behalfLine({ name: ask.name })}</strong>. It is also kept in its history and in the audit log.</p><div className="flex gap-2"><Button size="sm" className={primary} disabled={busy} onClick={() => signFor.mutate({ id, userId: ask.behalf })}>Sign on their behalf</Button><Button size="sm" variant="ghost" onClick={() => setAsk(null)}>Close</Button></div></div>
               ) : ask ? (
                 <form className="space-y-2 rounded-xl border border-[#D9E4E1] p-3" onSubmit={(e) => { e.preventDefault(); if (ask === "cancel") cancel.mutate({ id, reason: note }); else sendBack.mutate({ id, note }); }}>
                   <Label htmlFor="doc-note">{ask === "cancel" ? "Why is it cancelled? People who scan its code will see that it is cancelled." : "What should be changed? All signatures on it will be cleared."}</Label>
@@ -73,6 +80,7 @@ export function DocumentDialog({ id, onClose, onEdit }: { id: number; onClose: (
                   {d.may.edit && onEdit && <Button variant="outline" onClick={() => onEdit(id)}>Edit</Button>}
                   {d.may.invite && <Button variant="outline" onClick={() => setAsk("invite")}>Invite signatories</Button>}
                   {(d.hasFile || d.may.recall) && pdf.data && <Button variant="outline" onClick={() => save(pdf.data)}>Download PDF</Button>}
+                  {d.may.email && <Button variant="outline" onClick={() => { setNote(d.mailTo); setAsk("email"); }}>{d.mails.some((m) => !m.why) ? "Email it again" : "Send by email"}</Button>}
                   {d.hasCopy && <Button variant="outline" disabled={getCopy.isPending} onClick={async () => save(await getCopy.mutateAsync({ id, copy: true }))}>Copy signed by the partner</Button>}
                   {d.may.copy && <Button variant="outline" asChild><label className="cursor-pointer">{d.hasCopy ? "Replace the partner's copy" : "Add the copy signed by the partner"}<input type="file" accept="application/pdf" className="sr-only" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; try { copy.mutate({ id, file: await readPdf(f) }); } catch (err) { toast.error((err as Error).message); } }} /></label></Button>}
                   {d.may.recall && <Button variant="outline" disabled={busy} onClick={() => recall.mutate({ id })}>Take back to draft</Button>}

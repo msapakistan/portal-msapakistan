@@ -71,7 +71,9 @@ const fields = {
   term,
   /** Subject line; for an MOU, what it is about. */
   title: text(200).min(3, "Enter a subject"),
-  recipient: z.object({ name: text(190).min(1, "Enter who it is for"), detail: text(300), userId: id.nullable() }),
+  recipient: z.object({ name: text(190).min(1, "Enter who it is for"), detail: text(300), userId: id.nullable(), email: z.union([z.literal(""), z.email("The email address is not complete")]).optional() }),
+  /** Email the signed PDF as soon as everyone has signed. */
+  mail: z.boolean().optional(),
   position: text(150),
   council: text(120),
   group: z.enum(["eb", "team", "council"]).nullable(),
@@ -101,7 +103,8 @@ export type SignedInput = z.infer<typeof signedInput>;
 
 export const SIGNER_ROLES = { signer: "Signatory", invited: "Invited signatory", contact: "Contact person" } as const;
 export type SignerRole = keyof typeof SIGNER_ROLES;
-export type Signer = { userId: number | null; name: string; position: string; as: SignerRole; signature: string | null; stamp: string | null; at: string | null };
+export type Signer = { userId: number | null; name: string; position: string; as: SignerRole; signature: string | null; stamp: string | null; at: string | null; /** The super admin who signed in this person's place, during the test period. */ behalf?: { id: number; name: string } | null };
+export const behalfLine = (s: Pick<Signer, "name" | "behalf">): string => `Signed by the Super Admin on behalf of ${s.name}`;
 export const DOCUMENT_STATUS = { draft: "Draft", signing: "Waiting for signatures", final: "Signed", cancelled: "Cancelled" } as const;
 export type DocumentStatus = keyof typeof DOCUMENT_STATUS;
 export type OfficialDocument = Omit<DocumentInput, "signerId"> & {
@@ -112,6 +115,7 @@ export type OfficialDocument = Omit<DocumentInput, "signerId"> & {
   copy: { key: string; name: string } | null;
   uploaded: boolean; createdBy: { id: number; name: string; position: string }; createdAt: string; finalAt: string | null;
   log: Array<{ at: string; by: string; what: string }>;
+  mails?: Array<{ at: string; to: string; from: string | null; by: string; why: string | null }>;
 };
 
 export const PARTNER_KINDS = { national: "National organization", international: "International organization", university: "University or college", hospital: "Hospital", government: "Government body", company: "Company", other: "Other" } as const;

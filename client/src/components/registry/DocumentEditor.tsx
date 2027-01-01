@@ -10,7 +10,7 @@ import { trpc } from "@/lib/trpc";
 import { LetterWriter } from "./LetterWriter";
 import { Field, PersonPick, primary, readPdf, selectClass, todayHere, type Home, type Person } from "./parts";
 
-const blank = (type: DocumentType, term: string): DocumentInput => ({ type, on: todayHere(), term, title: STARTING_TEXT[type].title, body: STARTING_TEXT[type].body, recipient: { name: "", detail: "", userId: null }, position: "", council: "", group: isService(type) ? "council" : null, partnerId: null, from: null, until: null, signerId: null });
+const blank = (type: DocumentType, term: string): DocumentInput => ({ type, on: todayHere(), term, title: STARTING_TEXT[type].title, body: STARTING_TEXT[type].body, recipient: { name: "", detail: "", userId: null, email: "" }, mail: true, position: "", council: "", group: isService(type) ? "council" : null, partnerId: null, from: null, until: null, signerId: null });
 
 /** Writes one document. With `signed`, adds one that already has its signatures, as a PDF. */
 export function DocumentEditor({ home, id, type, start, signed = false, mouOnly = false, partner, onClose, onSaved }: { home: Home; id: number | null; /** The kind a new document starts as. */ type?: DocumentInput["type"]; start?: DocumentInput; signed?: boolean; /** Opened from Partnerships. */ mouOnly?: boolean; /** Opened from this partner's page. */ partner?: { id: number; name: string }; onClose: () => void; onSaved: (id: number) => void }) {
@@ -28,7 +28,7 @@ export function DocumentEditor({ home, id, type, start, signed = false, mouOnly 
   const ready = (): DocumentInput => {
     const fill = (t: string) => t.replaceAll("{name}", d.recipient.name || "{name}").replaceAll("{position}", d.position || "{position}").replaceAll("{council}", d.council || "MSA-Pakistan").replaceAll("{term}", d.term);
     const partner = home.partners.find((p) => p.id === d.partnerId);
-    return { ...d, title: fill(d.title), body: fill(d.body), recipient: mou ? { name: partner?.name ?? "", detail: "", userId: null } : d.recipient, signerId: signer?.id ?? null };
+    return { ...d, title: fill(d.title), body: fill(d.body), recipient: mou ? { name: partner?.name ?? "", detail: "", userId: null, email: d.recipient.email } : d.recipient, signerId: signer?.id ?? null };
   };
   const check = () => { const r = documentInput.safeParse(ready()); setError(r.success ? "" : r.error.issues[0].message); return r.success ? r.data : null; };
   const submit = () => {
@@ -60,6 +60,7 @@ export function DocumentEditor({ home, id, type, start, signed = false, mouOnly 
               <Field id="d-detail" label="Position, organization or address"><Input id="d-detail" value={d.recipient.detail} maxLength={300} onChange={(e) => set({ recipient: { ...d.recipient, detail: e.target.value } })} /></Field>
             </>
           )}
+          {!signed && <div className="min-w-0 space-y-2 sm:col-span-2"><Field id="d-email" label={mou ? "Partner's email" : "Email"}><Input id="d-email" type="email" value={d.recipient.email ?? ""} maxLength={320} placeholder={who ? "Empty: the email of their portal account" : "name@example.org"} onChange={(e) => set({ recipient: { ...d.recipient, email: e.target.value.trim() } })} /></Field><label className="flex items-start gap-2 text-sm text-[#1B355E]"><input type="checkbox" className="mt-1" checked={Boolean(d.mail)} onChange={(e) => set({ mail: e.target.checked })} /><span>Email the signed PDF when everyone has signed. It goes out in the name of the official who signs, and replies go to them.</span></label></div>}
           {service && (
             <>
               <Field id="d-position" label="Position served"><Input id="d-position" value={d.position} maxLength={150} onChange={(e) => set({ position: e.target.value })} /></Field>
@@ -98,7 +99,7 @@ export function BulkLetters({ home, onClose }: { home: Home; onClose: () => void
   const types = SERVICE_TYPES.filter((t) => home.types.includes(t));
   const [type, setType] = useState<DocumentType>(types[0]), [term, setTerm] = useState(home.term), [on, setOn] = useState(todayHere);
   const [title, setTitle] = useState<string>(STARTING_TEXT[types[0]].title), [body, setBody] = useState<string>(STARTING_TEXT[types[0]].body);
-  const [signer, setSigner] = useState<Person | null>(null), [text, setText] = useState(""), [off, setOff] = useState<Set<string>>(new Set());
+  const [mail, setMail] = useState(true), [signer, setSigner] = useState<Person | null>(null), [text, setText] = useState(""), [off, setOff] = useState<Set<string>>(new Set());
   const list = trpc.registry.candidates.useQuery({ type, term }, { enabled: /^20\d{2}(-\d{2})?$/.test(term), retry: false });
   const make = trpc.registry.prepareMany.useMutation({ onSuccess: (r) => { toast.success(`${r.made} drafts prepared. Tick them in the register to send them for signing.`); void utils.registry.invalidate(); onClose(); }, onError: (e) => toast.error(e.message) });
   const all = (list.data ?? []).filter((p) => `${p.name} ${p.position} ${p.council}`.toLowerCase().includes(text.trim().toLowerCase())), chosen = all.filter((p) => !p.done && !off.has(p.key));
@@ -112,7 +113,7 @@ export function BulkLetters({ home, onClose }: { home: Home; onClose: () => void
           <Field id="b-term" label="Term"><Input id="b-term" value={term} maxLength={7} onChange={(e) => setTerm(e.target.value)} /></Field>
           <Field id="b-on" label="Date on the letters"><Input id="b-on" type="date" value={on} onChange={(e) => setOn(e.target.value)} /></Field>
           <Field id="b-title" label="Subject" wide><Input id="b-title" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} /></Field>
-<div className="space-y-1 sm:col-span-2"><LetterWriter value={body} onChange={setBody} title={title} to="{name}" detail="{position}, {council}" on={on} /><p className="text-xs text-[#5D7086]">{"{name}, {position}, {council} and {term}"} are filled in for each person.</p></div>
+<div className="space-y-1 sm:col-span-2"><label className="flex items-start gap-2 pb-2 text-sm text-[#1B355E]"><input type="checkbox" className="mt-1" checked={mail} onChange={(e) => setMail(e.target.checked)} /><span>Email each signed letter to the address of the person&apos;s portal account.</span></label><LetterWriter value={body} onChange={setBody} title={title} to="{name}" detail="{position}, {council}" on={on} /><p className="text-xs text-[#5D7086]">{"{name}, {position}, {council} and {term}"} are filled in for each person.</p></div>
           {DOCUMENT_TYPES[type].signs === "chair" && <div className="sm:col-span-2"><PersonPick id="b-signer" label="Chairperson of the Plenary, who signs" value={signer} onPick={setSigner} /></div>}
         </div>
         <div className="min-w-0 space-y-3 rounded-xl border border-[#D9E4E1] bg-white p-5 text-sm text-[#1B355E]">
@@ -121,7 +122,7 @@ export function BulkLetters({ home, onClose }: { home: Home; onClose: () => void
           {list.error && <p role="alert" className="text-red-700">{list.error.message}</p>}
           {list.data && !list.data.length && <p className="text-[#5D7086]">No officials of {term} are on the lists. Add them at National Officials or on each council&apos;s page.</p>}
           <ul className="max-h-[32rem] divide-y divide-[#E7EFEC] overflow-y-auto">{all.map((p) => <li key={p.key}><label className="flex items-start gap-2 py-2"><input type="checkbox" className="mt-1" disabled={p.done} checked={!p.done && !off.has(p.key)} onChange={(e) => flip([p.key], e.target.checked)} /><span className="min-w-0 break-words"><strong>{p.name}</strong>, {[p.position, p.council].filter(Boolean).join(", ")}{p.done ? <span className="block text-xs text-[#106E5B]">Already has this letter</span> : !p.userId && <span className="block text-xs text-[#5D7086]">No portal account found, so download the letter for them</span>}</span></label></li>)}</ul>
-          <Button className={primary} disabled={!chosen.length || make.isPending} onClick={() => make.mutate({ type, term, on, title, body, signerId: signer?.id ?? null, keys: chosen.map((p) => p.key) })}>Prepare {chosen.length} letters</Button>
+          <Button className={primary} disabled={!chosen.length || make.isPending} onClick={() => make.mutate({ type, term, on, title, body, signerId: signer?.id ?? null, mail, keys: chosen.map((p) => p.key) })}>Prepare {chosen.length} letters</Button>
         </div>
       </div>
     </div>

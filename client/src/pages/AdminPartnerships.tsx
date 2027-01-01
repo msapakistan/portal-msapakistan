@@ -27,14 +27,14 @@ export default function AdminPartnerships() {
       // The renewal starts the day after the old one ends, with the old text to work from.
       const old = await utils.registry.open.fetch({ id: a.renew.id });
       const from = old.until ? new Date(Date.parse(old.until) + 86_400_000).toISOString().slice(0, 10) : null, on = todayHere();
-      setView({ at: a.do === "signed" ? "signed" : "new", partner, start: { type: "mou", on, term: home.data?.term ?? old.term, title: old.title, body: old.body || STARTING_TEXT.mou.body, recipient: { name: partner.name, detail: "", userId: null }, position: "", council: "", group: null, partnerId: partner.id, from, until: null, renews: old.id, signerId: null } });
+      setView({ at: a.do === "signed" ? "signed" : "new", partner, start: { type: "mou", on, term: home.data?.term ?? old.term, title: old.title, body: old.body || STARTING_TEXT.mou.body, recipient: { name: partner.name, detail: "", userId: null }, position: "", council: "", group: null, partnerId: partner.id, from, until: null, renews: old.id, mail: true, signerId: null } });
     } catch (e) { toast.error((e as Error).message); }
   };
   const edit = async (id: number) => {
     try {
-      const { type, on, term, title, body, recipient, position, council, group, partnerId, from, until, renews, signerId } = await utils.registry.open.fetch({ id });
+      const { type, on, term, title, body, recipient, position, council, group, partnerId, from, until, renews, mail, signerId } = await utils.registry.open.fetch({ id });
       setOpenId(null);
-      setView({ at: "edit", id, letter: type !== "mou", start: { type, on, term, title, body, recipient, position, council, group, partnerId, from, until, renews, signerId } });
+      setView({ at: "edit", id, letter: type !== "mou", start: { type, on, term, title, body, recipient, position, council, group, partnerId, from, until, renews, mail, signerId } });
     } catch (e) { toast.error((e as Error).message); }
   };
   const d = home.data, writes = Boolean(d?.types.includes("mou"));

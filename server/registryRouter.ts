@@ -5,7 +5,7 @@ import { councilPostOf, termKey } from "@shared/councilPosts";
 import { personKey } from "@shared/councilProfile";
 import { pakistanDay } from "@shared/letterTerms";
 import { accountTypeOf, hasFullAccess, isLocalPosition, OFFICIAL_POSITION_LABELS, type OfficialPosition } from "@shared/officialPositions";
-import { completionProblem, DOCUMENT_TYPES, documentInput, documentType, fillText, inOffice, isService, ISSUER_POSITIONS, PARTNER_KINDS, partnerInput, pdfFile, seesAll, signedInput, term, termBefore, typesFor, type DocumentType, type OfficialDocument, type ServiceGroup, type Signer } from "@shared/registry";
+import { behalfLine, completionProblem, DOCUMENT_TYPES, documentInput, documentType, fillText, inOffice, isService, ISSUER_POSITIONS, PARTNER_KINDS, partnerInput, pdfFile, seesAll, signedInput, term, termBefore, typesFor, type DocumentType, type OfficialDocument, type ServiceGroup, type Signer } from "@shared/registry";
 import { websiteCsv, type WebsiteType } from "@shared/websiteImport";
 import { protectedProcedure, rateLimitedProcedure, router } from "./_core/trpc";
 import { logAuditForUser } from "./config/auditService";
@@ -16,6 +16,7 @@ import { parseDate, parseTable } from "./services/memberImport";
 import * as accounts from "./services/memberAccountService";
 import { deleteEvidence, evidenceFile, saveEvidence } from "./services/memberEditRequestService";
 import { sendNotice } from "./services/memberNoticeService";
+import { sendOfficialMail } from "./services/emailService";
 import { listNationalOfficials } from "./services/nationalOfficialService";
 import * as store from "./services/registryService";
 
@@ -114,6 +115,43 @@ const checkPeople = (d: { recipient: { userId: number | null }; partnerId: numbe
   if (d.renews && (d.type !== "mou" || old?.type !== "mou" || old.status !== "final" || old.partnerId !== d.partnerId)) throw fail("BAD_REQUEST", "Only a signed MOU of the same partner can be renewed.");
 };
 
+const maySignFor = (u: User) => u.role === "superadmin" && store.testPeriod();
+/** Members who were invited to sign always sign for themselves. */
+const forOfficial = (s: Signer) => s.as === "signer" || Boolean(s.userId && ["official", "admin"].includes(accounts.findUserById(s.userId)?.role ?? ""));
+const mayMail = (d: OfficialDocument, u: User) => d.status === "final" && Boolean(d.file) && (owns(d, u) || d.signers.some((s) => s.as === "signer" && s.userId === u.id && inOffice(u)));
+const mailTo = (d: OfficialDocument): string => d.recipient.email?.trim() || (d.recipient.userId && accounts.findUserById(d.recipient.userId)?.email) || "";
+
+/** From the mail of the official who signed it. Returns why it did not go out. */
+async function mailDocument(d: OfficialDocument, me: User, to: string): Promise<string | null> {
+  const first = d.signers.find((s) => s.as === "signer") ?? d.signers[0], account = first?.userId ? accounts.findUserById(first.userId) : d.uploaded ? accounts.findUserById(d.createdBy.id) : undefined;
+  const data = await store.picture(d.copy?.key ?? d.file?.key ?? null), from = { name: account ? nameOf(account) : first?.name ?? "MSA-Pakistan", email: account?.email ?? null };
+  const r = !data ? { sent: false as const, why: "The signed PDF could not be found" } : await sendOfficialMail({
+    from, to, subject: `${d.title} (${d.number})`.slice(0, 250), link: d.uploaded ? null : store.verifyLink(d), file: { name: `${(d.number ?? "document").replace(/\//g, "-")}.pdf`, data },
+    text: [`Dear ${d.type === "mou" ? "partner" : d.recipient.name},`, `Please find attached "${d.title}", number ${d.number}.`, "Kind regards,", from.name, account ? positionOf(account) : first?.position ?? ""].filter(Boolean).join("\n"),
+  });
+  const now = store.findDocument(d.id);
+  if (now) store.updateDocument(d.id, {
+    mails: [...(now.mails ?? []), { at: new Date().toISOString(), to, from: r.sent ? r.from : null, by: nameOf(me), why: r.sent ? null : r.why }].slice(-50),
+    log: [...now.log, store.line(nameOf(me), r.sent ? `Emailed to ${to} from ${r.from}` : `Not emailed to ${to}: ${r.why}`)],
+  });
+  log(me, r.sent ? "emailed" : "email_failed", d, { to });
+  return r.sent ? null : r.why;
+}
+
+/** Saves new signatures; with the last one the signed PDF is made, and emailed if that was asked for. */
+async function putSignatures(me: User, d: OfficialDocument, signers: Signer[], what: string, cache?: Map<string, Buffer | null>): Promise<boolean> {
+  const steps = [...d.log, store.line(nameOf(me), what)];
+  if (signers.some((s) => !s.at)) { store.updateDocument(d.id, { signers, log: steps }); return false; }
+  const pdf = await store.drawDocument({ ...d, signers }, true, cache);
+  const [file] = await saveEvidence([{ name: `${d.number!.replace(/\//g, "-")}.pdf`, data: store.pdfUrl(pdf) }]);
+  if (store.findDocument(d.id) !== d) throw fail("CONFLICT", `"${d.title}" was changed while you were signing. Reload the page and sign it again.`);
+  store.updateDocument(d.id, { signers, status: "final", file, finalAt: new Date().toISOString(), log: [...steps, store.line("Portal", "All signatures in. The signed PDF was saved.")] });
+  tell(me, [d.recipient.userId], DOCUMENT_TYPES[d.type].label, `${d.title}. Open Official letters in the portal to read and download it.`);
+  const to = d.mail ? mailTo(d) : "";
+  if (to) void mailDocument(store.findDocument(d.id)!, me, to).catch(() => undefined);
+  return true;
+}
+
 /** Officials of a term, from the lists, with their account when the name leads to one. */
 function candidates(type: DocumentType, wanted: string) {
   const people = [...accounts.membersWithCouncil(), ...accounts.listOfficials().map((o) => ({ id: o.id, name: o.name ?? "", localCouncil: o.localCouncil ?? null }))];
@@ -149,7 +187,7 @@ const pictureFile = (name: string, data: string) => {
 
 export const registryRouter = router({
   home: official.query(({ ctx: { me } }) => ({
-    types: mine(me), full: hasFullAccess(me), all: seesAll(me), term: currentTerm(), pastTerm: termBefore(currentTerm()), me: { id: me.id, name: nameOf(me) }, signature: Boolean(store.ownSignature(me.id)),
+    types: mine(me), full: hasFullAccess(me), all: seesAll(me), term: currentTerm(), pastTerm: termBefore(currentTerm()), me: { id: me.id, name: nameOf(me) }, signature: Boolean(store.ownSignature(me.id)), superAdmin: me.role === "superadmin", testPeriod: store.testPeriod(),
     documents: store.listDocuments().filter((d) => sees(d, me)).map((d) => row(d, me)),
     partners: seesAll(me) || mine(me).includes("mou") ? store.listPartners().map((p) => ({ id: p.id, name: p.name })) : [],
   })),
@@ -163,11 +201,11 @@ export const registryRouter = router({
     const { token: _token, file, copy, signers, log: steps, createdBy, ...rest } = d;
     return {
       ...rest, by: createdBy.name, partner: store.findPartner(d.partnerId)?.name ?? null, hasFile: Boolean(file), hasCopy: Boolean(copy),
-      signers: signers.map(({ signature: _s, stamp: _t, ...s }) => s), log: inside ? steps : [],
+      signers: signers.map(({ signature: _s, stamp: _t, behalf, ...s }) => ({ ...s, behalf: behalf?.name ?? null, signFor: d.status === "signing" && !s.at && maySignFor(me) && s.userId !== me.id && forOfficial({ ...s, signature: null, stamp: null }) })), mailTo: mayMail(d, me) ? mailTo(d) : "", mails: inside ? rest.mails ?? [] : [], log: inside ? steps : [],
       may: {
         edit: own && d.status === "draft" && mine(me).includes(d.type), remove: deletes(d, me), recall: own && d.status === "signing",
         cancel: d.status === "signing" || d.status === "final" ? own || d.signers.some((s) => s.as === "signer" && s.userId === me.id && inOffice(me)) : d.status === "draft" && own && Boolean(d.number),
-        sign: waits(d, me), invite: full && (d.status === "draft" || d.status === "signing"), copy: d.type === "mou" && d.status === "final" && mine(me).includes("mou"),
+        sign: waits(d, me), email: mayMail(d, me), invite: full && (d.status === "draft" || d.status === "signing"), copy: d.type === "mou" && d.status === "final" && mine(me).includes("mou"),
       },
     };
   }),
@@ -197,7 +235,7 @@ export const registryRouter = router({
     needType(me, input.type);
     return isService(input.type) ? candidates(input.type, termKey(input.term)) : [];
   }),
-  prepareMany: official.input(z.object({ type: documentType, term, on: z.string(), title: z.string(), body: z.string(), signerId: id.nullable(), keys: z.array(z.string().max(700)).min(1).max(500) })).mutation(({ ctx: { me }, input }) => {
+  prepareMany: official.input(z.object({ type: documentType, term, on: z.string(), title: z.string(), body: z.string(), signerId: id.nullable(), mail: z.boolean().optional(), keys: z.array(z.string().max(700)).min(1).max(500) })).mutation(({ ctx: { me }, input }) => {
     needType(me, input.type);
     if (!isService(input.type)) throw fail("BAD_REQUEST", "Only appointment and term completion letters can be made from the lists.");
     needTerm(input);
@@ -205,7 +243,7 @@ export const registryRouter = router({
     if (!people.length) throw fail("BAD_REQUEST", "These people already have this letter, or are no longer on the list.");
     const made = store.addDocuments(people.map((p) => {
       const fill = { ...p, council: p.council || "MSA-Pakistan", term: input.term };
-      const checked = documentInput.safeParse({ type: input.type, on: input.on, term: input.term, title: fillText(input.title, fill), body: fillText(input.body, fill), recipient: { name: p.name, detail: [p.position, p.council].filter(Boolean).join(", "), userId: p.userId }, position: p.position, council: p.council, group: p.group, partnerId: null, from: null, until: null, signerId: input.signerId });
+      const checked = documentInput.safeParse({ type: input.type, on: input.on, term: input.term, title: fillText(input.title, fill), body: fillText(input.body, fill), recipient: { name: p.name, detail: [p.position, p.council].filter(Boolean).join(", "), userId: p.userId }, position: p.position, council: p.council, group: p.group, partnerId: null, from: null, until: null, signerId: input.signerId, mail: input.mail });
       if (!checked.success) throw fail("BAD_REQUEST", checked.error.issues[0].message);
       return { ...checked.data, createdBy: { id: me.id, name: nameOf(me), position: me.officialPosition ?? "" } };
     }));
@@ -248,19 +286,35 @@ export const registryRouter = router({
       const d = store.findDocument(docId);
       if (!d || !waits(d, me)) continue;
       const at = new Date().toISOString(), signers = d.signers.map((s) => (s.userId === me.id && !s.at ? { ...s, signature: own.signature, stamp: own.stamp, at } : s));
-      const steps = [...d.log, store.line(nameOf(me), "Signed")];
-      if (signers.some((s) => !s.at)) store.updateDocument(d.id, { signers, log: steps });
-      else {
-        const pdf = await store.drawDocument({ ...d, signers }, true, cache);
-        const [file] = await saveEvidence([{ name: `${d.number!.replace(/\//g, "-")}.pdf`, data: store.pdfUrl(pdf) }]);
-        if (store.findDocument(d.id) !== d) throw fail("CONFLICT", `"${d.title}" was changed while you were signing. Reload the page and sign it again.`);
-        store.updateDocument(d.id, { signers, status: "final", file, finalAt: at, log: [...steps, store.line("Portal", "All signatures in. The signed PDF was saved.")] });
-        finished += 1;
-        tell(me, [d.recipient.userId], DOCUMENT_TYPES[d.type].label, `${d.title}. Open Official letters in the portal to read and download it.`);
-      }
+      if (await putSignatures(me, d, signers, "Signed", cache)) finished += 1;
       log(me, "signed", d);
     }
     return { finished };
+  }),
+  /** Only in the test period, one document at a time, and always marked: on the page, on its check page, in its history and in the audit log. */
+  signFor: signedIn.input(z.object({ id, userId: id })).mutation(async ({ ctx: { me }, input }) => {
+    if (!maySignFor(me)) throw fail("FORBIDDEN", "Only the super admin can sign on behalf of an official, and only during the test period.");
+    const d = open(input.id, me), who = d.signers.find((s) => s.userId === input.userId && !s.at);
+    if (d.status !== "signing" || !who || !forOfficial(who)) throw fail("BAD_REQUEST", "This official is not waiting to sign this document. Reload the page.");
+    const own = store.ownSignature(me.id), at = new Date().toISOString();
+    // The official's own saved signature is never used.
+    const signers = d.signers.map((s) => (s === who ? { ...s, signature: own?.signature ?? null, stamp: null, at, behalf: { id: me.id, name: nameOf(me) } } : s));
+    const finished = await putSignatures(me, d, signers, behalfLine(who));
+    log(me, "signed_on_behalf", d, { onBehalfOf: who.name, position: who.position, officialId: who.userId });
+    tell(me, [who.userId], "A document was signed on your behalf", `${d.title}. ${behalfLine(who)}.`);
+    return { finished };
+  }),
+  setTestPeriod: signedIn.input(z.object({ on: z.boolean() })).mutation(({ ctx: { me }, input }) => {
+    if (me.role !== "superadmin") throw fail("FORBIDDEN", "Only the super admin can change this.");
+    store.setTestPeriod(input.on);
+    void logAuditForUser(me, "document.test_period", { category: "admin", entityType: "setting", after: { on: input.on } });
+  }),
+  /** Sends the signed PDF, or sends it again. */
+  email: official.input(z.object({ id, to: z.email("The email address is not complete").max(320) })).mutation(async ({ ctx: { me }, input }) => {
+    const d = open(input.id, me);
+    if (!mayMail(d, me)) throw fail("BAD_REQUEST", "Only a signed document can be emailed, by the person who prepared it or signed it.");
+    const why = await mailDocument(d, me, input.to);
+    if (why) throw fail("BAD_REQUEST", `${why}.`);
   }),
   /** A signatory who won't sign as it is says why; every signature on it is cleared. */
   sendBack: signedIn.input(z.object({ id, note: z.string().trim().min(3, "Say what should change").max(1000) })).mutation(({ ctx: { me }, input }) => {
@@ -406,11 +460,11 @@ export const registryRouter = router({
   /** Anyone with the QR code of a signed document. */
   verify: rateLimitedProcedure(40, 15 * 60 * 1000).input(z.object({ number: z.string().min(1).max(64), token: z.string().min(1).max(64) })).query(({ input }) => {
     const d = store.verifyDocument(input.number, input.token);
-    return d ? { valid: true as const, cancelled: d.status === "cancelled", kind: DOCUMENT_TYPES[d.type].label, number: d.number!, title: d.title, name: d.type === "mou" ? store.findPartner(d.partnerId)?.name ?? d.recipient.name : d.recipient.name, on: d.on, until: d.until, signers: d.signers.map((s) => `${s.name}, ${s.position}`) } : { valid: false as const };
+    return d ? { valid: true as const, cancelled: d.status === "cancelled", kind: DOCUMENT_TYPES[d.type].label, number: d.number!, title: d.title, name: d.type === "mou" ? store.findPartner(d.partnerId)?.name ?? d.recipient.name : d.recipient.name, on: d.on, until: d.until, signers: d.signers.map((s) => `${s.name}, ${s.position}${s.behalf ? ` (${behalfLine(s)})` : ""}`) } : { valid: false as const };
   }),
 });
 
 /** Back to draft: the required signatories are worked out again, the invited ones stay, unsigned. */
 function cleared(d: OfficialDocument): Partial<OfficialDocument> {
-  return { status: "draft", signers: d.signers.filter((s) => s.as !== "signer").map((s) => ({ ...s, signature: null, stamp: null, at: null })) };
+  return { status: "draft", signers: d.signers.filter((s) => s.as !== "signer").map((s) => ({ ...s, signature: null, stamp: null, at: null, behalf: null })) };
 }

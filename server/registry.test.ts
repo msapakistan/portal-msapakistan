@@ -8,6 +8,7 @@ import { currentTerm } from "./services/councilVacancyService";
 import { resetLocalCouncilsForTests, saveCouncilRecords } from "./services/localCouncilService";
 import * as accounts from "./services/memberAccountService";
 import { resetMemberNoticesForTests } from "./services/memberNoticeService";
+import { senderFor } from "./services/emailService";
 import { addNationalOfficials, resetNationalOfficialsForTests } from "./services/nationalOfficialService";
 import { findDocument, resetRegistryForTests } from "./services/registryService";
 
@@ -193,4 +194,39 @@ it("keeps letters, events and renewed MOUs on the partner's page", async () => {
   await ext.partner.removeEvent({ id, event: { on: "2026-03-01", text: "First meeting" } });
   await ext.partner.removePaper({ id, paperId: page.papers[0].id });
   expect(await ext.partner.page({ id })).toMatchObject({ history: [], papers: [] });
+});
+
+describe("signing on behalf and email", () => {
+  it("lets only the super admin sign for officials, marked everywhere, until the test period ends", async () => {
+    const root = make("Root", { role: "superadmin" }), guest = make("Guest"), ext = await ready(vpe);
+    const { id: partnerId } = await ext.savePartner({ id: null, partner: { name: "Trust", kind: "other", website: null, contact: "", notes: "", history: [] } });
+    const prepare = async () => { const { id } = await ext.save({ id: null, document: letter({ type: "mou", partnerId, from: "2026-12-01" }) }); await as(pres).registry.invite({ id, invited: [guest.id], contactId: null }); await ext.send({ ids: [id] }); return id; };
+    const id = await prepare();
+    for (const u of [pres, vpm, vpe]) await expect(as(u).registry.signFor({ id, userId: pres.id })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(await as(root).registry.signFor({ id, userId: pres.id })).toEqual({ finished: false });
+    await expect(as(root).registry.signFor({ id, userId: pres.id })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    // A member who was invited signs for themselves.
+    await expect(as(root).registry.signFor({ id, userId: guest.id })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await ext.sign({ ids: [id] });
+    await (await ready(guest)).sign({ ids: [id] });
+    const d = findDocument(id)!;
+    expect(d).toMatchObject({ status: "final", signers: [{ name: "Pres", signature: null, behalf: { id: root.id } }, { name: "Ext" }, { name: "Guest" }] });
+    expect(d.log.map((l) => l.what)).toContain("Signed by the Super Admin on behalf of Pres");
+    expect((await as(null).registry.verify({ number: d.number!, token: d.token }) as { signers: string[] }).signers[0]).toContain("Signed by the Super Admin on behalf of Pres");
+    const later = await prepare();
+    await expect(as(pres).registry.setTestPeriod({ on: false })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await as(root).registry.setTestPeriod({ on: false });
+    await expect(as(root).registry.signFor({ id: later, userId: pres.id })).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("emails the signed letter when asked, and says when it could not", async () => {
+    const r = await ready(vpe), send = async (more: Partial<DocumentInput>) => { const { id } = await r.save({ id: null, document: letter(more) }); await r.send({ ids: [id] }); await r.sign({ ids: [id] }); await new Promise((ok) => setTimeout(ok, 50)); return id; };
+    const quiet = await send({}), asked = await send({ mail: true, recipient: { name: "Dr Made Up", detail: "", userId: null, email: "dr@example.org" } });
+    expect(findDocument(quiet)!.mails).toBeUndefined();
+    expect(findDocument(asked)!.mails).toMatchObject([{ to: "dr@example.org", from: null, why: expect.stringMatching(/not set up/) }]);
+    await expect(r.email({ id: asked, to: "other@example.org" })).rejects.toThrow(/not set up/);
+    await expect(as(vpm).registry.email({ id: asked, to: "other@example.org" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(senderFor({ name: "Made Up", email: "vpe@msapakistan.org" }, "hello@msapakistan.org")).toEqual({ from: { name: "Made Up", address: "vpe@msapakistan.org" }, replyTo: "vpe@msapakistan.org", own: true });
+    expect(senderFor({ name: "Made Up", email: "x@gmail.com" }, "hello@msapakistan.org")).toEqual({ from: { name: "Made Up via MSA-Pakistan", address: "hello@msapakistan.org" }, replyTo: "x@gmail.com", own: false });
+  });
 });

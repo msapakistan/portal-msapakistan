@@ -1,6 +1,6 @@
 /** Official letters and MOUs on the letterhead: A4, as many pages as the text needs. */
 import QRCode from "qrcode";
-import { SIGNER_ROLES, type OfficialDocument, type Signer } from "@shared/registry";
+import { behalfLine, SIGNER_ROLES, type OfficialDocument, type Signer } from "@shared/registry";
 import { closeLetterhead, drawLetterText, GREEN, INK, NAVY, openLetterhead, SOFT, WIDTH, X } from "./letterhead";
 
 type Picture = { signature: Buffer | null; stamp: Buffer | null };
@@ -38,7 +38,7 @@ export async function renderRegistryPdf({ doc: d, partner, verifyUrl, pictures, 
   // ---------- Signatures, three in a row ----------
   doc.y += 18;
   const col = WIDTH / 3, ROW = 118;
-  const block = (people: Array<{ name: string; title: string; picture?: Picture }>) => {
+  const block = (people: Array<{ name: string; title: string; picture?: Picture; behalf?: string }>) => {
     for (let i = 0; i < people.length; i += 3) {
       room(ROW);
       const y = doc.y;
@@ -48,14 +48,15 @@ export async function renderRegistryPdf({ doc: d, partner, verifyUrl, pictures, 
         if (p.picture?.signature) doc.image(p.picture.signature, x, y + 4, { fit: [w - 30, 46], align: "center", valign: "bottom" });
         doc.moveTo(x, y + 54).lineTo(x + w, y + 54).lineWidth(0.7).strokeColor(SOFT).stroke();
         doc.font("bold").fontSize(9.5).fillColor(INK).text(p.name, x, y + 58, { width: w });
-        doc.font("text").fontSize(8.5).fillColor(SOFT).text(p.title, x, doc.y, { width: w, height: 34, ellipsis: true });
+        if (p.behalf) doc.font("bold").fontSize(7.5).fillColor("#8A4B00").text(p.behalf, x, doc.y, { width: w });
+        doc.font("text").fontSize(8.5).fillColor(SOFT).text(p.title, x, doc.y, { width: w, height: p.behalf ? 24 : 34, ellipsis: true });
       });
       doc.x = X;
       doc.y = y + ROW;
     }
   };
   const label = (t: string) => { room(ROW + 20); doc.font("bold").fontSize(10.5).fillColor(GREEN).text(t, X, doc.y, { width: WIDTH }).moveDown(0.3); };
-  const show = (s: Signer) => ({ name: s.name, title: s.as === "contact" ? `${SIGNER_ROLES.contact}. ${s.position}` : s.position, picture: pictures.get(s) });
+  const show = (s: Signer) => ({ name: s.name, title: s.as === "contact" ? `${SIGNER_ROLES.contact}. ${s.position}` : s.position, picture: pictures.get(s), behalf: s.behalf ? behalfLine(s) : undefined });
   if (mou) label("For MSA-Pakistan");
   block(d.signers.filter((s) => s.as === "signer").map(show));
   const others = d.signers.filter((s) => s.as !== "signer");
