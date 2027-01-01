@@ -285,7 +285,7 @@ async function deliverEmail(
 // Letters from one official
 // ============================================================================
 
-export type OfficialMail = { from: { name: string; email: string | null }; to: string; subject: string; text: string; link: string | null; file: { name: string; data: Buffer } };
+export type OfficialMail = { from: { name: string; email: string | null }; to: string; subject: string; text: string; link: string | null; file: { name: string; data: Buffer } | null; heading?: string };
 const domainOf = (address: string) => address.slice(address.lastIndexOf("@") + 1).toLowerCase();
 /** The addresses a letter goes out with. Only our own domain can be written as the sender; any other official gets the replies instead. */
 export function senderFor(official: OfficialMail["from"], shared: string): { from: { name: string; address: string }; replyTo?: string; own: boolean } {
@@ -298,10 +298,10 @@ export async function sendOfficialMail(m: OfficialMail): Promise<{ sent: true; f
   const transport = await getTransport();
   if (!transport) return { sent: false, why: "The portal's mail is not set up yet" };
   const shared = getSmtpConfig().from, who = senderFor(m.from, shared);
-  const html = await wrapEmail("Official letter", `${m.text.split("\n").filter((l) => l.trim()).map((l) => `<p>${escapeHtml(l)}</p>`).join("")}${m.link ? `<p><a href="${safeLink(m.link)}" style="color:#106E5B;">Check that this document is genuine</a></p>` : ""}`);
+  const html = await wrapEmail(m.heading ?? "Official letter", `${m.text.split("\n").filter((l) => l.trim()).map((l) => `<p>${escapeHtml(l)}</p>`).join("")}${m.link ? `<p><a href="${safeLink(m.link)}" style="color:#106E5B;">Check that this document is genuine</a></p>` : ""}`);
   const send = (from: { name: string; address: string }) => transport.sendMail({
     from, envelope: { from: shared, to: [m.to, ...(who.replyTo ? [who.replyTo] : [])] }, to: m.to, replyTo: who.replyTo, subject: m.subject, html, text: `${m.text}${m.link ? `\n\n${m.link}` : ""}`,
-    attachments: [{ filename: m.file.name, content: m.file.data, contentType: "application/pdf" }],
+    ...(m.file && { attachments: [{ filename: m.file.name, content: m.file.data, contentType: "application/pdf" }] }),
   });
   try {
     try {

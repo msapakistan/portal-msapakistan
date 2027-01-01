@@ -1,14 +1,17 @@
 /** The page of one partner: its MOUs, letters and emails, and what was done together. */
 import { inArray, like, or } from "drizzle-orm";
 import { z } from "zod";
-import { paperInput, pdfFile, programKey, programRef, seesAll, type Partner, type Program, type ProgramRef } from "@shared/registry";
+import { escapeMarks } from "@shared/letterText";
+import { paperInput, pdfFile, programKey, programRef, renewalMail, seesAll, type Partner, type Program, type ProgramRef } from "@shared/registry";
 import { activities, activityReports, events, projects } from "../drizzle/schema.modules";
 import { trainingCourses } from "../drizzle/schema.platform";
 import { router } from "./_core/trpc";
 import { logAuditForUser } from "./config/auditService";
 import { getDb } from "./db";
-import { fail, mine, nameOf, official, partnerships, row, sees, today } from "./registryRouter";
+import { fail, mine, nameOf, official, partnerships, positionOf, row, sees, today } from "./registryRouter";
 import { deleteEvidence, evidenceFile, readEvidence, saveEvidence } from "./services/memberEditRequestService";
+import { sendOfficialMail } from "./services/emailService";
+import { closeLetterhead, drawLetterText, INK, NAVY, openLetterhead, SOFT, WIDTH, X } from "./services/letterhead";
 import * as store from "./services/registryService";
 
 const id = z.number().int().positive();
@@ -25,6 +28,16 @@ const reads = official.use(({ ctx, next }) => {
 });
 const log = (me: Parameters<typeof nameOf>[0], action: string, p: Partner, more: object = {}) =>
   void logAuditForUser(me, `partner.${action}`, { category: "admin", entityType: "partner", entityId: p.id, after: { name: p.name, ...more } });
+
+/** What was sent, as a page to keep with the partner. */
+async function mailPage(m: { from: string; to: string; subject: string; body: string; attached: string | null }): Promise<string> {
+  const { doc, finished, room } = openLetterhead(m.subject, "Email to a partner");
+  doc.font("text").fontSize(9.5).fillColor(SOFT).text([`Email sent on ${today()}`, `From: ${m.from}`, `To: ${m.to}`, m.attached && `Attached: ${m.attached}`].filter(Boolean).join("\n"), X, 124, { width: WIDTH }).moveDown(1);
+  doc.font("head").fontSize(14).fillColor(NAVY).text(m.subject, { width: WIDTH }).moveDown(0.7).fillColor(INK);
+  drawLetterText(doc, escapeMarks(m.body), room);
+  closeLetterhead(doc, null, null);
+  return store.pdfUrl(await finished);
+}
 
 const pattern = (text: string) => `%${text.replace(/[\\%_]/g, "\\$&")}%`;
 /** Activities, events, projects and trainings that name something, newest first. */
@@ -64,7 +77,7 @@ export const partnerRouter = router({
     const known = new Set([...programs.map(programKey), ...notOurs]), live = new Map((await programsNow(programs)).map((x) => [programKey(x), x]));
     const mayEdit = mine(me).includes("mou");
     return {
-      ...p, mayEdit, today: today(), documents,
+      ...p, mayEdit, today: today(), documents, me: { name: nameOf(me), position: positionOf(me) },
       papers: papers.map(({ key: _key, ...x }) => x).sort((a, b) => b.on.localeCompare(a.on) || b.id - a.id),
       // A program that was deleted since keeps the title it had.
       programs: programs.map((x) => live.get(programKey(x)) ?? x),
@@ -106,6 +119,20 @@ export const partnerRouter = router({
     const p = find(input.id);
     store.updatePartner(p.id, { papers: [...(p.papers ?? []), { ...input.paper, id: store.newId(), key: file.key, name: file.name, by: nameOf(me), at: new Date().toISOString() }] });
     log(me, "paper_added", p, { title: input.paper.title });
+  }),
+  /** Asks the partner to renew an MOU. The email is kept with the partner's letters. */
+  askRenewal: partnerships.input(z.object({ id, mouId: id, mail: renewalMail })).mutation(async ({ ctx: { me }, input: { mail, ...input } }) => {
+    const p = find(input.id), mou = store.findDocument(input.mouId);
+    if (!mou || mou.type !== "mou" || mou.partnerId !== p.id || mou.status !== "final") throw fail("BAD_REQUEST", "Only a signed MOU of this partner can be renewed.");
+    if ((p.papers?.length ?? 0) >= MAX_PAPERS) throw fail("BAD_REQUEST", `A partner keeps at most ${MAX_PAPERS} letters and emails.`);
+    const name = `${(mou.number ?? "MOU").replace(/\//g, "-")}.pdf`, data = mail.attach ? await store.picture(mou.copy?.key ?? mou.file?.key ?? null) : null;
+    if (mail.attach && !data) throw fail("BAD_REQUEST", "The PDF of this MOU could not be found. Send the email without it.");
+    const r = await sendOfficialMail({ from: { name: nameOf(me), email: me.email ?? null }, to: mail.to, subject: mail.subject, text: mail.body, link: null, file: data ? { name, data } : null, heading: "Renewal of our partnership" });
+    if (!r.sent) throw fail("BAD_REQUEST", `${r.why}.`);
+    log(me, "renewal_emailed", p, { mou: mou.number, to: mail.to });
+    const [file] = await saveEvidence([{ name: "renewal-email.pdf", data: await mailPage({ from: `${nameOf(me)} (${r.from})`, to: mail.to, subject: mail.subject, body: mail.body, attached: data ? name : null }) }]);
+    const now = find(p.id);
+    store.updatePartner(p.id, { ...(!now.email && { email: mail.to }), papers: [...(now.papers ?? []), { kind: "email", title: mail.subject, on: today(), from: "us", id: store.newId(), key: file.key, name: file.name, by: nameOf(me), at: new Date().toISOString() }] });
   }),
   removePaper: partnerships.input(z.object({ id, paperId: id })).mutation(async ({ ctx: { me }, input }) => {
     const p = find(input.id), paper = p.papers?.find((x) => x.id === input.paperId);

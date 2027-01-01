@@ -1,22 +1,29 @@
 /** Official letters and MOUs on the letterhead: A4, as many pages as the text needs. */
 import QRCode from "qrcode";
-import { behalfLine, SIGNER_ROLES, type OfficialDocument, type Signer } from "@shared/registry";
+import { behalfLine, officeLine, SIGNER_ROLES, type OfficialDocument, type Signer } from "@shared/registry";
 import { closeLetterhead, drawLetterText, GREEN, INK, NAVY, openLetterhead, SOFT, WIDTH, X } from "./letterhead";
 
 type Picture = { signature: Buffer | null; stamp: Buffer | null };
 export type RegistryPdf = {
-  doc: Pick<OfficialDocument, "type" | "number" | "on" | "title" | "recipient" | "body" | "signers" | "from" | "until">;
-  partner: string | null; verifyUrl: string | null; pictures: Map<Signer, Picture>; draft: boolean;
+  doc: Pick<OfficialDocument, "type" | "number" | "on" | "title" | "recipient" | "body" | "signers" | "from" | "until" | "term">;
+  partner: string | null; verifyUrl: string | null; pictures: Map<Signer, Picture>; draft: boolean; /** Position of the person who will sign, while nobody is asked yet. */ signing?: string | null; /** The term it is issued in, when that is not the term it is about. */ termNow?: string;
 };
 const showDay = (d: string) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
-export async function renderRegistryPdf({ doc: d, partner, verifyUrl, pictures, draft }: RegistryPdf): Promise<Buffer> {
+export async function renderRegistryPdf({ doc: d, partner, verifyUrl, pictures, draft, signing, termNow }: RegistryPdf): Promise<Buffer> {
   const mou = d.type === "mou";
   const { doc, finished, room } = openLetterhead(d.title, d.number ?? "Draft");
 
-  doc.fontSize(9.5).fillColor(INK).text(`Reference: ${d.number ?? "given when it is sent for signing"}`, X, 124, { width: WIDTH / 2 }).text(`Date: ${showDay(d.on)}`, X + WIDTH / 2, 124, { width: WIDTH / 2, align: "right" });
+  const office = mou ? null : officeLine(d.signers.find((s) => s.as === "signer")?.position ?? signing), top = office ? 155 : 141;
+  if (office) {
+    let size = 11.5;
+    while (size > 7 && doc.font("bold").fontSize(size).widthOfString(office) > WIDTH) size -= 0.25;
+    doc.fillColor(NAVY).text(office, X, 121, { width: WIDTH + 1, align: "center", lineBreak: false });
+  }
+  doc.font("bold").fontSize(9).fillColor(GREEN).text(`Term ${termNow ?? d.term}`, X, office ? 136 : 122, { width: WIDTH, align: "center", lineBreak: false });
+  doc.font("text").fontSize(9.5).fillColor(INK).text(`Reference: ${d.number ?? "given when it is sent for signing"}`, X, top, { width: WIDTH / 2 }).text(`Date: ${showDay(d.on)}`, X + WIDTH / 2, top, { width: WIDTH / 2, align: "right" });
 
-  doc.y = 160;
+  doc.y = top + 32;
   doc.x = X;
   if (mou) {
     doc.font("head").fontSize(20).fillColor(NAVY).text("MEMORANDUM OF UNDERSTANDING", X, doc.y, { width: WIDTH, align: "center" }).moveDown(0.4);
@@ -42,6 +49,7 @@ export async function renderRegistryPdf({ doc: d, partner, verifyUrl, pictures, 
     for (let i = 0; i < people.length; i += 3) {
       room(ROW);
       const y = doc.y;
+      let end = y + 84;
       people.slice(i, i + 3).forEach((p, n) => {
         const x = X + n * col, w = col - 16;
         if (p.picture?.stamp) doc.image(p.picture.stamp, x + w - 52, y + 2, { fit: [52, 52], align: "center", valign: "center" });
@@ -50,9 +58,10 @@ export async function renderRegistryPdf({ doc: d, partner, verifyUrl, pictures, 
         doc.font("bold").fontSize(9.5).fillColor(INK).text(p.name, x, y + 58, { width: w });
         if (p.behalf) doc.font("bold").fontSize(7.5).fillColor("#8A4B00").text(p.behalf, x, doc.y, { width: w });
         doc.font("text").fontSize(8.5).fillColor(SOFT).text(p.title, x, doc.y, { width: w, height: p.behalf ? 24 : 34, ellipsis: true });
+        end = Math.max(end, doc.y);
       });
       doc.x = X;
-      doc.y = y + ROW;
+      doc.y = Math.min(end + 14, y + ROW);
     }
   };
   const label = (t: string) => { room(ROW + 20); doc.font("bold").fontSize(10.5).fillColor(GREEN).text(t, X, doc.y, { width: WIDTH }).moveDown(0.3); };

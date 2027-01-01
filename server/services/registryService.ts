@@ -3,6 +3,7 @@ import { randomBytes, timingSafeEqual } from "crypto";
 import { DOCUMENT_TYPES, type DocumentInput, type DocumentType, type IssuerTable, type OfficialDocument, type Partner, type PartnerInput, type ServiceGroup, type Signer } from "@shared/registry";
 import { portalBaseUrl } from "./documentService";
 import { readEvidence, saveEvidence } from "./memberEditRequestService";
+import { letterTermFor } from "./letterDesignService";
 import { renderRegistryPdf } from "./registryPdf";
 import { registerSnapshotStore } from "./snapshotStore";
 
@@ -82,11 +83,11 @@ export async function picture(key: string | null, cache?: Map<string, Buffer | n
 
 export const verifyLink = (d: Pick<OfficialDocument, "number" | "token">): string => `${portalBaseUrl()}/verify?d=${encodeURIComponent(d.number ?? "")}&t=${d.token}`;
 /** The page as it is now; "not signed" is printed across it until everyone has. */
-export async function drawDocument(d: Omit<OfficialDocument, "id" | "createdBy">, signed: boolean, cache = new Map<string, Buffer | null>()): Promise<Buffer> {
+export async function drawDocument(d: Omit<OfficialDocument, "id" | "createdBy">, signed: boolean, cache = new Map<string, Buffer | null>(), signing: string | null = null): Promise<Buffer> {
   const pictures = new Map<Signer, { signature: Buffer | null; stamp: Buffer | null }>();
-  for (const s of d.signers) if (s.at) pictures.set(s, { signature: await picture(s.signature, cache), stamp: await picture(s.stamp, cache) });
+  for (const s of d.signers) if (s.at) pictures.set(s, { signature: await picture(s.signature, cache), stamp: d.noStamp ? null : await picture(s.stamp, cache) });
   return renderRegistryPdf({
-    doc: d, partner: state.partners.find((p) => p.id === d.partnerId)?.name ?? null, pictures, draft: !signed,
+    doc: d, ...(d.type === "completion" && { termNow: letterTermFor(new Date(`${d.on}T12:00:00Z`)).name.replace("/", "-") }), partner: state.partners.find((p) => p.id === d.partnerId)?.name ?? null, pictures, draft: !signed, signing,
     verifyUrl: signed && d.number ? verifyLink(d) : null,
   });
 }

@@ -25,9 +25,9 @@ export default function AdminRegistry() {
   const edit = async (id: number) => {
     try {
       const x = await utils.registry.open.fetch({ id });
-      const { type, on, term, title, body, recipient, position, council, group, partnerId, from, until, renews, mail, signerId } = x;
+      const { type, on, term, title, body, recipient, position, council, group, partnerId, from, until, renews, mail, noStamp, signerId } = x;
       setOpenId(null);
-      setView({ at: "edit", id, start: { type, on, term, title, body, recipient, position, council, group, partnerId, from, until, renews, mail, signerId } });
+      setView({ at: "edit", id, start: { type, on, term, title, body, recipient, position, council, group, partnerId, from, until, renews, mail, noStamp, signerId } });
     } catch (e) { toast.error((e as Error).message); }
   };
   if (tab === "partners" || params.get("new")) return <Redirect to="/admin/partnerships" replace />;

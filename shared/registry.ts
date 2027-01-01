@@ -74,6 +74,8 @@ const fields = {
   recipient: z.object({ name: text(190).min(1, "Enter who it is for"), detail: text(300), userId: id.nullable(), email: z.union([z.literal(""), z.email("The email address is not complete")]).optional() }),
   /** Email the signed PDF as soon as everyone has signed. */
   mail: z.boolean().optional(),
+  /** Signatures only, without the stamps of the offices. */
+  noStamp: z.boolean().optional(),
   position: text(150),
   council: text(120),
   group: z.enum(["eb", "team", "council"]).nullable(),
@@ -123,6 +125,8 @@ export type PartnerKind = keyof typeof PARTNER_KINDS;
 export const partnerInput = z.object({
   name: text(190).min(2, "Enter the partner's name"), kind: z.enum(Object.keys(PARTNER_KINDS) as [PartnerKind, ...PartnerKind[]]),
   website: z.string().trim().max(300).regex(/^https?:\/\/\S+$/i, "A link starts with https://").nullable(), contact: text(300), notes: text(3000),
+  /** Where emails to the partner go. */
+  email: z.union([z.literal(""), z.email("The partner's email address is not complete").max(320)]).optional(),
   history: z.array(z.object({ on: day, text: text(500).min(1, "Write what happened") })).max(200),
 });
 export type PartnerInput = z.infer<typeof partnerInput>;
@@ -131,6 +135,21 @@ export const PAPER_FROM = { us: "From MSA-Pakistan", them: "From the partner" } 
 /** A letter, email or other paper kept with a partner, as a PDF or a picture. */
 export const paperInput = z.object({ kind: z.enum(["letter", "email", "mou", "report", "other"]), title: text(200).min(3, "Enter what it is about"), on: day, from: z.enum(["us", "them"]) });
 export type Paper = z.infer<typeof paperInput> & { id: number; key: string; name: string; by: string; at: string };
+/** An email to the partner about renewing an MOU, in the name of the official who sends it. */
+export const renewalMail = z.object({ to: z.email("Enter the partner's email address").max(320), subject: text(200).min(3, "Enter the subject"), body: text(6000).min(20, "Write the email"), attach: z.boolean() });
+export function renewalText(m: { title: string; from: string | null; until: string | null }, partner: string, today: string, me: { name: string; position: string }): { subject: string; body: string } {
+  const day = (d: string) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  const end = !m.until ? "" : m.until < today ? ` ended on ${day(m.until)}` : ` ends on ${day(m.until)}`;
+  return {
+    subject: `Renewal of our MOU: ${m.title}`.slice(0, 200),
+    body: [
+      `Dear ${partner} team,`, "Greetings from the Medical Students' Association of Pakistan (MSA-Pakistan).",
+      `Our Memorandum of Understanding "${m.title}"${m.from ? `, in force since ${day(m.from)},` : ""}${end || " is open for review"}. We thank you for your support and would like to renew it for another term.`,
+      "Please let us know whether you agree to the renewal and whether you would like to change anything in the text. We will then prepare the renewed MOU for both parties to sign.",
+      "We look forward to your reply.", ["Kind regards,", me.name, me.position].filter(Boolean).join("\n"),
+    ].join("\n\n"),
+  };
+}
 /** What we did together, taken from the portal's own lists. */
 export const PROGRAM_KINDS = { activity: "Activity", event: "Event", project: "Project", training: "Training" } as const;
 export const programRef = z.object({ kind: z.enum(["activity", "event", "project", "training"]), id });
@@ -161,3 +180,12 @@ export const STARTING_TEXT: Record<DocumentType, { title: string; body: string }
   completion: { title: "Completion of term {term}", body: "This is to certify that **{name}** served as **{position}** of {council} for the term {term} and has completed the term.\n\nWe thank you for your service to the Medical Students' Association of Pakistan and wish you every success." },
   mou: { title: "", body: "**1. Purpose**\n\n\n**2. What MSA-Pakistan will do**\n\n\n**3. What the partner will do**\n\n\n**4. Duration and ending**\n\n" },
 };
+
+/** The line at the top of a letter: the office of the official who signs it. Members have none. */
+export function officeLine(position: string | null | undefined): string | null {
+  const p = position?.trim().replace(/, MSA-Pakistan$/, "");
+  if (!p || /^Member\b/.test(p) || p === "Official") return null;
+  if (/^Supervising Council/.test(p)) return "Office of the Supervising Council";
+  if (/^National Office|^National Team/.test(p)) return "National Office";
+  return `Office of the ${p.replace(/^National President/, "President")}`;
+}

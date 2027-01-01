@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { DOCUMENT_TYPES, documentInput, GROUPS, isService, SERVICE_TYPES, SIGNED_BY, signedInput, STARTING_TEXT, type DocumentInput, type DocumentType, type ServiceGroup } from "@shared/registry";
+import { DOCUMENT_TYPES, documentInput, GROUPS, isService, officeLine, SERVICE_TYPES, SIGNED_BY, signedInput, STARTING_TEXT, type DocumentInput, type DocumentType, type ServiceGroup } from "@shared/registry";
+import { OFFICIAL_POSITION_LABELS } from "@shared/officialPositions";
 import LetterPreview from "@/components/LetterPreview";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -8,14 +9,35 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { trpc } from "@/lib/trpc";
 import { LetterWriter } from "./LetterWriter";
-import { Field, PersonPick, primary, readPdf, selectClass, todayHere, type Home, type Person } from "./parts";
+import { Field, PersonPick, primary, readPdf, selectClass, SignatureDialog, todayHere, type Home, type Person } from "./parts";
 
 const blank = (type: DocumentType, term: string): DocumentInput => ({ type, on: todayHere(), term, title: STARTING_TEXT[type].title, body: STARTING_TEXT[type].body, recipient: { name: "", detail: "", userId: null, email: "" }, mail: true, position: "", council: "", group: isService(type) ? "council" : null, partnerId: null, from: null, until: null, signerId: null });
+
+/** The end of the letter: who signs, with the signature and stamp when it is the person writing it. */
+function SignPlace({ own, mine, who, by, stamp, onStamp, onPen }: { own: { signature: string | null; stamp: string | null } | null; mine: boolean; who: { name: string; position: string } | null; by: string; stamp: boolean; onStamp: (on: boolean) => void; onPen: () => void }) {
+  return (
+    <div className="space-y-3 text-xs text-[#5D7086]">
+      <div className="w-56 max-w-full">
+        <div className="flex h-16 items-end gap-2">{own?.signature && <img src={own.signature} alt="Your signature" className="max-h-16 max-w-[65%] object-contain" />}{stamp && own?.stamp && <img src={own.stamp} alt="Your stamp" className="h-14 w-14 object-contain" />}</div>
+        <div className="border-t border-[#5D7086] pt-1"><strong className="block break-words text-sm text-[#23344E]">{who?.name ?? by}</strong>{who?.position}</div>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        {mine && <Button type="button" size="sm" variant="outline" onClick={onPen}>{own ? "Change signature or stamp" : "Add your signature and stamp"}</Button>}
+        <label className="flex items-center gap-2 text-sm text-[#1B355E]"><input type="checkbox" checked={stamp} onChange={(e) => onStamp(e.target.checked)} /> Print the stamp</label>
+      </div>
+      <p>{mine ? "Your signature is printed only after you sign." : "The signatures are printed when each person has signed."} The QR code is added then too.</p>
+    </div>
+  );
+}
+
+/** The office printed at the top, as the PDF has it. */
+const officeOf = (rule: (typeof DOCUMENT_TYPES)[DocumentType]["signs"], home: Home) =>
+  rule === "chair" ? "Office of the Chairperson of the Plenary" : rule === "vpm" ? officeLine(OFFICIAL_POSITION_LABELS.vpm) : rule === "mou" ? null : officeLine(home.me.position);
 
 /** Writes one document. With `signed`, adds one that already has its signatures, as a PDF. */
 export function DocumentEditor({ home, id, type, start, signed = false, mouOnly = false, partner, onClose, onSaved }: { home: Home; id: number | null; /** The kind a new document starts as. */ type?: DocumentInput["type"]; start?: DocumentInput; signed?: boolean; /** Opened from Partnerships. */ mouOnly?: boolean; /** Opened from this partner's page. */ partner?: { id: number; name: string }; onClose: () => void; onSaved: (id: number) => void }) {
   const utils = trpc.useUtils();
-  const [d, setD] = useState<DocumentInput>(() => { const b = start ?? blank(type && home.types.includes(type) ? type : home.types[0], home.term); return start || !partner ? b : { ...b, partnerId: partner.id, recipient: { ...b.recipient, name: partner.name } }; });
+  const [d, setD] = useState<DocumentInput>(() => { const b = start ?? blank(type && home.types.includes(type) ? type : home.types[0], home.term); return start || !partner ? b : { ...b, partnerId: partner.id, recipient: { ...b.recipient, name: partner.name, email: home.partners.find((p) => p.id === partner.id)?.email ?? "" } }; });
   const [who, setWho] = useState<Person | null>(start?.recipient.userId ? { id: start.recipient.userId, name: start.recipient.name, position: "" } : null);
   const [signer, setSigner] = useState<Person | null>(start?.signerId ? { id: start.signerId, name: "The person chosen before", position: "" } : null);
   const [number, setNumber] = useState(""), [signers, setSigners] = useState(""), [file, setFile] = useState<{ name: string; data: string } | null>(null);
@@ -25,12 +47,31 @@ export function DocumentEditor({ home, id, type, start, signed = false, mouOnly 
   const ok = { onSuccess: (r: { id: number }) => { toast.success(signed ? "Added to the register." : "Draft saved."); void utils.registry.invalidate(); onSaved(r.id); }, onError: (e: { message: string }) => setError(e.message) };
   const save = trpc.registry.save.useMutation(ok), register = trpc.registry.register.useMutation(ok);
   const service = isService(d.type), mou = d.type === "mou", rule = DOCUMENT_TYPES[d.type].signs;
+  const office = mou ? null : rule === "own" && signer ? officeLine(signer.position) ?? (signer.position ? null : "Office of the signing official") : officeOf(rule, home);
   const ready = (): DocumentInput => {
     const fill = (t: string) => t.replaceAll("{name}", d.recipient.name || "{name}").replaceAll("{position}", d.position || "{position}").replaceAll("{council}", d.council || "MSA-Pakistan").replaceAll("{term}", d.term);
     const partner = home.partners.find((p) => p.id === d.partnerId);
     return { ...d, title: fill(d.title), body: fill(d.body), recipient: mou ? { name: partner?.name ?? "", detail: "", userId: null, email: d.recipient.email } : d.recipient, signerId: signer?.id ?? null };
   };
   const check = () => { const r = documentInput.safeParse(ready()); setError(r.success ? "" : r.error.issues[0].message); return r.success ? r.data : null; };
+  const iSign = rule === "own" ? !signer || signer.id === home.me.id : rule === "vpm" && home.me.vpm;
+  const [pen, setPen] = useState(false), [sure, setSure] = useState(false), signature = trpc.registry.signature.useQuery(undefined, { enabled: iSign && !signed, retry: false });
+  const send = trpc.registry.send.useMutation(), sign = trpc.registry.sign.useMutation(), signing = save.isPending || send.isPending || sign.isPending;
+  /** Saves, gives it its number and signs it, all with the signature of the person who pressed the button. */
+  const signNow = async () => {
+    const doc = check();
+    setSure(false);
+    if (!doc) return;
+    let made: number | null = null;
+    try {
+      made = (await utils.client.registry.save.mutate({ id, document: doc })).id;
+      await send.mutateAsync({ ids: [made] });
+      await sign.mutateAsync({ ids: [made] });
+      toast.success("Signed.");
+    } catch (e) { setError((e as Error).message); if (made) toast.error(`The draft was saved, but not signed: ${(e as Error).message}`); }
+    void utils.registry.invalidate();
+    if (made) onSaved(made);
+  };
   const submit = () => {
     if (!signed) { const doc = check(); if (doc) save.mutate({ id, document: doc }); return; }
     const { signerId: _s, body: _b, ...rest } = ready();
@@ -49,7 +90,7 @@ export function DocumentEditor({ home, id, type, start, signed = false, mouOnly 
           <Field id="d-term" label="Term"><Input id="d-term" value={d.term} maxLength={7} onChange={(e) => set({ term: e.target.value })} placeholder="2026-27" /></Field>
           {mou ? (
             <>
-              <Field id="d-partner" label="Partner" wide><select id="d-partner" className={selectClass} value={d.partnerId ?? ""} onChange={(e) => set({ partnerId: Number(e.target.value) || null })}><option value="">Choose</option>{home.partners.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>{!home.partners.length && <p className="text-xs text-[#5D7086]">{mouOnly ? "Go back and press Add partner first." : "Add the partner first, under Partnerships."}</p>}</Field>
+              <Field id="d-partner" label="Partner" wide><select id="d-partner" className={selectClass} value={d.partnerId ?? ""} onChange={(e) => { const p = home.partners.find((x) => x.id === Number(e.target.value)); set({ partnerId: p?.id ?? null, recipient: { ...d.recipient, email: p?.email || d.recipient.email } }); }}><option value="">Choose</option>{home.partners.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>{!home.partners.length && <p className="text-xs text-[#5D7086]">{mouOnly ? "Go back and press Add partner first." : "Add the partner first, under Partnerships."}</p>}</Field>
               <Field id="d-from" label="In force from"><Input id="d-from" type="date" value={d.from ?? ""} onChange={(e) => set({ from: e.target.value || null })} /></Field>
               <Field id="d-until" label="Until (empty if there is no end)"><Input id="d-until" type="date" value={d.until ?? ""} onChange={(e) => set({ until: e.target.value || null })} /></Field>
             </>
@@ -81,13 +122,15 @@ export function DocumentEditor({ home, id, type, start, signed = false, mouOnly 
             </>
           )}
           {error && <p role="alert" className="text-sm text-red-700 sm:col-span-2">{error}</p>}
-          <div className="flex flex-wrap gap-2 sm:col-span-2"><Button type="submit" className={primary} disabled={save.isPending || register.isPending}>{signed ? "Add to the register" : "Save draft"}</Button>{!signed && <Button type="button" variant="outline" disabled={preview.isPending} onClick={() => { const doc = check(); if (doc) preview.mutate(doc); }}>Show the PDF</Button>}</div>
+          {sure && <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-[#1B355E] sm:col-span-2"><p>Sign it now? The text can&apos;t be changed after that.{d.mail && d.recipient.email ? ` It will be emailed to ${d.recipient.email}.` : ""}</p><div className="flex gap-2"><Button type="button" size="sm" className={primary} disabled={signing} onClick={() => void signNow()}>Sign</Button><Button type="button" size="sm" variant="ghost" onClick={() => setSure(false)}>Not yet</Button></div></div>}
+          <div className="flex flex-wrap gap-2 sm:col-span-2"><Button type="submit" className={primary} disabled={save.isPending || register.isPending}>{signed ? "Add to the register" : "Save draft"}</Button>{!signed && iSign && <Button type="button" variant="outline" disabled={signing || signature.isLoading} onClick={() => { if (!signature.data) setPen(true); else if (check()) setSure(true); }}>Save and sign</Button>}{!signed && <Button type="button" variant="outline" disabled={preview.isPending} onClick={() => { const doc = check(); if (doc) preview.mutate(doc); }}>Show the PDF</Button>}</div>
         </form>
         {!signed && <div className="min-w-0 space-y-2">
-          <LetterWriter value={d.body} onChange={(body) => set({ body })} title={d.title} to={d.recipient.name} detail={d.recipient.detail} on={d.on} heading={mou ? <div className="mb-4 mt-2 space-y-1 text-center"><p className="text-xl font-bold text-[#1B355E]">MEMORANDUM OF UNDERSTANDING</p><p className="text-sm text-[#5D7086]">between</p><p className="font-bold">Medical Students&apos; Association of Pakistan (MSA-Pakistan)</p><p className="text-sm text-[#5D7086]">and</p><p className="break-words font-bold">{home.partners.find((p) => p.id === d.partnerId)?.name ?? "Partner"}</p><p className="break-words pt-2 text-sm font-bold text-[#106E5B]">{d.title}</p></div> : undefined} />
+          <LetterWriter office={office} term={d.type === "completion" ? home.term : d.term} signing={<SignPlace own={iSign ? signature.data ?? null : null} mine={iSign} who={iSign ? home.me : rule === "own" ? signer : null} by={SIGNED_BY[rule]} stamp={!d.noStamp} onStamp={(on) => set({ noStamp: !on })} onPen={() => setPen(true)} />} value={d.body} onChange={(body) => set({ body })} title={d.title} to={d.recipient.name} detail={d.recipient.detail} on={d.on} heading={mou ? <div className="mb-4 mt-2 space-y-1 text-center"><p className="text-xl font-bold text-[#1B355E]">MEMORANDUM OF UNDERSTANDING</p><p className="text-sm text-[#5D7086]">between</p><p className="font-bold">Medical Students&apos; Association of Pakistan (MSA-Pakistan)</p><p className="text-sm text-[#5D7086]">and</p><p className="break-words font-bold">{home.partners.find((p) => p.id === d.partnerId)?.name ?? "Partner"}</p><p className="break-words pt-2 text-sm font-bold text-[#106E5B]">{d.title}</p></div> : undefined} />
           {service && <p className="text-xs text-[#5D7086]">{"{name}, {position}, {council} and {term}"} are filled in by themselves.</p>}
         </div>}
       </div>
+      <SignatureDialog open={pen} onClose={() => setPen(false)} />
       <Dialog open={Boolean(preview.data) && !preview.isPending} onOpenChange={(o) => !o && preview.reset()}><DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-3xl"><DialogHeader><DialogTitle>The page as it will be printed</DialogTitle><DialogDescription>Signatures and the number are added when it is signed.</DialogDescription></DialogHeader><LetterPreview pdf={preview.data ?? null} busy={false} label="document" allPages /></DialogContent></Dialog>
     </div>
   );
@@ -113,7 +156,7 @@ export function BulkLetters({ home, onClose }: { home: Home; onClose: () => void
           <Field id="b-term" label="Term"><Input id="b-term" value={term} maxLength={7} onChange={(e) => setTerm(e.target.value)} /></Field>
           <Field id="b-on" label="Date on the letters"><Input id="b-on" type="date" value={on} onChange={(e) => setOn(e.target.value)} /></Field>
           <Field id="b-title" label="Subject" wide><Input id="b-title" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} /></Field>
-<div className="space-y-1 sm:col-span-2"><label className="flex items-start gap-2 pb-2 text-sm text-[#1B355E]"><input type="checkbox" className="mt-1" checked={mail} onChange={(e) => setMail(e.target.checked)} /><span>Email each signed letter to the address of the person&apos;s portal account.</span></label><LetterWriter value={body} onChange={setBody} title={title} to="{name}" detail="{position}, {council}" on={on} /><p className="text-xs text-[#5D7086]">{"{name}, {position}, {council} and {term}"} are filled in for each person.</p></div>
+<div className="space-y-1 sm:col-span-2"><label className="flex items-start gap-2 pb-2 text-sm text-[#1B355E]"><input type="checkbox" className="mt-1" checked={mail} onChange={(e) => setMail(e.target.checked)} /><span>Email each signed letter to the address of the person&apos;s portal account.</span></label><LetterWriter office={officeOf(DOCUMENT_TYPES[type].signs, home)} term={home.term} value={body} onChange={setBody} title={title} to="{name}" detail="{position}, {council}" on={on} /><p className="text-xs text-[#5D7086]">{"{name}, {position}, {council} and {term}"} are filled in for each person.</p></div>
           {DOCUMENT_TYPES[type].signs === "chair" && <div className="sm:col-span-2"><PersonPick id="b-signer" label="Chairperson of the Plenary, who signs" value={signer} onPick={setSigner} /></div>}
         </div>
         <div className="min-w-0 space-y-3 rounded-xl border border-[#D9E4E1] bg-white p-5 text-sm text-[#1B355E]">

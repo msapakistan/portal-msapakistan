@@ -13,7 +13,7 @@ import { trpc } from "@/lib/trpc";
 import { Field, primary, selectClass, STANDING_TONE, STATUS_TONE } from "./parts";
 
 type Row = NonNullable<inferRouterOutputs<AppRouter>["registry"]["partners"]>["partners"][number];
-const EMPTY: PartnerInput = { name: "", kind: "national", website: null, contact: "", notes: "", history: [] };
+const EMPTY: PartnerInput = { name: "", kind: "national", website: null, contact: "", email: "", notes: "", history: [] };
 
 /** The list of partners and where their MOUs stand. */
 export function Partners({ onOpen }: { onOpen: (id: number) => void }) {
@@ -58,6 +58,7 @@ export function PartnerForm({ start, onClose, onSaved, onRemoved }: { start: { i
           <Field id="p-kind" label="Kind"><select id="p-kind" className={selectClass} value={p.kind} onChange={(e) => set({ kind: e.target.value as PartnerKind })}>{Object.entries(PARTNER_KINDS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
           <Field id="p-web" label="Website"><Input id="p-web" type="url" placeholder="https://" value={p.website ?? ""} onChange={(e) => set({ website: e.target.value || null })} /></Field>
           <Field id="p-contact" label="Their contact"><Input id="p-contact" value={p.contact} maxLength={300} onChange={(e) => set({ contact: e.target.value })} /></Field>
+          <Field id="p-email" label="Email address" wide><Input id="p-email" type="email" value={p.email ?? ""} maxLength={320} placeholder="name@example.org" onChange={(e) => set({ email: e.target.value.trim() })} /></Field>
           <Field id="p-notes" label="Notes" wide><Textarea id="p-notes" value={p.notes} maxLength={3000} onChange={(e) => set({ notes: e.target.value })} /></Field>
           {error && <p role="alert" className="text-sm text-red-700 sm:col-span-2">{error}</p>}
           <div className="flex flex-wrap gap-2 sm:col-span-2"><Button type="submit" className={primary} disabled={save.isPending}>Save</Button>{start.id && <Button type="button" variant="ghost" className="text-red-700" disabled={remove.isPending} onClick={() => remove.mutate({ id: start.id! })}>Remove partner</Button>}</div>

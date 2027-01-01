@@ -53,7 +53,7 @@ const needType = (u: User, type: DocumentType) => {
 const needTerm = (d: { type: DocumentType; term: string }) => { const p = d.type === "completion" && completionProblem(termKey(d.term), currentTerm()); if (p) throw fail("BAD_REQUEST", p); };
 export const nameOf = (u: User) => u.name?.trim() || "Official";
 const councilOf = (u: User) => { const c = councilFor(u.localCouncil ?? u.institution); return c ? councilName(c) : ""; };
-function positionOf(u: User): string {
+export function positionOf(u: User): string {
   if (u.officialPosition && u.role !== "user") {
     const label = OFFICIAL_POSITION_LABELS[u.officialPosition as OfficialPosition] ?? "Official";
     return `${label}, ${isLocalPosition(u.officialPosition) ? councilOf(u) || "MSA-Pakistan" : "MSA-Pakistan"}`;
@@ -84,6 +84,10 @@ function signatories(d: OfficialDocument): Signer[] {
   }
 }
 
+/** Position of the person whose office a draft will come from, or null while that is open. */
+const signingAs = (d: Pick<OfficialDocument, "type" | "signerId">, by: number): string | null => {
+  try { return signatories({ type: d.type, signerId: d.signerId, createdBy: { id: by } } as OfficialDocument)[0].position; } catch { return null; }
+};
 const signs = (d: OfficialDocument, u: User) => d.signers.some((s) => s.userId === u.id);
 const waits = (d: OfficialDocument, u: User) => d.status === "signing" && d.signers.some((s) => s.userId === u.id && !s.at);
 const owns = (d: OfficialDocument, u: User) => hasFullAccess(u) || (d.createdBy.id === u.id && inOffice(u));
@@ -187,9 +191,9 @@ const pictureFile = (name: string, data: string) => {
 
 export const registryRouter = router({
   home: official.query(({ ctx: { me } }) => ({
-    types: mine(me), full: hasFullAccess(me), all: seesAll(me), term: currentTerm(), pastTerm: termBefore(currentTerm()), me: { id: me.id, name: nameOf(me) }, signature: Boolean(store.ownSignature(me.id)), superAdmin: me.role === "superadmin", testPeriod: store.testPeriod(),
+    types: mine(me), full: hasFullAccess(me), all: seesAll(me), term: currentTerm(), pastTerm: termBefore(currentTerm()), me: { id: me.id, name: nameOf(me), position: positionOf(me), vpm: me.officialPosition === "vpm" }, signature: Boolean(store.ownSignature(me.id)), superAdmin: me.role === "superadmin", testPeriod: store.testPeriod(),
     documents: store.listDocuments().filter((d) => sees(d, me)).map((d) => row(d, me)),
-    partners: seesAll(me) || mine(me).includes("mou") ? store.listPartners().map((p) => ({ id: p.id, name: p.name })) : [],
+    partners: seesAll(me) || mine(me).includes("mou") ? store.listPartners().map((p) => ({ id: p.id, name: p.name, email: p.email ?? "" })) : [],
   })),
   /** What a member has to sign or has been sent. */
   forMe: signedIn.query(({ ctx: { me } }) => ({
@@ -252,7 +256,7 @@ export const registryRouter = router({
   }),
   preview: official.input(documentInput).mutation(async ({ ctx: { me }, input }) => {
     needType(me, input.type);
-    return (await store.drawDocument({ ...input, number: null, token: "", status: "draft", signers: [], file: null, copy: null, uploaded: false, createdAt: "", finalAt: null, log: [] }, false)).toString("base64");
+    return (await store.drawDocument({ ...input, number: null, token: "", status: "draft", signers: [], file: null, copy: null, uploaded: false, createdAt: "", finalAt: null, log: [] }, false, undefined, signingAs(input, me.id))).toString("base64");
   }),
 
   /** Gives each draft its number and asks the right people to sign. */
@@ -366,7 +370,7 @@ export const registryRouter = router({
 
   pdf: signedIn.input(z.object({ id, copy: z.boolean().default(false) })).mutation(async ({ ctx: { me }, input }) => {
     const d = open(input.id, me), file = input.copy ? d.copy : d.file;
-    if (!file) return { name: "preview.pdf", data: (await store.drawDocument(d, false)).toString("base64") };
+    if (!file) return { name: "preview.pdf", data: (await store.drawDocument(d, false, undefined, signingAs(d, d.createdBy.id))).toString("base64") };
     const data = await store.picture(file.key);
     if (!data) throw fail("NOT_FOUND", "The saved PDF could not be found.");
     return { name: file.name, data: data.toString("base64") };

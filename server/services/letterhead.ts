@@ -20,6 +20,8 @@ export function openLetterhead(title: string, subject: string): { doc: Doc; fini
     doc.registerFont(key, fs.existsSync(found) ? found : plain);
   }
   const room = (height: number) => { if (doc.y + height > BOTTOM) { doc.addPage(); doc.y = TOP; } };
+  ground(doc);
+  doc.on("pageAdded", () => ground(doc));
   const k = 132 / LOGO_BOX.w;
   doc.save().translate(X, 44).scale(k).translate(-LOGO_BOX.x, -LOGO_BOX.y);
   for (const [colour, p] of LOGO_PATHS) doc.path(p).fill(colour);
@@ -33,21 +35,36 @@ export function openLetterhead(title: string, subject: string): { doc: Doc; fini
   return { doc, finished, room };
 }
 
-/** Colour band, emblem and page numbers on every page, and a watermark when it is not final. Ends the document. */
+const FOOT = 42;
+/** The grey emblem behind the text of every page. */
+function ground(doc: Doc): void {
+  const size = 400, k = size / EMBLEM_BOX.w;
+  doc.save().fillOpacity(0.09).translate((W - size) / 2, (H - EMBLEM_BOX.h * k) / 2 + 20).scale(k).translate(-EMBLEM_BOX.x, -EMBLEM_BOX.y);
+  for (const p of EMBLEM_PATHS) doc.path(p).fill("#7A8490");
+  doc.restore();
+}
+
+/** Colour bands, our name in the footer and page numbers on every page, and a watermark when it is not final. Ends the document. */
 export function closeLetterhead(doc: Doc, footer: string | null, watermark: string | null): void {
   const { count } = doc.bufferedPageRange();
   for (let i = 0; i < count; i++) {
     doc.switchToPage(i);
     doc.page.margins.bottom = 0;
-    doc.rect(0, 0, W, 9).fill(doc.linearGradient(0, 0, W, 0).stop(0, NAVY).stop(1, "#138A73"));
-    const e = 380 / EMBLEM_BOX.w;
-    doc.save().fillOpacity(0.03).translate(W - 250, H - 420).scale(e).translate(-EMBLEM_BOX.x, -EMBLEM_BOX.y);
-    for (const p of EMBLEM_PATHS) doc.path(p).fill(NAVY);
-    doc.restore();
+    const band = doc.linearGradient(0, 0, W, 0).stop(0, NAVY).stop(1, "#138A73");
+    doc.rect(0, 0, W, 9).fill(band);
     if (watermark) { doc.save().fillOpacity(0.07).rotate(-38, { origin: [W / 2, H / 2] }).font("head").fontSize(88).fillColor("#B01C2A"); doc.text(watermark, (W - doc.widthOfString(watermark)) / 2, H / 2 - 60, { lineBreak: false }).restore(); }
-    doc.moveTo(X, H - 52).lineTo(W - X, H - 52).lineWidth(0.6).strokeColor(RULE).stroke();
-    doc.font("text").fontSize(8).fillColor(SOFT).text([footer, "Medical Students Nationwide"].filter(Boolean).join("   |   "), X, H - 44, { width: WIDTH * 0.75, lineBreak: false });
-    doc.text(`Page ${i + 1} of ${count}`, X, H - 44, { width: WIDTH, align: "right", lineBreak: false });
+    doc.font("text").fontSize(7.5).fillColor(SOFT);
+    if (footer) doc.text(footer, X, H - FOOT - 14, { width: WIDTH * 0.75, lineBreak: false });
+    doc.text(`Page ${i + 1} of ${count}`, X, H - FOOT - 14, { width: WIDTH, align: "right", lineBreak: false });
+    doc.rect(0, H - FOOT, W, FOOT).fill(band);
+    const k = 26 / EMBLEM_BOX.h;
+    doc.save().translate(X, H - FOOT + 8).scale(k).translate(-EMBLEM_BOX.x, -EMBLEM_BOX.y);
+    for (const p of EMBLEM_PATHS) doc.path(p).fill("#FFFFFF");
+    doc.restore();
+    const left = X + EMBLEM_BOX.w * k + 9;
+    doc.font("bold").fontSize(9).fillColor("#FFFFFF").text("Medical Students' Association of Pakistan", left, H - FOOT + 9, { lineBreak: false });
+    doc.font("text").fontSize(8).text("Medical Students Nationwide", left, H - FOOT + 22, { lineBreak: false });
+    doc.font("bold").fontSize(8.5).text("msapakistan.org", X, H - FOOT + 15, { width: WIDTH, align: "right", lineBreak: false });
   }
   doc.end();
 }

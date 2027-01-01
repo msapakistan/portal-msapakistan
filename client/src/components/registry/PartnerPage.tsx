@@ -3,13 +3,14 @@ import { ArrowLeft, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import type { inferRouterOutputs } from "@trpc/server";
 import { showPartialDate } from "@shared/councilProfile";
-import { DOCUMENT_STATUS, DOCUMENT_TYPES, mouStanding, PAPER_FROM, PAPER_KINDS, paperInput, PARTNER_KINDS, PROGRAM_KINDS, programKey, STANDING, type Program } from "@shared/registry";
+import { DOCUMENT_STATUS, DOCUMENT_TYPES, mouStanding, PAPER_FROM, PAPER_KINDS, paperInput, PARTNER_KINDS, PROGRAM_KINDS, programKey, renewalMail, renewalText, STANDING, type Program } from "@shared/registry";
 import type { AppRouter } from "../../../../server/routers";
 import LetterPreview from "@/components/LetterPreview";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { download, shrinkImage } from "@/lib/letterFiles";
 import { trpc } from "@/lib/trpc";
 import { Field, primary, readPdf, selectClass, STANDING_TONE, STATUS_TONE, todayHere } from "./parts";
@@ -36,13 +37,13 @@ export function PartnerPage({ id, onBack, onOpen, onAction }: { id: number; onBa
     <div className="space-y-5 text-sm text-[#1B355E]">
       {back}
       <header className={`${card} flex flex-wrap items-start justify-between gap-3`}>
-        <div className="min-w-0 space-y-1"><h2 className="break-words text-xl font-bold">{d.name}</h2><p className={`break-words ${soft}`}>{[PARTNER_KINDS[d.kind], d.contact].filter(Boolean).join(". ")}</p>{d.website && <a href={d.website} target="_blank" rel="noreferrer" className="break-all font-semibold text-[#106E5B] underline">{d.website}</a>}{d.notes && <p className="whitespace-pre-wrap break-words pt-1">{d.notes}</p>}</div>
+        <div className="min-w-0 space-y-1"><h2 className="break-words text-xl font-bold">{d.name}</h2><p className={`break-words ${soft}`}>{[PARTNER_KINDS[d.kind], d.contact, d.email].filter(Boolean).join(". ")}</p>{d.website && <a href={d.website} target="_blank" rel="noreferrer" className="break-all font-semibold text-[#106E5B] underline">{d.website}</a>}{d.notes && <p className="whitespace-pre-wrap break-words pt-1">{d.notes}</p>}</div>
         {d.mayEdit && <Button size="sm" variant="outline" onClick={() => setEdit(true)}>Edit partner</Button>}
       </header>
       <Mous d={d} onOpen={onOpen} act={act} />
       <Papers d={d} onOpen={onOpen} act={act} />
       <Together d={d} />
-      {edit && <PartnerForm start={{ id: d.id, partner: { name: d.name, kind: d.kind, website: d.website, contact: d.contact, notes: d.notes, history: d.history } }} onClose={() => setEdit(false)} onRemoved={onBack} />}
+      {edit && <PartnerForm start={{ id: d.id, partner: { name: d.name, kind: d.kind, website: d.website, contact: d.contact, email: d.email ?? "", notes: d.notes, history: d.history } }} onClose={() => setEdit(false)} onRemoved={onBack} />}
     </div>
   );
 }
@@ -52,7 +53,7 @@ const Head = ({ title, children }: { title: string; children?: React.ReactNode }
 function Mous({ d, onOpen, act }: { d: Page; onOpen: (id: number) => void; act: (a: PartnerAction) => void }) {
   const mous = d.documents.filter((m) => m.type === "mou").sort((a, b) => (b.from ?? b.on).localeCompare(a.from ?? a.on));
   const renewedBy = new Map(mous.filter((m) => m.renews && m.status !== "cancelled").map((m) => [m.renews!, m]));
-  const [chosen, setChosen] = useState<number | null>(null);
+  const [chosen, setChosen] = useState<number | null>(null), [asking, setAsking] = useState<Mou | null>(null);
   const m = mous.find((x) => x.id === chosen) ?? mous.find((x) => x.opens && x.status === "final") ?? mous.find((x) => x.opens);
   return (
     <section className={`${card} space-y-4`}>
@@ -67,14 +68,37 @@ function Mous({ d, onOpen, act }: { d: Page; onOpen: (id: number) => void; act: 
                 <button className="block w-full break-words text-left font-semibold text-[#106E5B] disabled:text-[#1B355E]" disabled={!x.opens} aria-pressed={x.id === m?.id} onClick={() => setChosen(x.id)}>{x.title}</button>
                 <div className="mt-1 flex flex-wrap gap-1.5"><Badge className={x.status === "final" ? STANDING_TONE[s] : STATUS_TONE[x.status]}>{x.status === "final" ? STANDING[s] : DOCUMENT_STATUS[x.status]}</Badge>{next?.status === "final" && <Badge className="bg-sky-100 text-sky-900">Renewed</Badge>}</div>
                 <p className={`mt-1 break-words text-xs ${soft}`}>{[x.number, x.from && `${showPartialDate(x.from)} to ${x.until ? showPartialDate(x.until) : "no end date"}`, x.contact && `Contact person: ${x.contact}`, old && `Renews ${old.number ?? old.title}`].filter(Boolean).join(". ")}</p>
-                {d.mayEdit && x.status === "final" && !next && <div className="mt-2 flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => act({ do: "signed", renew: x })}>Add renewed MOU</Button><Button size="sm" variant="ghost" onClick={() => act({ do: "write", renew: x })}>Write the renewal</Button></div>}
+                {d.mayEdit && x.status === "final" && !next && <div className="mt-2 flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => act({ do: "signed", renew: x })}>Add renewed MOU</Button><Button size="sm" variant="ghost" onClick={() => act({ do: "write", renew: x })}>Write the renewal</Button><Button size="sm" variant="ghost" onClick={() => setAsking(x)}>Email about renewal</Button></div>}
               </li>
             );
           })}</ul>
           {m && <MouPdf key={m.id} m={m} onOpen={onOpen} />}
         </div>
       )}
+      {asking && <RenewalMail key={asking.id} d={d} m={asking} onClose={() => setAsking(null)} />}
     </section>
+  );
+}
+
+/** Asks the partner whether they want to renew, by email, with the old MOU attached. */
+function RenewalMail({ d, m, onClose }: { d: Page; m: Mou; onClose: () => void }) {
+  const utils = trpc.useUtils();
+  const [v, setV] = useState(() => ({ to: d.email ?? "", attach: true, ...renewalText(m, d.name, d.today, d.me) })), [error, setError] = useState("");
+  const send = trpc.partner.askRenewal.useMutation({ onSuccess: () => { toast.success("Email sent. A copy is under Letters and emails."); void utils.partner.invalidate(); onClose(); }, onError: (e) => setError(e.message) });
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader><DialogTitle>Email about renewal</DialogTitle><DialogDescription className="break-words">It goes to the partner in your name, and their reply comes to your email address.</DialogDescription></DialogHeader>
+        <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); setError(""); const r = renewalMail.safeParse(v); if (!r.success) return setError(r.error.issues[0].message); send.mutate({ id: d.id, mouId: m.id, mail: r.data }); }}>
+          <Field id="rn-to" label="Partner's email address"><Input id="rn-to" type="email" value={v.to} maxLength={320} placeholder="name@example.org" onChange={(e) => setV({ ...v, to: e.target.value.trim() })} /></Field>
+          <Field id="rn-subject" label="Subject"><Input id="rn-subject" value={v.subject} maxLength={200} onChange={(e) => setV({ ...v, subject: e.target.value })} /></Field>
+          <Field id="rn-body" label="Email"><Textarea id="rn-body" rows={14} value={v.body} maxLength={6000} onChange={(e) => setV({ ...v, body: e.target.value })} /></Field>
+          <label className="flex items-start gap-2 text-sm text-[#1B355E]"><input type="checkbox" className="mt-1" checked={v.attach} onChange={(e) => setV({ ...v, attach: e.target.checked })} /><span>Attach the PDF of the current MOU</span></label>
+          {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+          <div className="flex flex-wrap gap-2"><Button type="submit" className={primary} disabled={send.isPending}>{send.isPending ? "Sending…" : "Send email"}</Button><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button></div>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 

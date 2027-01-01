@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_COUNCILS } from "../shared/localCouncils";
-import { completionProblem, mouStanding, startingTypes, termBefore, typesFor, type DocumentInput } from "../shared/registry";
+import { completionProblem, mouStanding, officeLine, renewalText, startingTypes, termBefore, typesFor, type DocumentInput } from "../shared/registry";
 import type { TrpcContext } from "./_core/context";
 import * as access from "./config/modulePermissionService";
 import { appRouter } from "./routers";
@@ -8,6 +8,7 @@ import { currentTerm } from "./services/councilVacancyService";
 import { resetLocalCouncilsForTests, saveCouncilRecords } from "./services/localCouncilService";
 import * as accounts from "./services/memberAccountService";
 import { resetMemberNoticesForTests } from "./services/memberNoticeService";
+import * as emails from "./services/emailService";
 import { senderFor } from "./services/emailService";
 import { addNationalOfficials, resetNationalOfficialsForTests } from "./services/nationalOfficialService";
 import { findDocument, resetRegistryForTests } from "./services/registryService";
@@ -194,6 +195,32 @@ it("keeps letters, events and renewed MOUs on the partner's page", async () => {
   await ext.partner.removeEvent({ id, event: { on: "2026-03-01", text: "First meeting" } });
   await ext.partner.removePaper({ id, paperId: page.papers[0].id });
   expect(await ext.partner.page({ id })).toMatchObject({ history: [], papers: [] });
+});
+
+describe("offices and renewals", () => {
+  it("names the office of whoever signs", () => {
+    expect(["National President, MSA-Pakistan", "Vice-President for External Affairs, MSA-Pakistan", "Local Council President, MSA-Pakistan RMU LC", "Supervising Council Member, MSA-Pakistan", "National Team Member, MSA-Pakistan", "Member, MSA-Pakistan", null].map(officeLine))
+      .toEqual(["Office of the President", "Office of the Vice-President for External Affairs", "Office of the Local Council President, MSA-Pakistan RMU LC", "Office of the Supervising Council", "National Office", null, null]);
+  });
+  it("asks a partner to renew a signed MOU by email", async () => {
+    const ext = await ready(vpe), boss = await ready(pres), page = as(vpe).partner;
+    const { id } = await ext.savePartner({ id: null, partner: { name: "Made Up Trust", kind: "other", website: null, contact: "", email: "trust@example.org", notes: "", history: [] } });
+    const { id: mouId } = await ext.save({ id: null, document: letter({ type: "mou", partnerId: id, from: "2026-01-01", until: "2026-12-31", title: "Camps" }) });
+    const text = renewalText({ title: "Camps", from: "2026-01-01", until: "2026-12-31" }, "Made Up Trust", "2027-01-02", { name: "Ext", position: "VPE" }), mail = { to: "trust@example.org", attach: true, ...text };
+    expect(text.body).toMatch(/ended on 31 December 2026/);
+    await expect(page.askRenewal({ id, mouId, mail })).rejects.toThrow(/Only a signed MOU/);
+    await ext.send({ ids: [mouId] });
+    for (const r of [ext, boss]) await r.sign({ ids: [mouId] });
+    await expect(as(vpm).partner.askRenewal({ id, mouId, mail })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    const sent = vi.spyOn(emails, "sendOfficialMail").mockResolvedValueOnce({ sent: false, why: "No" }).mockResolvedValueOnce({ sent: true, from: "hello@example.com" });
+    await expect(page.askRenewal({ id, mouId, mail })).rejects.toThrow("No.");
+    expect((await page.page({ id })).papers).toEqual([]);
+    await page.askRenewal({ id, mouId, mail });
+    expect(sent.mock.lastCall![0]).toMatchObject({ to: "trust@example.org", file: { name: expect.stringMatching(/MOU-0001/) } });
+    const { papers: [kept] } = await page.page({ id });
+    expect(kept).toMatchObject({ kind: "email", from: "us", title: "Renewal of our MOU: Camps" });
+    expect((await page.paper({ id, paperId: kept.id })).data).toMatch(/^data:application\/pdf/);
+  });
 });
 
 describe("signing on behalf and email", () => {

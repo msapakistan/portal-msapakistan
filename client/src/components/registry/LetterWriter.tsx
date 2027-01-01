@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { AlignCenter, AlignLeft, AlignRight, Bold, Heading2, Italic, List, ListOrdered, Redo2, RemoveFormatting, Underline, Undo2 } from "lucide-react";
 import { showPartialDate } from "@shared/councilProfile";
-import { BISMILLAH_BOX, BISMILLAH_PATHS, LOGO_BOX, LOGO_PATHS } from "@shared/letterArt";
+import { BISMILLAH_BOX, BISMILLAH_PATHS, EMBLEM_BOX, EMBLEM_PATHS, LOGO_BOX, LOGO_PATHS } from "@shared/letterArt";
 import { joinSpans, readLetter, writeLine, type Align, type Line, type Span } from "@shared/letterText";
 import bold from "@/assets/msap/letter-fonts/Montserrat-Bold.ttf?url";
 import boldItalic from "@/assets/msap/letter-fonts/Montserrat-BoldItalic.ttf?url";
@@ -62,7 +62,7 @@ const TOOLS = [
 ] as const;
 
 /** The letter itself: the MSA-Pakistan page with Bismillah on top, and the text written straight onto it. */
-export function LetterWriter({ value, onChange, title, to, detail, on, number, heading }: { value: string; onChange: (body: string) => void; title: string; to: string; detail?: string; on: string; number?: string | null; /** Printed in place of the person, for an MOU. */ heading?: React.ReactNode }) {
+export function LetterWriter({ value, onChange, title, to, detail, on, number, office, term, signing, heading }: { value: string; onChange: (body: string) => void; title: string; to: string; detail?: string; on: string; number?: string | null; /** Whose office it comes from. */ office?: string | null; term?: string; /** The place for the signature, shown under the text. */ signing?: React.ReactNode; /** Printed in place of the person, for an MOU. */ heading?: React.ReactNode }) {
   const box = useRef<HTMLDivElement>(null), written = useRef<string | null>(null), label = useId();
   const [active, setActive] = useState<Record<string, boolean>>({});
   // Only text that came from elsewhere, like another kind of letter, is put in again; otherwise the cursor would jump.
@@ -79,21 +79,24 @@ export function LetterWriter({ value, onChange, title, to, detail, on, number, h
     <div className="min-w-0 overflow-hidden rounded-xl border border-[#D9E4E1] bg-white">
       <style>{FACES}</style>
       <div role="toolbar" aria-label="Text tools" className="sticky top-0 z-10 flex flex-wrap gap-1 border-b border-[#D9E4E1] bg-[#F3F8F6] p-2">{TOOLS.map(([c, name, Icon]) => <button key={c} type="button" title={name} aria-label={name} aria-pressed={active[c] ?? undefined} className={`grid h-9 w-9 place-items-center rounded-md text-[#1B355E] hover:bg-white focus-visible:outline-2 focus-visible:outline-[#138A73] ${active[c] ? "bg-white shadow-sm ring-1 ring-[#138A73]" : ""}`} onMouseDown={(e) => e.preventDefault()} onClick={() => run(c)}><Icon className="h-4 w-4" aria-hidden /></button>)}</div>
-      <div style={{ fontFamily: '"MSAP Letter", sans-serif' }} className="text-[#23344E]">
+      <div style={{ fontFamily: '"MSAP Letter", sans-serif' }} className="relative isolate text-[#23344E]">
+        <svg aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 -z-10 w-2/3 -translate-x-1/2 -translate-y-1/2 opacity-[0.09]" viewBox={`${EMBLEM_BOX.x} ${EMBLEM_BOX.y} ${EMBLEM_BOX.w} ${EMBLEM_BOX.h}`} fill="#7A8490">{EMBLEM_PATHS.map((p, i) => <path key={i} d={p} />)}</svg>
         <div className="h-2 bg-gradient-to-r from-[#1B355E] to-[#138A73]" />
         <div className="px-5 pb-10 pt-6 sm:px-[10%]">
           <div className="flex items-start justify-between gap-4 border-b border-[#C9D6D2] pb-3">
             <svg role="img" aria-label="MSA Pakistan" className="w-28 shrink-0 sm:w-36" viewBox={`${LOGO_BOX.x} ${LOGO_BOX.y} ${LOGO_BOX.w} ${LOGO_BOX.h}`}>{LOGO_PATHS.map(([colour, d], i) => <path key={i} d={d} fill={colour} />)}</svg>
             <div className="text-right text-xs text-[#5D7086]"><svg role="img" aria-label="Bismillah" className="mb-2 ml-auto w-20 sm:w-24" viewBox={`0 0 ${BISMILLAH_BOX.w} ${BISMILLAH_BOX.h}`}><g transform={`translate(0 ${BISMILLAH_BOX.h}) scale(1 -1)`} fill="#106E5B">{BISMILLAH_PATHS.map((d, i) => <path key={i} d={d} />)}</g></svg>Medical Students&apos; Association of Pakistan<br />msapakistan.org</div>
           </div>
+          {(office || term) && <div className="pt-3 text-center">{office && <p className="break-words font-bold text-[#1B355E]">{office}</p>}{term && <p className="text-xs font-bold text-[#106E5B]">Term {term}</p>}</div>}
           <div className="flex flex-wrap justify-between gap-2 py-3 text-xs"><span>Reference: {number ?? "given when it is sent for signing"}</span><span>Date: {showPartialDate(on)}</span></div>
           {heading ?? <div className="mb-4 mt-2"><p className="break-words font-bold">{to || "Addressed to"}</p>{detail && <p className="break-words text-sm text-[#5D7086]">{detail}</p>}<p className="mt-4 break-words text-xl font-bold text-[#1B355E]">{title || "Subject"}</p></div>}
           <div ref={box} id={label} contentEditable suppressContentEditableWarning role="textbox" aria-multiline="true" aria-label="Text of the letter" spellCheck
             className="min-h-72 break-words rounded-md text-[15px] leading-[1.65] outline-none ring-offset-4 focus-visible:ring-2 focus-visible:ring-[#9CCFC1] [&_b]:font-bold [&_h3]:mt-2 [&_h3]:text-lg [&_h3]:font-bold [&_h3]:text-[#1B355E] [&_ol]:list-decimal [&_ol]:pl-7 [&_p]:min-h-[0.9em] [&_strong]:font-bold [&_ul]:list-disc [&_ul]:pl-7 [&_ul]:marker:text-[#106E5B]"
             onFocus={() => { document.execCommand("defaultParagraphSeparator", false, "p"); look(); }} onInput={read} onKeyUp={look} onMouseUp={look}
             onPaste={(e) => { e.preventDefault(); document.execCommand("insertHTML", false, toHtml(e.clipboardData.getData("text/plain").trim().replace(/\\|\*|\+\+/g, (m) => m.replace(/./g, "\\$&")))); read(); }} />
-          <p className="mt-8 border-t border-dashed border-[#C9D6D2] pt-3 text-xs text-[#5D7086]">The signatures, the stamp and the QR code are added here when it is signed.</p>
+          <div className="mt-8 border-t border-dashed border-[#C9D6D2] pt-3">{signing ?? <p className="text-xs text-[#5D7086]">The signatures, the stamp and the QR code are added here when it is signed.</p>}</div>
         </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-gradient-to-r from-[#1B355E] to-[#138A73] px-5 py-3 text-xs text-white sm:px-[10%]"><span className="flex items-center gap-2"><svg aria-hidden className="h-8 w-8 shrink-0" viewBox={`${EMBLEM_BOX.x} ${EMBLEM_BOX.y} ${EMBLEM_BOX.w} ${EMBLEM_BOX.h}`} fill="currentColor">{EMBLEM_PATHS.map((p, i) => <path key={i} d={p} />)}</svg><span><strong className="block">Medical Students&apos; Association of Pakistan</strong>Medical Students Nationwide</span></span><strong>msapakistan.org</strong></div>
       </div>
     </div>
   );
