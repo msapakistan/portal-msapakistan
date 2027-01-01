@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { DEFAULT_COUNCILS } from "../shared/localCouncils";
-import { mouStanding, startingTypes, typesFor, type DocumentInput } from "../shared/registry";
+import { completionProblem, mouStanding, startingTypes, termBefore, typesFor, type DocumentInput } from "../shared/registry";
 import type { TrpcContext } from "./_core/context";
 import * as access from "./config/modulePermissionService";
 import { appRouter } from "./routers";
@@ -66,7 +66,7 @@ describe("official letters", () => {
   });
 
   it("has the right person sign appointments and term completions", async () => {
-    const r = as(vpm).registry, chair = make("Chair"), next = make("Next Vpm"), other = make("Other");
+    const r = as(vpm).registry, chair = make("Chair");
     const service = { position: "Officer", group: "team" as const };
     const signer = async (more: Partial<DocumentInput>) => {
       const { id } = await r.save({ id: null, document: letter({ ...service, ...more }) });
@@ -76,11 +76,10 @@ describe("official letters", () => {
     expect(await signer({ type: "appointment" })).toEqual(["Mem"]);
     await expect(signer({ type: "elected" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
     expect(await signer({ type: "elected", signerId: chair.id })).toEqual(["Chair"]);
-    expect(await signer({ type: "completion", term: "2024-25" })).toEqual(["Mem"]);
-    await expect(signer({ type: "completion", term: currentTerm() })).rejects.toMatchObject({ code: "BAD_REQUEST" });
-    addNationalOfficials([{ term: "2099-00", group: "Executive Board", name: "Next Vpm", position: "Vice President for Members", council: "", note: "" }]);
-    await expect(signer({ type: "completion", term: currentTerm(), signerId: other.id })).rejects.toMatchObject({ code: "BAD_REQUEST" });
-    expect(await signer({ type: "completion", term: currentTerm(), signerId: next.id })).toEqual(["Next Vpm"]);
+    expect(await signer({ type: "completion", term: termBefore(currentTerm()) })).toEqual(["Mem"]);
+    await expect(signer({ type: "completion", term: currentTerm() })).rejects.toThrow(/ends on 30 September/);
+    await expect(signer({ type: "completion", term: "2023-24" })).rejects.toThrow(/last term/);
+    await expect(r.prepareMany({ type: "completion", term: currentTerm(), on: "2026-12-01", title: "Done", body: "A long enough text", signerId: null, keys: ["x"] })).rejects.toThrow(/30 September/);
   });
 
   it("makes a letter for each official on the lists, once", async () => {
@@ -95,6 +94,24 @@ describe("official letters", () => {
     expect((await r.home()).documents.map((d) => d.title)).toContain("Appointment as Web Lead");
     await expect(r.prepareMany(many)).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
+});
+
+it("issues completion letters from 1 October, for the term that has just ended", () => {
+  expect([termBefore("2026-27"), termBefore("2000-01")]).toEqual(["2025-26", "1999-00"]);
+  expect(completionProblem("2025-26", "2026-27")).toBeNull();
+  expect(completionProblem("2026-27", "2026-27")).toMatch(/1 October/);
+});
+
+it("deletes drafts by their writer, and signed documents only by the President", async () => {
+  const r = await ready(vpe), save = async () => (await r.save({ id: null, document: letter() })).id, [draft, signed] = [await save(), await save()];
+  await r.send({ ids: [signed] });
+  await r.sign({ ids: [signed] });
+  await expect(as(vpm).registry.remove({ ids: [draft] })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  await expect(r.remove({ ids: [draft, signed] })).rejects.toMatchObject({ code: "FORBIDDEN" });
+  expect(findDocument(draft)).toBeTruthy();
+  expect(await r.remove({ ids: [draft] })).toEqual({ removed: 1 });
+  expect(await as(pres).registry.remove({ ids: [signed] })).toEqual({ removed: 1 });
+  expect(findDocument(signed)).toBeUndefined();
 });
 
 describe("MOUs and partners", () => {
@@ -151,4 +168,29 @@ describe("MOUs and partners", () => {
     expect(list.csv).toContain('"MSAP/2025/TCL/001","Term Completion — Local EBTO","Dr Made Up","President, 2024-25","Made Up LC","2026-12-01","","Old Vpm, VPM"');
     await expect(as(vpe).registry.websiteList()).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
+});
+
+it("keeps letters, events and renewed MOUs on the partner's page", async () => {
+  const ext = as(vpe), blank = { kind: "other" as const, website: null, contact: "", notes: "", history: [] };
+  const { id } = await ext.registry.savePartner({ id: null, partner: { name: "Made Up Trust", ...blank } }), other = await ext.registry.savePartner({ id: null, partner: { name: "Another", ...blank } });
+  const { signerId: _s, body: _b, ...mou } = letter({ type: "mou", partnerId: id, from: "2025-01-01", until: "2025-12-31", recipient: { name: "Made Up Trust", detail: "", userId: null } });
+  const signed = { ...mou, number: "", signers: [{ name: "Someone", position: "Director" }] };
+  const old = await as(pres).registry.register({ document: signed, file: PDF });
+  // The VPE opens an MOU that someone else added.
+  expect((await ext.registry.pdf({ id: old.id })).name).toBe("old.pdf");
+  const renewed = await ext.registry.register({ document: { ...signed, from: "2026-01-01", until: "2026-12-31", renews: old.id }, file: PDF });
+  await expect(ext.registry.register({ document: { ...signed, partnerId: other.id, renews: old.id }, file: PDF })).rejects.toThrow(/same partner/);
+  await ext.partner.addPaper({ id, paper: { kind: "email", title: "Their answer", on: "2026-02-01", from: "them" }, file: PDF });
+  await ext.partner.addEvent({ id, event: { on: "2026-03-01", text: "First meeting" } });
+  const page = await ext.partner.page({ id });
+  expect(page).toMatchObject({ mayEdit: true, history: [{ text: "First meeting" }], papers: [{ title: "Their answer", by: "Ext" }] });
+  expect(page.documents.map((d) => [d.id, d.renews])).toEqual([[renewed.id, old.id], [old.id, null]]);
+  expect((await ext.partner.paper({ id, paperId: page.papers[0].id })).data).toBe(PDF.data);
+  await ext.registry.savePartner({ id, partner: { name: "Made Up Trust", ...blank, history: page.history } });
+  expect((await ext.partner.page({ id })).papers).toHaveLength(1);
+  await expect(as(office("Act", "vpa")).partner.page({ id })).rejects.toMatchObject({ code: "FORBIDDEN" });
+  await expect(as(office("Coun", "supco")).partner.addEvent({ id, event: { on: "2026-03-01", text: "Visit" } })).rejects.toMatchObject({ code: "FORBIDDEN" });
+  await ext.partner.removeEvent({ id, event: { on: "2026-03-01", text: "First meeting" } });
+  await ext.partner.removePaper({ id, paperId: page.papers[0].id });
+  expect(await ext.partner.page({ id })).toMatchObject({ history: [], papers: [] });
 });

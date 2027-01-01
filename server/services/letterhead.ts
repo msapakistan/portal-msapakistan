@@ -2,8 +2,9 @@
 import fs from "fs";
 import path from "path";
 import PDFDocument from "pdfkit";
+import { readLetter, type Line } from "@shared/letterText";
 import { MSAP_ASSETS_DIR } from "./documentService";
-import { BISMILLAH_BOX, BISMILLAH_PATHS, EMBLEM_BOX, EMBLEM_PATHS, LOGO_BOX, LOGO_PATHS } from "./letterArt";
+import { BISMILLAH_BOX, BISMILLAH_PATHS, EMBLEM_BOX, EMBLEM_PATHS, LOGO_BOX, LOGO_PATHS } from "@shared/letterArt";
 
 export const W = 595.28, H = 841.89, X = 62, WIDTH = W - 2 * X, TOP = 74, BOTTOM = H - 74;
 export const NAVY = "#1B355E", GREEN = "#106E5B", INK = "#23344E", SOFT = "#5D7086", RULE = "#C9D6D2";
@@ -49,4 +50,62 @@ export function closeLetterhead(doc: Doc, footer: string | null, watermark: stri
     doc.text(`Page ${i + 1} of ${count}`, X, H - 44, { width: WIDTH, align: "right", lineBreak: false });
   }
   doc.end();
+}
+
+const SIZE = 10.8, GAP = 3.2;
+/** The text of a letter, word by word, so that every style can share a line and a long paragraph can go on to the next page. */
+export function drawLetterText(doc: Doc, body: string, room: (height: number) => void): void {
+  const lines = readLetter(body);
+  const font = (bold: boolean, heading: boolean) => doc.font(heading ? "head" : bold ? "bold" : "text").fontSize(heading ? 13 : SIZE);
+  type Word = { text: string; width: number; bold: boolean; italic: boolean; underline: boolean };
+  const layOut = (l: Line, width: number): Word[][] => {
+    const rows: Word[][] = [[]];
+    let used = 0;
+    for (const s of l.spans) for (const text of s.text.split(/(\s+)/).filter(Boolean)) {
+      font(s.bold, l.kind === "heading");
+      const space = /^\s+$/.test(text);
+      // A word longer than the line, like a web address, is cut.
+      const pieces = !space && doc.widthOfString(text) > width ? Array.from(text) : [text];
+      for (const piece of pieces) {
+        const w = doc.widthOfString(piece), row = rows[rows.length - 1];
+        // Words of two styles may touch ("**Dr X**,"), so a line only breaks after a space or inside a long word.
+        if (!space && used + w > width && row.length) {
+          let from = row.length;
+          if (pieces.length === 1) while (from > 0 && !/^\s+$/.test(row[from - 1].text)) from--;
+          const moved = from > 0 && from < row.length ? row.splice(from) : [];
+          rows.push(moved);
+          used = moved.reduce((n, m) => n + m.width, 0);
+        }
+        if (space && !rows[rows.length - 1].length) continue;
+        rows[rows.length - 1].push({ text: space ? " " : piece, width: space ? doc.widthOfString(" ") : w, bold: s.bold, italic: s.italic, underline: s.underline });
+        used += space ? doc.widthOfString(" ") : w;
+      }
+    }
+    return rows;
+  };
+  lines.forEach((l, n) => {
+    if (!l) { doc.y += 7; return; }
+    const indent = l.kind === "bullet" || l.kind === "number" ? 20 : 0, width = WIDTH - indent, heading = l.kind === "heading";
+    const rows = layOut(l, width);
+    const step = font(false, heading).currentLineHeight(true) + GAP, height = rows.length * step;
+    const title = heading || (l.kind === "text" && l.spans.every((s) => s.bold || !s.text.trim()));
+    // A short paragraph stays whole, and a heading stays with the lines under it.
+    if (heading && n && lines[n - 1]) doc.y += 5;
+    if (height < 60) room(height + (title && n < lines.length - 1 ? 70 : 0));
+    rows.forEach((row, r) => {
+      room(step);
+      while (row.length && row[row.length - 1].text === " ") row.pop();
+      const y = doc.y, used = row.reduce((w, x) => w + x.width, 0);
+      let x = X + indent + (l.align === "center" ? (width - used) / 2 : l.align === "right" ? width - used : 0);
+      if (!r && l.kind === "bullet") doc.circle(X + 9, y + SIZE * 0.68, 1.7).fill(GREEN);
+      if (!r && l.kind === "number") font(false, false).fillColor(INK).text(l.mark, X, y, { lineBreak: false });
+      for (const w of row) {
+        font(w.bold, heading).fillColor(heading ? NAVY : INK).text(w.text, x, y, { lineBreak: false, oblique: w.italic });
+        if (w.underline) doc.moveTo(x, y + SIZE * 1.18).lineTo(x + w.width, y + SIZE * 1.18).lineWidth(0.6).strokeColor(INK).stroke();
+        x += w.width;
+      }
+      doc.x = X;
+      doc.y = y + step;
+    });
+  });
 }

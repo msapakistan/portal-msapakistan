@@ -1,7 +1,7 @@
 /** Official letters and MOUs on the letterhead: A4, as many pages as the text needs. */
 import QRCode from "qrcode";
 import { SIGNER_ROLES, type OfficialDocument, type Signer } from "@shared/registry";
-import { BOTTOM, closeLetterhead, GREEN, H, INK, NAVY, openLetterhead, SOFT, WIDTH, X } from "./letterhead";
+import { closeLetterhead, drawLetterText, GREEN, INK, NAVY, openLetterhead, SOFT, WIDTH, X } from "./letterhead";
 
 type Picture = { signature: Buffer | null; stamp: Buffer | null };
 export type RegistryPdf = {
@@ -33,24 +33,7 @@ export async function renderRegistryPdf({ doc: d, partner, verifyUrl, pictures, 
     doc.moveDown(1.1).font("head").fontSize(15).fillColor(NAVY).text(d.title, { width: WIDTH }).moveDown(0.7);
   }
 
-  // ---------- Text: blank lines part paragraphs, **bold** ----------
-  for (const line of d.body.replace(/\r/g, "").split("\n")) {
-    if (!line.trim()) { doc.y += 7; continue; }
-    const parts = line.split(/(\*\*.+?\*\*)/).filter(Boolean);
-    const plain = parts.map((p) => p.replace(/^\*\*(.+)\*\*$/, "$1"));
-    const height = doc.font("bold").fontSize(10.8).heightOfString(plain.join(""), { width: WIDTH, lineGap: 3.2 });
-    // A long paragraph may break across pages; a short one stays whole.
-    // A heading stays with the lines under it.
-    if (height < 60) room(height + (parts.length === 1 && /^\*\*/.test(line) ? 70 : 0));
-    doc.page.margins.bottom = H - BOTTOM;
-    parts.forEach((p, i) => {
-      const how = { width: WIDTH, lineGap: 3.2, continued: i < parts.length - 1 };
-      doc.font(/^\*\*.+\*\*$/.test(p) ? "bold" : "text").fontSize(10.8).fillColor(INK);
-      if (i) doc.text(plain[i], how);
-      else doc.text(plain[i], X, doc.y, how);
-    });
-    doc.page.margins.bottom = 0;
-  }
+  drawLetterText(doc, d.body, room);
 
   // ---------- Signatures, three in a row ----------
   doc.y += 18;

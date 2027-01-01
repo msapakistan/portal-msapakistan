@@ -6,7 +6,7 @@
  */
 import { COMMITTEES } from "@shared/activities";
 import type { Pen } from "./certificatePdf";
-import { EMBLEM_BOX, LOGO_PATHS } from "./letterArt";
+import { EMBLEM_BOX, LOGO_PATHS } from "@shared/letterArt";
 
 const W = 2000, H = 1414;
 const INK = "#1F2A37", SOFT = "#5B6776", RULE = "#B8C2CC", DARK = "#232126";

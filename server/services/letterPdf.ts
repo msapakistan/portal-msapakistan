@@ -20,7 +20,7 @@ import {
   letterReferenceOf,
   portalBaseUrl,
 } from "./documentService";
-import { BISMILLAH_BOX, BISMILLAH_PATHS, EMBLEM_BOX, EMBLEM_PATHS, LOGO_BOX, LOGO_PATHS } from "./letterArt";
+import { BISMILLAH_BOX, BISMILLAH_PATHS, EMBLEM_BOX, EMBLEM_PATHS, LOGO_BOX, LOGO_PATHS } from "@shared/letterArt";
 import { TEMPLATE_TERM_ID, letterDateFor } from "@shared/letterTerms";
 import { letterAssetBuffer, letterTermFor, savedLetterDesign } from "./letterDesignService";
 

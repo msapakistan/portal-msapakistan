@@ -95,13 +95,21 @@ export const listPartners = (): Partner[] => [...state.partners].sort((a, b) => 
 export const findPartner = (id: number | null) => state.partners.find((p) => p.id === id);
 export function savePartner(id: number | null, input: PartnerInput): number {
   const row = { ...input, history: [...input.history].sort((a, b) => b.on.localeCompare(a.on)) };
-  if (id) state = { ...state, partners: state.partners.map((p) => (p.id === id ? { ...row, id } : p)) };
+  if (id) state = { ...state, partners: state.partners.map((p) => (p.id === id ? { ...p, ...row, id } : p)) };
   else {
     id = state.nextId;
     state = { ...state, nextId: id + 1, partners: [...state.partners, { ...row, id }] };
   }
   save();
   return id;
+}
+export const updatePartner = (id: number, change: Partial<Partner>): void => {
+  state = { ...state, partners: state.partners.map((p) => (p.id === id ? { ...p, ...change } : p)) };
+  save();
+};
+export function newId(): number {
+  state = { ...state, nextId: state.nextId + 1 };
+  return state.nextId - 1;
 }
 export function removePartner(id: number): void {
   state = { ...state, partners: state.partners.filter((p) => p.id !== id) };

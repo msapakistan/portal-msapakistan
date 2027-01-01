@@ -20,13 +20,13 @@ export function DocumentDialog({ id, onClose, onEdit }: { id: number; onClose: (
   const query = trpc.registry.open.useQuery({ id }, { retry: false });
   const pdf = trpc.registry.pdf.useMutation();
   const signature = trpc.registry.signature.useQuery(undefined, { retry: false });
-  const [ask, setAsk] = useState<"sendBack" | "cancel" | "invite" | null>(null);
+  const [ask, setAsk] = useState<"sendBack" | "cancel" | "invite" | "remove" | null>(null);
   const [note, setNote] = useState(""), [drawing, setDrawing] = useState(false);
   const d = query.data;
   const version = d && `${d.status}-${d.signers.map((s) => `${s.userId}${s.at}`).join()}-${d.log.length}`;
   useEffect(() => { if (version) pdf.mutate({ id }); }, [id, version]); // eslint-disable-line react-hooks/exhaustive-deps
   const done = (text: string, close = false) => ({
-    onSuccess: () => { toast.success(text); setAsk(null); setNote(""); void utils.registry.invalidate(); if (close) onClose(); },
+    onSuccess: () => { toast.success(text); setAsk(null); setNote(""); void utils.registry.invalidate(); void utils.partner.invalidate(); if (close) onClose(); },
     onError: (e: { message: string }) => { toast.error(e.message); },
   });
   const sign = trpc.registry.sign.useMutation(done("Signed."));
@@ -34,7 +34,7 @@ export function DocumentDialog({ id, onClose, onEdit }: { id: number; onClose: (
   const sendBack = trpc.registry.sendBack.useMutation(done("Sent back.", true));
   const recall = trpc.registry.recall.useMutation(done("Back to draft."));
   const cancel = trpc.registry.cancel.useMutation(done("Cancelled."));
-  const remove = trpc.registry.remove.useMutation(done("Draft deleted.", true));
+  const remove = trpc.registry.remove.useMutation(done("Deleted.", true));
   const copy = trpc.registry.attachCopy.useMutation(done("The partner's copy was saved."));
   const getCopy = trpc.registry.pdf.useMutation({ onError: (e) => toast.error(e.message) });
   const busy = [sign, send, sendBack, recall, cancel, remove, copy].some((m) => m.isPending);
@@ -57,7 +57,9 @@ export function DocumentDialog({ id, onClose, onEdit }: { id: number; onClose: (
                 {d.signers.length > 0 && <ul className="mt-1 space-y-1">{d.signers.map((s, i) => <li key={i} className="break-words"><strong>{s.name}</strong>, {s.position}{s.as !== "signer" && ` (${SIGNER_ROLES[s.as].toLowerCase()})`}. <span className="text-[#5D7086]">{s.at ? `Signed ${when(s.at)}` : d.uploaded ? "Signed on the document itself" : "Not signed yet"}</span></li>)}</ul>}
                 {d.status === "draft" && <p className="mt-1 text-[#5D7086]">When sent, it must be signed by: {SIGNED_BY[DOCUMENT_TYPES[d.type].signs]}.</p>}
               </div>
-              {ask === "invite" ? <Invite id={d.id} signers={d.signers} onDone={() => setAsk(null)} /> : ask ? (
+              {ask === "invite" ? <Invite id={d.id} signers={d.signers} onDone={() => setAsk(null)} /> : ask === "remove" ? (
+                <div className="space-y-2 rounded-xl border border-red-200 bg-red-50 p-3"><p>{d.status === "final" || d.status === "cancelled" ? "Delete it with its signed PDF? Its QR code will no longer be found. This can't be undone." : "Delete this document? This can't be undone."}</p><div className="flex gap-2"><Button size="sm" variant="destructive" disabled={busy} onClick={() => remove.mutate({ ids: [id] })}>Delete</Button><Button size="sm" variant="ghost" onClick={() => setAsk(null)}>Keep it</Button></div></div>
+              ) : ask ? (
                 <form className="space-y-2 rounded-xl border border-[#D9E4E1] p-3" onSubmit={(e) => { e.preventDefault(); if (ask === "cancel") cancel.mutate({ id, reason: note }); else sendBack.mutate({ id, note }); }}>
                   <Label htmlFor="doc-note">{ask === "cancel" ? "Why is it cancelled? People who scan its code will see that it is cancelled." : "What should be changed? All signatures on it will be cleared."}</Label>
                   <Textarea id="doc-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} required minLength={3} />
@@ -75,7 +77,7 @@ export function DocumentDialog({ id, onClose, onEdit }: { id: number; onClose: (
                   {d.may.copy && <Button variant="outline" asChild><label className="cursor-pointer">{d.hasCopy ? "Replace the partner's copy" : "Add the copy signed by the partner"}<input type="file" accept="application/pdf" className="sr-only" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; try { copy.mutate({ id, file: await readPdf(f) }); } catch (err) { toast.error((err as Error).message); } }} /></label></Button>}
                   {d.may.recall && <Button variant="outline" disabled={busy} onClick={() => recall.mutate({ id })}>Take back to draft</Button>}
                   {d.may.cancel && <Button variant="ghost" className="text-red-700" onClick={() => setAsk("cancel")}>Cancel document</Button>}
-                  {d.may.remove && <Button variant="ghost" className="text-red-700" disabled={busy} onClick={() => remove.mutate({ id })}>Delete draft</Button>}
+                  {d.may.remove && <Button variant="ghost" className="text-red-700" onClick={() => setAsk("remove")}>Delete</Button>}
                 </div>
               )}
               {d.log.length > 0 && <details open><summary className="cursor-pointer font-bold">History</summary><ol className="mt-1 space-y-1 text-[#5D7086]">{[...d.log].reverse().map((l, i) => <li key={i} className="break-words">{when(l.at)}, {l.by}: {l.what}</li>)}</ol></details>}

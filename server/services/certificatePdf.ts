@@ -7,7 +7,7 @@ import { COMMITTEES } from "@shared/activities";
 import type { CertificateRole, CertificateWording } from "@shared/certificates";
 import { drawCommitteeDesign } from "./certificateArt";
 import { MSAP_ASSETS_DIR } from "./documentService";
-import { LOGO_BOX, LOGO_PATHS } from "./letterArt";
+import { LOGO_BOX, LOGO_PATHS } from "@shared/letterArt";
 
 const PAGE: [number, number] = [841.89, 595.28];
 const W = 2000, H = 1414, K = PAGE[0] / W;

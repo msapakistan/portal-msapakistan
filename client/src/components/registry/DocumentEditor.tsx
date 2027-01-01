@@ -3,17 +3,19 @@ import { toast } from "sonner";
 import { DOCUMENT_TYPES, documentInput, GROUPS, isService, SERVICE_TYPES, SIGNED_BY, signedInput, STARTING_TEXT, type DocumentInput, type DocumentType, type ServiceGroup } from "@shared/registry";
 import LetterPreview from "@/components/LetterPreview";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { trpc } from "@/lib/trpc";
+import { LetterWriter } from "./LetterWriter";
 import { Field, PersonPick, primary, readPdf, selectClass, todayHere, type Home, type Person } from "./parts";
 
 const blank = (type: DocumentType, term: string): DocumentInput => ({ type, on: todayHere(), term, title: STARTING_TEXT[type].title, body: STARTING_TEXT[type].body, recipient: { name: "", detail: "", userId: null }, position: "", council: "", group: isService(type) ? "council" : null, partnerId: null, from: null, until: null, signerId: null });
 
 /** Writes one document. With `signed`, adds one that already has its signatures, as a PDF. */
-export function DocumentEditor({ home, id, type, start, signed = false, mouOnly = false, onClose, onSaved }: { home: Home; id: number | null; /** The kind a new document starts as. */ type?: DocumentInput["type"]; start?: DocumentInput; signed?: boolean; /** Opened from Partnerships. */ mouOnly?: boolean; onClose: () => void; onSaved: (id: number) => void }) {
+export function DocumentEditor({ home, id, type, start, signed = false, mouOnly = false, partner, onClose, onSaved }: { home: Home; id: number | null; /** The kind a new document starts as. */ type?: DocumentInput["type"]; start?: DocumentInput; signed?: boolean; /** Opened from Partnerships. */ mouOnly?: boolean; /** Opened from this partner's page. */ partner?: { id: number; name: string }; onClose: () => void; onSaved: (id: number) => void }) {
   const utils = trpc.useUtils();
-  const [d, setD] = useState<DocumentInput>(() => start ?? blank(type && home.types.includes(type) ? type : home.types[0], home.term));
+  const [d, setD] = useState<DocumentInput>(() => { const b = start ?? blank(type && home.types.includes(type) ? type : home.types[0], home.term); return start || !partner ? b : { ...b, partnerId: partner.id, recipient: { ...b.recipient, name: partner.name } }; });
   const [who, setWho] = useState<Person | null>(start?.recipient.userId ? { id: start.recipient.userId, name: start.recipient.name, position: "" } : null);
   const [signer, setSigner] = useState<Person | null>(start?.signerId ? { id: start.signerId, name: "The person chosen before", position: "" } : null);
   const [number, setNumber] = useState(""), [signers, setSigners] = useState(""), [file, setFile] = useState<{ name: string; data: string } | null>(null);
@@ -36,13 +38,13 @@ export function DocumentEditor({ home, id, type, start, signed = false, mouOnly 
     setError(!r.success ? r.error.issues[0].message : !file ? "Choose the signed PDF." : "");
     if (r.success && file) register.mutate({ document: r.data, file });
   };
-  const changeType = (type: DocumentType) => set({ type, group: isService(type) ? d.group ?? "council" : null, partnerId: null, ...(d.title === STARTING_TEXT[d.type].title && { title: STARTING_TEXT[type].title }), ...(d.body === STARTING_TEXT[d.type].body && { body: STARTING_TEXT[type].body }) });
+  const changeType = (type: DocumentType) => set({ type, group: isService(type) ? d.group ?? "council" : null, partnerId: partner?.id ?? null, renews: null, ...((type === "completion") !== (d.type === "completion") && { term: type === "completion" ? home.pastTerm : home.term }), ...(d.title === STARTING_TEXT[d.type].title && { title: STARTING_TEXT[type].title }), ...(d.body === STARTING_TEXT[d.type].body && { body: STARTING_TEXT[type].body }) });
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-bold text-[#1B355E]">{mouOnly ? (signed ? "Add a signed MOU" : id ? "Edit MOU" : "New MOU") : signed ? "Add a signed document" : id ? "Edit draft" : "New document"}</h2><Button variant="outline" onClick={onClose}>{mouOnly ? "Back to partnerships" : "Back to the register"}</Button></div>
-      <div className={`grid gap-5 ${signed ? "" : "lg:grid-cols-2"}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-bold text-[#1B355E]">{mouOnly ? (d.renews ? "Renewed MOU" : signed ? "Add a signed MOU" : id ? "Edit MOU" : "New MOU") : signed ? "Upload a signed PDF" : id ? "Edit draft" : "Write a letter"}</h2><Button variant="outline" onClick={onClose}>{partner ? `Back to ${partner.name}` : mouOnly ? "Back to partnerships" : "Back to the register"}</Button></div>
+      <div className={`grid gap-5 ${signed ? "" : "xl:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]"}`}>
         <form className="grid min-w-0 content-start gap-4 rounded-xl border border-[#D9E4E1] bg-white p-5 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-          {mouOnly ? !signed && <p className="text-xs text-[#5D7086] sm:col-span-2">Signed by: {SIGNED_BY[rule]}</p> : <Field id="d-type" label="Kind of document" wide><select id="d-type" className={selectClass} value={d.type} onChange={(e) => changeType(e.target.value as DocumentType)}>{home.types.map((t) => <option key={t} value={t}>{DOCUMENT_TYPES[t].label}</option>)}</select>{!signed && <p className="text-xs text-[#5D7086]">Signed by: {SIGNED_BY[rule]}</p>}</Field>}
+          {mouOnly ? !signed && <p className="text-xs text-[#5D7086] sm:col-span-2">Signed by: {SIGNED_BY[rule]}</p> : <Field id="d-type" label="Kind of document" wide><select id="d-type" className={selectClass} value={d.type} onChange={(e) => changeType(e.target.value as DocumentType)}>{home.types.filter((t) => !partner || t !== "mou").map((t) => <option key={t} value={t}>{DOCUMENT_TYPES[t].label}</option>)}</select>{!signed && <p className="text-xs text-[#5D7086]">Signed by: {SIGNED_BY[rule]}{d.type === "completion" && `. For the officials of ${home.pastTerm}, whose term has ended`}</p>}</Field>}
           <Field id="d-on" label="Date on the document"><Input id="d-on" type="date" value={d.on} onChange={(e) => set({ on: e.target.value })} /></Field>
           <Field id="d-term" label="Term"><Input id="d-term" value={d.term} maxLength={7} onChange={(e) => set({ term: e.target.value })} placeholder="2026-27" /></Field>
           {mou ? (
@@ -74,15 +76,18 @@ export function DocumentEditor({ home, id, type, start, signed = false, mouOnly 
             </>
           ) : (
             <>
-              <Field id="d-body" label="Text" wide><Textarea id="d-body" className="min-h-64" value={d.body} maxLength={30000} onChange={(e) => set({ body: e.target.value })} /><p className="text-xs text-[#5D7086]">An empty line starts a new paragraph. Put two stars around words to make them **bold**.{service && " {name}, {position}, {council} and {term} are filled in."}</p></Field>
-              {(rule === "chair" || rule === "nextVpm" || rule === "own") && <div className="sm:col-span-2"><PersonPick id="d-signer" label={rule === "chair" ? "Chairperson of the Plenary, who signs" : rule === "nextVpm" ? "Next Vice President for Members (only while the term is still running)" : "Signed by (empty if you sign it yourself)"} value={signer} onPick={setSigner} /></div>}
+              {(rule === "chair" || rule === "own") && <div className="sm:col-span-2"><PersonPick id="d-signer" label={rule === "chair" ? "Chairperson of the Plenary, who signs" : "Signed by (empty if you sign it yourself)"} value={signer} onPick={setSigner} /></div>}
             </>
           )}
           {error && <p role="alert" className="text-sm text-red-700 sm:col-span-2">{error}</p>}
-          <div className="flex flex-wrap gap-2 sm:col-span-2"><Button type="submit" className={primary} disabled={save.isPending || register.isPending}>{signed ? "Add to the register" : "Save draft"}</Button>{!signed && <Button type="button" variant="outline" disabled={preview.isPending} onClick={() => { const doc = check(); if (doc) preview.mutate(doc); }}>Show preview</Button>}</div>
+          <div className="flex flex-wrap gap-2 sm:col-span-2"><Button type="submit" className={primary} disabled={save.isPending || register.isPending}>{signed ? "Add to the register" : "Save draft"}</Button>{!signed && <Button type="button" variant="outline" disabled={preview.isPending} onClick={() => { const doc = check(); if (doc) preview.mutate(doc); }}>Show the PDF</Button>}</div>
         </form>
-        {!signed && <div className="min-w-0">{preview.data || preview.isPending ? <LetterPreview pdf={preview.data ?? null} busy={preview.isPending} label="document" allPages /> : <p className="rounded-xl border border-dashed border-[#B9CBC6] p-10 text-center text-sm text-[#5D7086]">Press Show preview to see the page on the letterhead.</p>}</div>}
+        {!signed && <div className="min-w-0 space-y-2">
+          <LetterWriter value={d.body} onChange={(body) => set({ body })} title={d.title} to={d.recipient.name} detail={d.recipient.detail} on={d.on} heading={mou ? <div className="mb-4 mt-2 space-y-1 text-center"><p className="text-xl font-bold text-[#1B355E]">MEMORANDUM OF UNDERSTANDING</p><p className="text-sm text-[#5D7086]">between</p><p className="font-bold">Medical Students&apos; Association of Pakistan (MSA-Pakistan)</p><p className="text-sm text-[#5D7086]">and</p><p className="break-words font-bold">{home.partners.find((p) => p.id === d.partnerId)?.name ?? "Partner"}</p><p className="break-words pt-2 text-sm font-bold text-[#106E5B]">{d.title}</p></div> : undefined} />
+          {service && <p className="text-xs text-[#5D7086]">{"{name}, {position}, {council} and {term}"} are filled in by themselves.</p>}
+        </div>}
       </div>
+      <Dialog open={Boolean(preview.data) && !preview.isPending} onOpenChange={(o) => !o && preview.reset()}><DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-3xl"><DialogHeader><DialogTitle>The page as it will be printed</DialogTitle><DialogDescription>Signatures and the number are added when it is signed.</DialogDescription></DialogHeader><LetterPreview pdf={preview.data ?? null} busy={false} label="document" allPages /></DialogContent></Dialog>
     </div>
   );
 }
@@ -103,12 +108,12 @@ export function BulkLetters({ home, onClose }: { home: Home; onClose: () => void
       <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-bold text-[#1B355E]">Letters for many officials</h2><Button variant="outline" onClick={onClose}>Back to the register</Button></div>
       <div className="grid gap-5 lg:grid-cols-2">
         <div className="grid content-start gap-4 rounded-xl border border-[#D9E4E1] bg-white p-5 sm:grid-cols-2">
-          <Field id="b-type" label="Kind of letter" wide><select id="b-type" className={selectClass} value={type} onChange={(e) => { const t = e.target.value as DocumentType; setType(t); setTitle(STARTING_TEXT[t].title); setBody(STARTING_TEXT[t].body); setOff(new Set()); }}>{types.map((t) => <option key={t} value={t}>{DOCUMENT_TYPES[t].label}</option>)}</select><p className="text-xs text-[#5D7086]">Signed by: {SIGNED_BY[DOCUMENT_TYPES[type].signs]}</p></Field>
+          <Field id="b-type" label="Kind of letter" wide><select id="b-type" className={selectClass} value={type} onChange={(e) => { const t = e.target.value as DocumentType; setType(t); setTerm(t === "completion" ? home.pastTerm : home.term); setTitle(STARTING_TEXT[t].title); setBody(STARTING_TEXT[t].body); setOff(new Set()); }}>{types.map((t) => <option key={t} value={t}>{DOCUMENT_TYPES[t].label}</option>)}</select><p className="text-xs text-[#5D7086]">Signed by: {SIGNED_BY[DOCUMENT_TYPES[type].signs]}{type === "completion" && `. For the officials of ${home.pastTerm}, whose term has ended`}</p></Field>
           <Field id="b-term" label="Term"><Input id="b-term" value={term} maxLength={7} onChange={(e) => setTerm(e.target.value)} /></Field>
           <Field id="b-on" label="Date on the letters"><Input id="b-on" type="date" value={on} onChange={(e) => setOn(e.target.value)} /></Field>
           <Field id="b-title" label="Subject" wide><Input id="b-title" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} /></Field>
-          <Field id="b-body" label="Text" wide><Textarea id="b-body" className="min-h-52" value={body} onChange={(e) => setBody(e.target.value)} /><p className="text-xs text-[#5D7086]">{"{name}, {position}, {council} and {term}"} are filled in for each person.</p></Field>
-          {DOCUMENT_TYPES[type].signs !== "vpm" && <div className="sm:col-span-2"><PersonPick id="b-signer" label={DOCUMENT_TYPES[type].signs === "chair" ? "Chairperson of the Plenary, who signs" : "Next Vice President for Members (only while the term is still running)"} value={signer} onPick={setSigner} /></div>}
+<div className="space-y-1 sm:col-span-2"><LetterWriter value={body} onChange={setBody} title={title} to="{name}" detail="{position}, {council}" on={on} /><p className="text-xs text-[#5D7086]">{"{name}, {position}, {council} and {term}"} are filled in for each person.</p></div>
+          {DOCUMENT_TYPES[type].signs === "chair" && <div className="sm:col-span-2"><PersonPick id="b-signer" label="Chairperson of the Plenary, who signs" value={signer} onPick={setSigner} /></div>}
         </div>
         <div className="min-w-0 space-y-3 rounded-xl border border-[#D9E4E1] bg-white p-5 text-sm text-[#1B355E]">
           <Input aria-label="Search officials" placeholder="Search by name, position or council" value={text} onChange={(e) => setText(e.target.value)} />

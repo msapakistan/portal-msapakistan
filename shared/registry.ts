@@ -4,10 +4,10 @@ import { accountTypeOf, hasFullAccess, type OfficialPosition } from "./officialP
 
 /**
  * own: the official who issues it. chair: the Chairperson of the Plenary.
- * vpm: the sitting VPM. nextVpm: the VPM of the term after the one the letter is about.
+ * vpm: the sitting VPM.
  * mou: the National President and the VPE, both needed.
  */
-export type SignRule = "own" | "chair" | "vpm" | "nextVpm" | "mou";
+export type SignRule = "own" | "chair" | "vpm" | "mou";
 export const DOCUMENT_TYPES = {
   appreciation: { label: "Letter of appreciation", code: "LOA", signs: "own" },
   thanks: { label: "Letter of thanks", code: "LOT", signs: "own" },
@@ -16,17 +16,22 @@ export const DOCUMENT_TYPES = {
   letter: { label: "Other official letter", code: "LTR", signs: "own" },
   elected: { label: "Appointment letter, elected officials", code: "APPT", signs: "chair" },
   appointment: { label: "Appointment letter, selected officials", code: "APPT", signs: "vpm" },
-  completion: { label: "Term completion letter", code: "TCL", signs: "nextVpm" },
+  completion: { label: "Term completion letter", code: "TCL", signs: "vpm" },
   mou: { label: "Memorandum of understanding", code: "MOU", signs: "mou" },
 } as const satisfies Record<string, { label: string; code: string; signs: SignRule }>;
 export type DocumentType = keyof typeof DOCUMENT_TYPES;
 export const DOCUMENT_TYPE_IDS = Object.keys(DOCUMENT_TYPES) as [DocumentType, ...DocumentType[]];
 export const documentType = z.enum(DOCUMENT_TYPE_IDS);
 export const SIGNED_BY: Record<SignRule, string> = {
-  own: "The official who issues it", chair: "Chairperson of the Plenary", vpm: "Current Vice President for Members", nextVpm: "Vice President for Members of the next term", mou: "National President and Vice President for External Affairs, both needed",
+  own: "The official who issues it", chair: "Chairperson of the Plenary", vpm: "Current Vice President for Members", mou: "National President and Vice President for External Affairs, both needed",
 };
 /** Letters about a person's service, which can be made from the lists of officials. */
 export const SERVICE_TYPES: DocumentType[] = ["elected", "appointment", "completion"];
+/** 2026-27 gives 2025-26. */
+export const termBefore = (t: string): string => { const y = Number(t.slice(0, 4)); return `${y - 1}-${String(y % 100).padStart(2, "0")}`; };
+/** A term ends on 30 September. From 1 October the new VPM issues the completion letters of the officials who have just left. */
+export const completionProblem = (wanted: string, current: string): string | null =>
+  wanted === termBefore(current) ? null : wanted >= current ? `The term ${wanted} ends on 30 September. Its completion letters can be issued from 1 October.` : `Completion letters are issued to the officials of the last term, ${termBefore(current)}. Add an older letter that is already signed as a PDF.`;
 export const isService = (t: DocumentType): boolean => SERVICE_TYPES.includes(t);
 
 /** Positions the permission table has a row for. */
@@ -74,6 +79,8 @@ const fields = {
   /** MOU: the first and last day it is in force. */
   from: day.nullable(),
   until: day.nullable(),
+  /** The MOU that this one renews. */
+  renews: id.nullable().optional(),
 };
 type Base = { type: DocumentType; position: string; group: ServiceGroup | null; partnerId: number | null; from: string | null; until: string | null };
 const checks = <T extends z.ZodType<Base>>(s: T) => s
@@ -115,7 +122,18 @@ export const partnerInput = z.object({
   history: z.array(z.object({ on: day, text: text(500).min(1, "Write what happened") })).max(200),
 });
 export type PartnerInput = z.infer<typeof partnerInput>;
-export type Partner = PartnerInput & { id: number };
+export const PAPER_KINDS = { letter: "Official letter", email: "Email", mou: "Agreement or annex", report: "Report", other: "Other document" } as const;
+export const PAPER_FROM = { us: "From MSA-Pakistan", them: "From the partner" } as const;
+/** A letter, email or other paper kept with a partner, as a PDF or a picture. */
+export const paperInput = z.object({ kind: z.enum(["letter", "email", "mou", "report", "other"]), title: text(200).min(3, "Enter what it is about"), on: day, from: z.enum(["us", "them"]) });
+export type Paper = z.infer<typeof paperInput> & { id: number; key: string; name: string; by: string; at: string };
+/** What we did together, taken from the portal's own lists. */
+export const PROGRAM_KINDS = { activity: "Activity", event: "Event", project: "Project", training: "Training" } as const;
+export const programRef = z.object({ kind: z.enum(["activity", "event", "project", "training"]), id });
+export type ProgramRef = z.infer<typeof programRef>;
+export const programKey = (p: ProgramRef) => `${p.kind}:${p.id}`;
+export type Program = ProgramRef & { title: string; on: string | null };
+export type Partner = PartnerInput & { id: number; papers?: Paper[]; programs?: Program[]; /** Programs that only look like ours. */ notOurs?: string[] };
 
 export type Standing = "coming" | "active" | "ending" | "ended";
 export const STANDING: Record<Standing, string> = { coming: "Not started", active: "In force", ending: "Ends within 60 days", ended: "Ended" };

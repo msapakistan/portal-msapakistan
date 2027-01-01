@@ -25,9 +25,9 @@ export default function AdminRegistry() {
   const edit = async (id: number) => {
     try {
       const x = await utils.registry.open.fetch({ id });
-      const { type, on, term, title, body, recipient, position, council, group, partnerId, from, until, signerId } = x;
+      const { type, on, term, title, body, recipient, position, council, group, partnerId, from, until, renews, signerId } = x;
       setOpenId(null);
-      setView({ at: "edit", id, start: { type, on, term, title, body, recipient, position, council, group, partnerId, from, until, signerId } });
+      setView({ at: "edit", id, start: { type, on, term, title, body, recipient, position, council, group, partnerId, from, until, renews, signerId } });
     } catch (e) { toast.error((e as Error).message); }
   };
   if (tab === "partners" || params.get("new")) return <Redirect to="/admin/partnerships" replace />;
@@ -67,13 +67,14 @@ function Documents({ d, onOpen, setView }: { d: Home; onOpen: (id: number) => vo
   const send = trpc.registry.send.useMutation(ok("Sent for signing.")), sign = trpc.registry.sign.useMutation(ok("Signed."));
   const website = async () => { try { const r = await utils.registry.websiteList.fetch(undefined, { staleTime: 0 }); if (!r.count) return toast.info("No signed appointment, completion or circular is in the register yet."); download(r.csv, "text/csv;charset=utf-8", `msap-letters-for-website-${todayHere()}.csv`); } catch (e) { toast.error((e as Error).message); } };
   const tick = (x: DocumentRow, on: boolean) => setTicked((s) => { const n = new Set(s); if (on) n.add(x.id); else n.delete(x.id); return n; });
-  const can = (x: DocumentRow) => x.status === "draft" || x.toSign;
+  const can = (x: DocumentRow) => x.status === "draft" || x.toSign || x.mayDelete;
+  const remove = trpc.registry.remove.useMutation(ok("Deleted.")), gone = chosen.filter((x) => x.mayDelete);
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-2">
-        {d.types.length > 0 && <Button className={primary} onClick={() => setView({ at: "edit", id: null })}>New document</Button>}
+        {d.types.length > 0 && <Button className={primary} onClick={() => setView({ at: "edit", id: null })}>Write a letter</Button>}
         {d.types.some((t) => SERVICE_TYPES.includes(t)) && <Button variant="outline" onClick={() => setView({ at: "bulk" })}>Letters for many officials</Button>}
-        {d.types.length > 0 && <Button variant="outline" onClick={() => setView({ at: "signed" })}>Add a signed document</Button>}
+        {d.types.length > 0 && <Button variant="outline" onClick={() => setView({ at: "signed" })}>Upload a signed PDF</Button>}
         {d.all && <Button variant="outline" onClick={website}>List for the website</Button>}
       </div>
       {!d.types.length && <p className="text-sm text-[#5D7086]">Your position can&apos;t issue documents. The President can allow it under Who may issue. Documents you have to sign appear here.</p>}
@@ -92,6 +93,7 @@ function Documents({ d, onOpen, setView }: { d: Home; onOpen: (id: number) => vo
           <label className="flex items-center gap-2"><input type="checkbox" checked={chosen.length > 0 && chosen.length === Math.min(50, shown.filter(can).length)} onChange={(e) => setTicked(new Set(e.target.checked ? shown.filter(can).slice(0, 50).map((x) => x.id) : []))} />{chosen.length ? `${chosen.length} chosen` : "Choose up to 50"}</label>
           {drafts.length > 0 && <Button size="sm" className={primary} disabled={send.isPending || drafts.length > 50} onClick={() => send.mutate({ ids: drafts.map((x) => x.id) })}>Send {drafts.length} for signing</Button>}
           {mine.length > 0 && <Button size="sm" className={primary} disabled={sign.isPending || !d.signature || mine.length > 50} onClick={() => { if (window.confirm(`Put your signature on ${mine.length} documents?`)) sign.mutate({ ids: mine.map((x) => x.id) }); }}>{d.signature ? `Sign ${mine.length}` : "Add your signature first"}</Button>}
+          {gone.length > 0 && <Button size="sm" variant="outline" className="text-red-700" disabled={remove.isPending || gone.length > 50} onClick={() => { const signed = gone.filter((x) => x.status === "final").length; if (window.confirm(`Delete ${gone.length} document${gone.length === 1 ? "" : "s"}${signed ? `, ${signed} of them signed` : ""}? This can't be undone.`)) remove.mutate({ ids: gone.map((x) => x.id) }); }}>Delete {gone.length}</Button>}
         </div>
       )}
       {!shown.length && <p className="rounded-xl border border-[#D9E4E1] bg-white p-10 text-center text-sm text-[#5D7086]">{d.documents.length ? "No document matches." : "The register is empty."}</p>}

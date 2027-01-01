@@ -5,7 +5,7 @@ import { councilPostOf, termKey } from "@shared/councilPosts";
 import { personKey } from "@shared/councilProfile";
 import { pakistanDay } from "@shared/letterTerms";
 import { accountTypeOf, hasFullAccess, isLocalPosition, OFFICIAL_POSITION_LABELS, type OfficialPosition } from "@shared/officialPositions";
-import { DOCUMENT_TYPES, documentInput, documentType, fillText, inOffice, isService, ISSUER_POSITIONS, PARTNER_KINDS, partnerInput, pdfFile, seesAll, signedInput, term, typesFor, type DocumentType, type OfficialDocument, type ServiceGroup, type Signer } from "@shared/registry";
+import { completionProblem, DOCUMENT_TYPES, documentInput, documentType, fillText, inOffice, isService, ISSUER_POSITIONS, PARTNER_KINDS, partnerInput, pdfFile, seesAll, signedInput, term, termBefore, typesFor, type DocumentType, type OfficialDocument, type ServiceGroup, type Signer } from "@shared/registry";
 import { websiteCsv, type WebsiteType } from "@shared/websiteImport";
 import { protectedProcedure, rateLimitedProcedure, router } from "./_core/trpc";
 import { logAuditForUser } from "./config/auditService";
@@ -14,16 +14,16 @@ import { currentTerm } from "./services/councilVacancyService";
 import { councilFor, councilName, councilProfile, councilTest, listCouncils, membersByName } from "./services/localCouncilService";
 import { parseDate, parseTable } from "./services/memberImport";
 import * as accounts from "./services/memberAccountService";
-import { evidenceFile, saveEvidence } from "./services/memberEditRequestService";
+import { deleteEvidence, evidenceFile, saveEvidence } from "./services/memberEditRequestService";
 import { sendNotice } from "./services/memberNoticeService";
 import { listNationalOfficials } from "./services/nationalOfficialService";
 import * as store from "./services/registryService";
 
 type User = NonNullable<ReturnType<typeof accounts.findUserById>>;
-const fail = (code: "BAD_REQUEST" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT", message: string) => new TRPCError({ code, message });
+export const fail = (code: "BAD_REQUEST" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT", message: string) => new TRPCError({ code, message });
 const id = z.number().int().positive();
 const ids = z.array(id).min(1).max(50);
-const today = () => pakistanDay(new Date());
+export const today = () => pakistanDay(new Date());
 
 /** The account as it is now, not as it was when the person signed in. */
 const signedIn = protectedProcedure.use(({ ctx, next }) => {
@@ -31,8 +31,8 @@ const signedIn = protectedProcedure.use(({ ctx, next }) => {
   if (!me) throw fail("NOT_FOUND", "We could not find your account.");
   return next({ ctx: { ...ctx, me } });
 });
-const mine = (u: User) => typesFor(u, store.issuerTable());
-const official = signedIn.use(({ ctx, next }) => {
+export const mine = (u: User) => typesFor(u, store.issuerTable());
+export const official = signedIn.use(({ ctx, next }) => {
   if (!inOffice(ctx.me) && !hasFullAccess(ctx.me)) throw fail("FORBIDDEN", "Only officials can open the register.");
   return next({ ctx });
 });
@@ -40,7 +40,7 @@ const president = official.use(({ ctx, next }) => {
   if (!hasFullAccess(ctx.me)) throw fail("FORBIDDEN", "Only the National President and the super admin can do this.");
   return next({ ctx });
 });
-const partnerships = official.use(({ ctx, next }) => {
+export const partnerships = official.use(({ ctx, next }) => {
   if (!mine(ctx.me).includes("mou")) throw fail("FORBIDDEN", "Your position can't change partners and MOUs.");
   return next({ ctx });
 });
@@ -49,7 +49,8 @@ const needType = (u: User, type: DocumentType) => {
   if (!mine(u).includes(type)) throw fail("FORBIDDEN", `Your position can't issue this kind of document: ${DOCUMENT_TYPES[type].label}.`);
 };
 
-const nameOf = (u: User) => u.name?.trim() || "Official";
+const needTerm = (d: { type: DocumentType; term: string }) => { const p = d.type === "completion" && completionProblem(termKey(d.term), currentTerm()); if (p) throw fail("BAD_REQUEST", p); };
+export const nameOf = (u: User) => u.name?.trim() || "Official";
 const councilOf = (u: User) => { const c = councilFor(u.localCouncil ?? u.institution); return c ? councilName(c) : ""; };
 function positionOf(u: User): string {
   if (u.officialPosition && u.role !== "user") {
@@ -70,13 +71,6 @@ function signatories(d: OfficialDocument): Signer[] {
   switch (DOCUMENT_TYPES[d.type].signs) {
     case "chair": return [entry(must(picked, "Choose the Chairperson of the Plenary, who signs this letter."), "signer", "Chairperson of the Plenary, MSA-Pakistan")];
     case "vpm": return [entry(must(sitting("vpm"), "No Vice President for Members is in office in the portal, so nobody can sign this letter."), "signer")];
-    case "nextVpm": {
-      if (termKey(d.term) < currentTerm()) return [entry(must(sitting("vpm"), "No Vice President for Members is in office in the portal, so nobody can sign this letter."), "signer")];
-      const next = must(picked, `The term ${d.term} has not ended yet. Choose the Vice President for Members of the next term, who signs this letter.`);
-      const listed = listNationalOfficials().find((o) => termKey(o.term) > termKey(d.term) && councilPostOf(o.position) === "vpm" && o.group === "Executive Board");
-      if (listed && personKey(listed.name) !== personKey(next.name)) throw fail("BAD_REQUEST", `The list of national officials has ${listed.name} as the next Vice President for Members. Choose that person, or correct the list first.`);
-      return [entry(next, "signer", "Vice President for Members (incoming), MSA-Pakistan")];
-    }
     case "mou": return [
       entry(must(sitting("president"), "No National President is in office in the portal. An MOU needs the President's signature."), "signer"),
       entry(must(sitting("vpe"), "No Vice President for External Affairs is in office in the portal. An MOU needs their signature."), "signer"),
@@ -92,19 +86,20 @@ function signatories(d: OfficialDocument): Signer[] {
 const signs = (d: OfficialDocument, u: User) => d.signers.some((s) => s.userId === u.id);
 const waits = (d: OfficialDocument, u: User) => d.status === "signing" && d.signers.some((s) => s.userId === u.id && !s.at);
 const owns = (d: OfficialDocument, u: User) => hasFullAccess(u) || (d.createdBy.id === u.id && inOffice(u));
+const deletes = (d: OfficialDocument, u: User) => hasFullAccess(u) || (owns(d, u) && !d.finalAt);
 const received = (d: OfficialDocument, u: User) => d.recipient.userId === u.id && d.status === "final";
 /** A national office keeps its letters when a new person takes the post. */
-const sees = (d: OfficialDocument, u: User) =>
-  owns(d, u) || (d.status !== "draft" && (seesAll(u) || signs(d, u))) || received(d, u) ||
+export const sees = (d: OfficialDocument, u: User) =>
+  owns(d, u) || (d.partnerId !== null && d.status !== "draft" && inOffice(u) && mine(u).includes("mou")) || (d.status !== "draft" && (seesAll(u) || signs(d, u))) || received(d, u) ||
   (inOffice(u) && Boolean(u.officialPosition) && !isLocalPosition(u.officialPosition) && accountTypeOf(u.officialPosition)?.id !== "national-team" && d.createdBy.position === u.officialPosition);
 function open(docId: number, u: User): OfficialDocument {
   const d = store.findDocument(docId);
   if (!d || !sees(d, u)) throw fail("NOT_FOUND", "This document isn't in the register, or you can't open it.");
   return d;
 }
-const row = (d: OfficialDocument, u: User) => ({
-  id: d.id, type: d.type, number: d.number, title: d.title, on: d.on, status: d.status, recipient: d.recipient.name, position: d.position, council: d.council, term: d.term, partnerId: d.partnerId, from: d.from, until: d.until, uploaded: d.uploaded, by: d.createdBy.name,
-  signed: d.signers.filter((s) => s.at).length, signers: d.signers.length, toSign: waits(d, u), forMe: received(d, u),
+export const row = (d: OfficialDocument, u: User) => ({
+  id: d.id, type: d.type, number: d.number, title: d.title, on: d.on, status: d.status, recipient: d.recipient.name, position: d.position, council: d.council, term: d.term, partnerId: d.partnerId, from: d.from, until: d.until, renews: d.renews ?? null, uploaded: d.uploaded, by: d.createdBy.name,
+  signed: d.signers.filter((s) => s.at).length, signers: d.signers.length, toSign: waits(d, u), mayDelete: deletes(d, u), forMe: received(d, u),
 });
 const log = (u: User, action: string, d: OfficialDocument, more: object = {}) =>
   void logAuditForUser(u, `document.${action}`, { category: "admin", entityType: "official_document", entityId: d.id, after: { type: d.type, number: d.number, ...more } });
@@ -112,9 +107,11 @@ const tell = (u: User, to: Array<number | null>, title: string, body: string) =>
   const userIds = to.filter((x): x is number => x !== null);
   if (userIds.length) sendNotice({ name: nameOf(u) }, { title, body, userIds, email: false });
 };
-const checkPeople = (d: { recipient: { userId: number | null }; partnerId: number | null; type: DocumentType }) => {
+const checkPeople = (d: { recipient: { userId: number | null }; partnerId: number | null; type: DocumentType; renews?: number | null }) => {
   if (d.recipient.userId && !accounts.findUserById(d.recipient.userId)) throw fail("BAD_REQUEST", "The person this is for no longer has an account.");
   if (d.type === "mou" && !store.findPartner(d.partnerId)) throw fail("BAD_REQUEST", "This partner was removed. Choose the partner again.");
+  const old = d.renews ? store.findDocument(d.renews) : null;
+  if (d.renews && (d.type !== "mou" || old?.type !== "mou" || old.status !== "final" || old.partnerId !== d.partnerId)) throw fail("BAD_REQUEST", "Only a signed MOU of the same partner can be renewed.");
 };
 
 /** Officials of a term, from the lists, with their account when the name leads to one. */
@@ -152,7 +149,7 @@ const pictureFile = (name: string, data: string) => {
 
 export const registryRouter = router({
   home: official.query(({ ctx: { me } }) => ({
-    types: mine(me), full: hasFullAccess(me), all: seesAll(me), term: currentTerm(), me: { id: me.id, name: nameOf(me) }, signature: Boolean(store.ownSignature(me.id)),
+    types: mine(me), full: hasFullAccess(me), all: seesAll(me), term: currentTerm(), pastTerm: termBefore(currentTerm()), me: { id: me.id, name: nameOf(me) }, signature: Boolean(store.ownSignature(me.id)),
     documents: store.listDocuments().filter((d) => sees(d, me)).map((d) => row(d, me)),
     partners: seesAll(me) || mine(me).includes("mou") ? store.listPartners().map((p) => ({ id: p.id, name: p.name })) : [],
   })),
@@ -168,7 +165,7 @@ export const registryRouter = router({
       ...rest, by: createdBy.name, partner: store.findPartner(d.partnerId)?.name ?? null, hasFile: Boolean(file), hasCopy: Boolean(copy),
       signers: signers.map(({ signature: _s, stamp: _t, ...s }) => s), log: inside ? steps : [],
       may: {
-        edit: own && d.status === "draft" && mine(me).includes(d.type), remove: own && d.status === "draft" && !d.number, recall: own && d.status === "signing",
+        edit: own && d.status === "draft" && mine(me).includes(d.type), remove: deletes(d, me), recall: own && d.status === "signing",
         cancel: d.status === "signing" || d.status === "final" ? own || d.signers.some((s) => s.as === "signer" && s.userId === me.id && inOffice(me)) : d.status === "draft" && own && Boolean(d.number),
         sign: waits(d, me), invite: full && (d.status === "draft" || d.status === "signing"), copy: d.type === "mou" && d.status === "final" && mine(me).includes("mou"),
       },
@@ -182,6 +179,7 @@ export const registryRouter = router({
 
   save: official.input(z.object({ id: id.nullable(), document: documentInput })).mutation(({ ctx: { me }, input }) => {
     needType(me, input.document.type);
+    needTerm(input.document);
     checkPeople(input.document);
     if (!input.id) {
       const [d] = store.addDocuments([{ ...input.document, createdBy: { id: me.id, name: nameOf(me), position: me.officialPosition ?? "" } }]);
@@ -202,6 +200,7 @@ export const registryRouter = router({
   prepareMany: official.input(z.object({ type: documentType, term, on: z.string(), title: z.string(), body: z.string(), signerId: id.nullable(), keys: z.array(z.string().max(700)).min(1).max(500) })).mutation(({ ctx: { me }, input }) => {
     needType(me, input.type);
     if (!isService(input.type)) throw fail("BAD_REQUEST", "Only appointment and term completion letters can be made from the lists.");
+    needTerm(input);
     const wanted = new Set(input.keys), people = candidates(input.type, termKey(input.term)).filter((p) => wanted.has(p.key) && !p.done);
     if (!people.length) throw fail("BAD_REQUEST", "These people already have this letter, or are no longer on the list.");
     const made = store.addDocuments(people.map((p) => {
@@ -224,6 +223,7 @@ export const registryRouter = router({
     const ready = list.map((d) => {
       if (d.status !== "draft" || !owns(d, me)) throw fail("BAD_REQUEST", `"${d.title}" is not a draft of yours.`);
       needType(me, d.type);
+      needTerm(d);
       checkPeople(d);
       const first = signatories(d), taken = new Set(first.map((s) => s.userId));
       return { d, signers: [...first, ...d.signers.filter((s) => s.as !== "signer" && (s.as === "contact" || !taken.has(s.userId)))] };
@@ -282,11 +282,16 @@ export const registryRouter = router({
     store.updateDocument(d.id, { status: "cancelled", log: [...d.log, store.line(nameOf(me), `Cancelled: ${input.reason}`)] });
     log(me, "cancelled", d, { reason: input.reason });
   }),
-  remove: official.input(z.object({ id })).mutation(({ ctx: { me }, input }) => {
-    const d = open(input.id, me);
-    if (!owns(d, me) || d.status !== "draft" || d.number) throw fail("BAD_REQUEST", "Only a draft that never had a number can be deleted. Cancel this one instead.");
-    store.removeDocument(d.id);
-    log(me, "removed", d, { title: d.title });
+  /** The person who prepared it deletes what was never signed by everyone; the President and the super admin delete anything. The audit log keeps what it was. */
+  remove: official.input(z.object({ ids })).mutation(async ({ ctx: { me }, input }) => {
+    const list = Array.from(new Set(input.ids)).map((i) => open(i, me)), kept = list.find((d) => !deletes(d, me));
+    if (kept) throw fail("FORBIDDEN", `"${kept.title}" is signed. Only the National President and the super admin can delete it. You can cancel it instead.`);
+    for (const d of list) {
+      store.removeDocument(d.id);
+      log(me, "removed", d, { title: d.title, status: d.status, for: d.recipient.name, on: d.on });
+    }
+    await deleteEvidence(list.flatMap((d) => [d.file, d.copy]).filter((f): f is NonNullable<typeof f> => Boolean(f)));
+    return { removed: list.length };
   }),
   /** The President adds other signatories and appoints the contact person. */
   invite: president.input(z.object({ id, invited: z.array(id).max(8), contactId: id.nullable() })).mutation(({ ctx: { me }, input }) => {
@@ -384,8 +389,9 @@ export const registryRouter = router({
     return { id: saved };
   }),
   removePartner: partnerships.input(z.object({ id })).mutation(({ ctx: { me }, input }) => {
-    if (store.listDocuments().some((d) => d.partnerId === input.id)) throw fail("BAD_REQUEST", "This partner has an MOU in the register, so it stays in the list.");
+    if (store.listDocuments().some((d) => d.partnerId === input.id)) throw fail("BAD_REQUEST", "This partner has documents in the register, so it stays in the list.");
     const before = store.findPartner(input.id);
+    if (before?.papers?.length) throw fail("BAD_REQUEST", "Remove this partner's letters and emails first.");
     store.removePartner(input.id);
     void logAuditForUser(me, "partner.removed", { category: "admin", entityType: "partner", entityId: input.id, before: { name: before?.name } });
   }),
