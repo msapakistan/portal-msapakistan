@@ -48,7 +48,7 @@ export const CV_TEMPLATES = {
   modern: { label: "Modern", about: "Clean sans serif with a colour accent." },
   academic: { label: "Academic", about: "Dates in the margin, for research posts and scholarships." },
   european: { label: "European", about: "Headings at the side, in the style of Europass." },
-  detailed: { label: "Detailed", about: "Photo and contact table on top, each role in a framed bar, several roles under one organization." },
+  detailed: { label: "Detailed", about: "Photo and contacts in a tinted head, dates beside a timeline, several roles under one organization." },
 } as const;
 export type CvTemplate = keyof typeof CV_TEMPLATES;
 

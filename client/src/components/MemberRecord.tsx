@@ -47,7 +47,7 @@ export function RecordSections({ record, openFile, caseHref, editPositionsOf }: 
   const open = async (id: number) => {
     try { await openDataUrl(() => openFile(id)); } catch (e) { toast.error((e as Error).message); }
   };
-  const papers = (list: RecordData["certificates"], empty: string) => (list.length ? (
+  const papers = (list: Array<Omit<RecordData["certificates"][number], "term">>, empty: string) => (list.length ? (
     <ul className="space-y-2.5">
       {list.map((c, i) => (
         <Item key={i} title={c.title} under={[c.issuer, c.details].filter(Boolean).join(". ")} side={c.on ? showPartialDate(c.on) : undefined}>

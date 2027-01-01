@@ -76,6 +76,11 @@ describe("the CV Builder", () => {
     const many = Array.from({ length: 40 }, (_, i) => ({ ...emptyEntry(`x${i}`), title: `Elective number ${i} \u0160 \u{1F600}`, org: "A Hospital", from: "2024-01", to: "2024-02", details: "One thing\n- Another thing, with 20 patients", link: "https://example.com" }));
     cv.sections = cv.sections.map((s) => ({ ...s, entries: s.id === "clinical" ? many : [{ ...emptyEntry("z"), title: "Something", org: "Somewhere", details: "a, b" }] }));
     expect((await renderCvPdf({ ...cv, photo: true, template: "detailed" }, Buffer.from("not a picture"))).length).toBeGreaterThan(500);
+    // A role that runs onto the next page leaves no gap behind it there.
+    const e = (title: string, year: string, details = "") => ({ ...emptyEntry(title), title, org: title, from: year, details });
+    const list = [...Array.from({ length: 10 }, (_, i) => e(`First ${i}`, "2026", "A point")), e("Long", "2025", "A point\n".repeat(8)), ...Array.from({ length: 10 }, (_, i) => e(`Last ${i}`, "2024", "A point"))];
+    const long = await renderCvPdf({ ...cv, summary: "", template: "detailed", sections: [{ id: "work", hidden: false, entries: list }] }, null);
+    expect(long.toString("latin1").match(/\/Type \/Page\b/g)!.length).toBe(2);
     for (const preset of ["general", "residency", "research", "europe"] as const) {
       const pdf = await renderCvPdf(applyPreset(cv, preset), Buffer.from("not a picture"));
       expect(pdf.toString("latin1").match(/\/Type \/Page\b/g)!.length).toBeGreaterThan(2);

@@ -5,6 +5,7 @@
  */
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq } from "drizzle-orm";
+import { termKey } from "@shared/councilPosts";
 import { personKey } from "@shared/councilProfile";
 import { CERTIFICATE_ROLES, certificateRole, type CertificateRole } from "@shared/certificates";
 import type { PositionInput, PositionRef, RecordEntry, RecordInput } from "@shared/memberRecord";
@@ -15,6 +16,7 @@ import { getDb } from "../db";
 import { certificateUrl, detailsOf, isIssued } from "./certificateService";
 import { memberCases } from "./disciplinaryService";
 import { councilFor, councilProfile, councilTest, membersByName, saveCouncilProfile } from "./localCouncilService";
+import { letterTermFor } from "./letterDesignService";
 import * as accounts from "./memberAccountService";
 import { readEvidence } from "./memberEditRequestService";
 import { findNationalOfficial, hasNationalOfficial, listNationalOfficials, removeNationalOfficial, updateNationalOfficial } from "./nationalOfficialService";
@@ -135,6 +137,16 @@ export type PaperGroup = CertificateRole | "appointment" | "other";
 export const groupOf = (words: string): PaperGroup =>
   /\bco-?ordinator/i.test(words) ? "coordinator" : /organi[sz]ing (committee|team)|organi[sz]er|\bOC\b/i.test(words) ? "committee" : /particip|attend/i.test(words) ? "participant" : "other";
 
+/** The term a certificate is about: the one it names, else the one it was given in. A term completion is often signed just after the term. */
+export function termOfPaper(c: { title: string; details: string; on: string | null }): string | null {
+  const named = /\b20\d{2}[-/]\d{2}\b(?![-/]\d)/.exec(`${c.title} ${c.details}`)?.[0];
+  const [y, next] = named ? [Number(named.slice(2, 4)), Number(named.slice(5))] : [0, 0];
+  if (named && (y + 1) % 100 === next) return termKey(named);
+  if (!c.on || c.on.length < 7) return null;
+  const at = new Date(`${c.on.length === 7 ? `${c.on}-15` : c.on}T12:00:00Z`);
+  return termKey(letterTermFor(/complet/i.test(c.title) ? new Date(at.getTime() - 92 * 86_400_000) : at).name);
+}
+
 /** `mayOpen` decides which disciplinary cases this reader sees. */
 export async function memberRecord(member: Member, mayOpen: (caseId: number) => boolean) {
   const { taken, courses, won } = await fromDatabase(member.id);
@@ -149,7 +161,7 @@ export async function memberRecord(member: Member, mayOpen: (caseId: number) => 
       ...courses.map((c) => ({ title: c.title, issuer: "MSA-Pakistan training", on: day(c.date), details: "", url: null, entryId: null, group: "other" as PaperGroup })),
       ...accounts.getMemberDocuments(member.id).filter((d) => d.type !== "Membership Letter" && d.type !== "Membership Card")
         .map((d) => ({ title: d.fileName, issuer: d.type, on: null, details: "", url: d.viewUrl, entryId: null, group: (d.type === "Appointment Letter" ? "appointment" : "other") as PaperGroup })),
-    ],
+    ].map((c) => ({ ...c, term: termOfPaper(c) })),
     achievements: [
       ...added.filter((e) => e.kind === "achievement").map((e) => ({ title: e.title, issuer: e.issuer, on: e.on, details: e.details, url: e.link, entryId: e.hasFile ? e.id : null, group: "other" as PaperGroup })),
       ...won.map((a) => ({ title: a.title, issuer: "MSA-Pakistan award", on: day(a.date), details: "", url: null, entryId: null, group: "other" as PaperGroup })),
