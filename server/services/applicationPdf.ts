@@ -91,14 +91,13 @@ export async function renderApplicationPdf(a: ApplicationPdf): Promise<Buffer> {
     if (on) { doc.fillAndStroke(GREEN, GREEN); doc.moveTo(x + 2.8, y + 5.8).lineTo(x + 4.8, y + 8).lineTo(x + 8.4, y + 3.4).lineWidth(1.4).strokeColor("#FFFFFF").stroke(); }
     else doc.strokeColor(SOFT).stroke();
   };
-  const statement = (title: string, text: string, on: boolean, note = "") => {
+  const statement = (title: string, text: string, on: boolean) => {
     const x = X + 20, width = WIDTH - 20;
     const height = 13 + doc.font("text").fontSize(8.6).heightOfString(text, { width, lineGap: 1.4 }) + 7;
     room(height);
     const y = doc.y;
     tick(X, y, on);
-    doc.font("bold").fontSize(9.3).fillColor(INK).text(title, x, y, { width, continued: Boolean(note) });
-    if (note) doc.font("text").fontSize(8.6).fillColor(on ? GREEN : SOFT).text(`  ${note}`);
+    doc.font("bold").fontSize(9.3).fillColor(INK).text(title, x, y, { width });
     doc.font("text").fontSize(8.6).fillColor(SOFT).text(text, x, y + 13, { width, lineGap: 1.4 });
     doc.y = y + height;
   };
@@ -139,7 +138,7 @@ export async function renderApplicationPdf(a: ApplicationPdf): Promise<Buffer> {
   // ---------- Consents and declarations ----------
   head("My consents");
   if (a.consent) {
-    for (const c of CONSENTS) statement(c.title, c.text, a.consent.answers[c.key] === true, c.required ? "" : a.consent.answers[c.key] ? "Yes" : "No");
+    for (const c of CONSENTS) statement(c.title, c.text, a.consent.answers[c.key] === true);
     if (a.consent.guardian) statement("Parent or guardian", `${GUARDIAN_TEXT} ${a.consent.guardian.name}, ${a.consent.guardian.contact}.`, true);
     doc.font("text").fontSize(8).fillColor(SOFT).text(`Privacy Policy version of ${day(a.consent.version)}: portal.msapakistan.org/privacy-policy`, X, doc.y, { width: WIDTH });
     doc.y += 8;

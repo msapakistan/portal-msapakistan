@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "wouter";
 import { toast } from "sonner";
 import { ShieldCheck } from "lucide-react";
-import { GUARDIAN_TEXT, OPTIONAL_CONSENTS, PRIVACY_PATH, REQUIRED_CONSENTS, type Consent, type ConsentAnswers } from "@shared/consents";
+import { CHANGEABLE_CONSENTS, CONSENTS, GUARDIAN_TEXT, PRIVACY_PATH, type Consent, type ConsentAnswers } from "@shared/consents";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -18,10 +18,10 @@ const PolicyLink = ({ children = "Read the Privacy Policy" }: { children?: strin
 function Row({ consent: c, checked, onChange }: { consent: Consent; checked: boolean; onChange: (on: boolean) => void }) {
   return (
     <div className="flex items-start gap-3 p-4">
-      <Checkbox id={`consent-${c.key}`} className="mt-1" checked={checked} onCheckedChange={(v) => onChange(v === true)} aria-required={c.required || undefined} />
+      <Checkbox id={`consent-${c.key}`} className="mt-1" checked={checked} onCheckedChange={(v) => onChange(v === true)} aria-required />
       <div className="text-sm leading-6">
         <label htmlFor={`consent-${c.key}`} className="cursor-pointer text-[#334B61]">
-          <span className="block font-semibold text-[#1B355E]">{c.title}{c.required && <span className="msap-required"> *</span>}</span>
+          <span className="block font-semibold text-[#1B355E]">{c.title}<span className="msap-required"> *</span></span>
           {c.text}
         </label>
         {c.key === "privacy" && <p><PolicyLink /></p>}
@@ -40,9 +40,9 @@ export function ApplicationConsents({ answers, onChange, minor, guardianName, gu
     <section aria-labelledby="consents-title" className="space-y-5">
       <div>
         <h3 id="consents-title" className="text-lg font-bold text-[#1B355E]">Your consents</h3>
-        <p className="mt-1 text-sm leading-6 text-[#42566E]">The ones marked <span className="msap-required">*</span> are needed to process your application. The others are your choice and don't affect it.</p>
+        <p className="mt-1 text-sm leading-6 text-[#42566E]">Please read and tick each one. All of them are needed to apply.</p>
       </div>
-      <div className="divide-y divide-[#E7EFEC] rounded-2xl border border-[#D9E4E1]">{REQUIRED_CONSENTS.map(row)}</div>
+      <div className="divide-y divide-[#E7EFEC] rounded-2xl border border-[#D9E4E1]">{CONSENTS.map(row)}</div>
       {minor && (
         <div className="space-y-4 rounded-2xl border border-amber-300 bg-amber-50 p-5">
           <div><p className="font-semibold text-[#1B355E]">Parent or guardian <span className="msap-required">*</span></p><p className="mt-1 text-sm leading-6 text-[#334B61]">{GUARDIAN_TEXT}</p></div>
@@ -52,26 +52,26 @@ export function ApplicationConsents({ answers, onChange, minor, guardianName, gu
           </div>
         </div>
       )}
-      <div>
-        <p className="mb-2 text-sm font-semibold text-[#1B355E]">Optional</p>
-        <div className="divide-y divide-[#E7EFEC] rounded-2xl border border-[#D9E4E1]">{OPTIONAL_CONSENTS.map(row)}</div>
-      </div>
     </section>
   );
 }
 
-/** Shorter form for people whose details the association already has. */
-export function AccountConsents({ privacy, newsletter, onPrivacy, onNewsletter }: { privacy: boolean; newsletter: boolean; onPrivacy: (on: boolean) => void; onNewsletter: (on: boolean) => void }) {
+export type AccountAnswers = { privacy: boolean; newsletter: boolean; media: boolean };
+export const allGiven = (a: AccountAnswers): a is { privacy: true; newsletter: true; media: true } => a.privacy && a.newsletter && a.media;
+
+/** Shorter form for people whose details the association already has. All three are needed. */
+export function AccountConsents({ answers, onChange }: { answers: AccountAnswers; onChange: (answers: AccountAnswers) => void }) {
+  const row = (key: keyof AccountAnswers, text: ReactNode) => (
+    <div className="flex items-start gap-3">
+      <Checkbox id={`account-${key}`} className="mt-1" checked={answers[key]} onCheckedChange={(v) => onChange({ ...answers, [key]: v === true })} aria-required />
+      <label htmlFor={`account-${key}`}>{text} <span className="msap-required">*</span></label>
+    </div>
+  );
   return (
     <div className="space-y-3 text-sm leading-6 text-[#334B61]">
-      <div className="flex items-start gap-3">
-        <Checkbox id="account-privacy" className="mt-1" checked={privacy} onCheckedChange={(v) => onPrivacy(v === true)} aria-required />
-        <label htmlFor="account-privacy">I have read the <PolicyLink>Privacy Policy</PolicyLink> and agree that my information is used as it describes. <span className="msap-required">*</span></label>
-      </div>
-      <div className="flex items-start gap-3">
-        <Checkbox id="account-newsletter" className="mt-1" checked={newsletter} onCheckedChange={(v) => onNewsletter(v === true)} />
-        <label htmlFor="account-newsletter">Send me the newsletter by email. I can stop it at any time. (Optional)</label>
-      </div>
+      {row("privacy", <>I have read the <PolicyLink>Privacy Policy</PolicyLink> and agree that my information is used as it describes.</>)}
+      {row("newsletter", "I agree to receive the newsletter by email. I can stop it in Settings.")}
+      {row("media", "I agree that MSA-Pakistan may use photos and videos of me from its activities. I can withdraw this in Settings.")}
     </div>
   );
 }
@@ -80,24 +80,22 @@ export function AccountConsents({ privacy, newsletter, onPrivacy, onNewsletter }
 export function PolicyNotice() {
   const utils = trpc.useUtils();
   const mine = trpc.member.consent.get.useQuery(undefined, { staleTime: 5 * 60_000 });
-  const [privacy, setPrivacy] = useState(false);
-  const [newsletter, setNewsletter] = useState<boolean | null>(null);
+  const [answers, setAnswers] = useState<AccountAnswers>({ privacy: false, newsletter: false, media: false });
   const agree = trpc.member.consent.agree.useMutation({
-    onSuccess: (data) => { utils.member.consent.get.setData(undefined, data); toast.success("Thank you. Your choices are saved."); },
+    onSuccess: (data) => { utils.member.consent.get.setData(undefined, data); toast.success("Thank you. Your consents are saved."); },
     onError: (e) => toast.error(e.message),
   });
   if (!mine.data || mine.data.agreedAt) return null;
-  const wants = newsletter ?? mine.data.newsletter;
   return (
-    <section aria-label="Privacy Policy" className="m-4 rounded-2xl border border-[#A8D8CD] bg-[#E7F4F0] p-5 md:mx-8">
-      <p className="mb-3 flex items-center gap-2 font-semibold text-[#1B355E]"><ShieldCheck className="h-5 w-5 text-[#106E5B]" aria-hidden />Please agree to our Privacy Policy</p>
-      <AccountConsents privacy={privacy} newsletter={wants} onPrivacy={setPrivacy} onNewsletter={setNewsletter} />
-      <Button className="mt-4 bg-[#106E5B] text-white hover:bg-[#0B4E40]" disabled={!privacy || agree.isPending} onClick={() => agree.mutate({ newsletter: wants })}>Save</Button>
+    <section aria-label="Your consents" className="m-4 rounded-2xl border border-[#A8D8CD] bg-[#E7F4F0] p-5 md:mx-8">
+      <p className="mb-3 flex items-center gap-2 font-semibold text-[#1B355E]"><ShieldCheck className="h-5 w-5 text-[#106E5B]" aria-hidden />Please give your consents</p>
+      <AccountConsents answers={answers} onChange={setAnswers} />
+      <Button className="mt-4 bg-[#106E5B] text-white hover:bg-[#0B4E40]" disabled={!allGiven(answers) || agree.isPending} onClick={() => allGiven(answers) && agree.mutate(answers)}>Save</Button>
     </section>
   );
 }
 
-/** Settings: what the member agreed to, and the two choices they can change. */
+/** Settings: what the member agreed to, and the two they can take back. */
 export function ConsentSettings() {
   const utils = trpc.useUtils();
   const mine = trpc.member.consent.get.useQuery();
@@ -114,7 +112,7 @@ export function ConsentSettings() {
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        {OPTIONAL_CONSENTS.map((c) => {
+        {CHANGEABLE_CONSENTS.map((c) => {
           const key = c.key as "newsletter" | "media";
           return (
             <div key={key} className="flex items-center justify-between gap-4 rounded-xl border border-[#E7EFEC] bg-[#F6F9F8] p-4">

@@ -17,7 +17,7 @@ const visitor = () => appRouter.createCaller(ctx(null));
 const member = (email = "member@example.com") => upsertUser({ openId: `t:${email}`, email, name: "A Member", role: "user", membershipStatus: "Active" });
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 const file = { fileName: "a.png", mimeType: "image/png", base64: PNG };
-const yes = { privacy: true, documents: true, sharing: true, messages: true, newsletter: true, media: false } as const;
+const yes = { privacy: true, documents: true, sharing: true, messages: true, newsletter: true, media: true } as const;
 const form = {
   email: "New@Example.com", fullName: "New Person", contactNumber: "03001234567", age: 21, dateOfBirth: "2005-05-05", cnic: "35202-1234567-1", gender: "Female" as const, cityOfResidence: "Lahore", address: "House 1, Street 2",
   reasonForJoining: "To learn and to serve.", courseLevel: "Undergraduate (UG)" as const, courseOfStudy: "MBBS", yearOfStudy: "2nd year", institute: "A College", collegeRollNumber: "12", discoverySources: ["Institute"],
@@ -32,11 +32,13 @@ describe("consents", () => {
     readTestPhaseFrom(() => false);
   });
 
-  it("refuses an application without a required consent, and takes one without the optional ones", async () => {
+  it("refuses an application unless every consent is given", async () => {
     await expect(visitor().membershipForm.submit({ ...form, consents: { ...yes, sharing: false as never } })).rejects.toThrow(/Sharing inside/);
     expect(stored).not.toHaveBeenCalled();
-    await visitor().membershipForm.submit({ ...form, consents: { ...yes, newsletter: false } });
-    expect(consentOfApplication(7)?.answers).toMatchObject({ privacy: true, newsletter: false, media: false });
+    for (const key of Object.keys(yes)) await expect(visitor().membershipForm.submit({ ...form, consents: { ...yes, [key]: false } })).rejects.toThrow(/Please agree to/);
+    expect(stored).not.toHaveBeenCalled();
+    await visitor().membershipForm.submit(form);
+    expect(consentOfApplication(7)?.answers).toEqual(yes);
   });
 
   it("gives the applicant a PDF and emails it with their consents kept apart from the application", async () => {
@@ -76,7 +78,7 @@ describe("consents", () => {
     const first = issueSetupToken(m.id)!.rawToken;
     expect(await visitor().auth.setupTokenInfo({ token: first })).toMatchObject({ askConsent: true });
     await expect(visitor().auth.setupPassword({ token: first, password })).rejects.toThrow(/Privacy Policy/);
-    await visitor().auth.setupPassword({ token: first, password, consent: { privacy: true, newsletter: true } });
+    await visitor().auth.setupPassword({ token: first, password, consent: { privacy: true, newsletter: true, media: true } });
     const again = issueSetupToken(m.id)!.rawToken;
     expect(await visitor().auth.setupTokenInfo({ token: again })).toMatchObject({ askConsent: false });
     const o = upsertUser({ openId: "t:o", email: "o@example.com", role: "official", membershipStatus: "Active" });
@@ -86,7 +88,7 @@ describe("consents", () => {
   it("carries an applicant's answers over to their account, and lets them change their mind", async () => {
     await visitor().membershipForm.submit(form);
     const m = member("new@example.com"), mine = appRouter.createCaller(ctx(findUserById(m.id)!)).member.consent;
-    expect(await mine.get()).toMatchObject({ newsletter: true, media: false });
+    expect(await mine.get()).toMatchObject({ newsletter: true, media: true });
     expect((await mine.get()).agreedAt).toBeTruthy();
     expect(await mine.change({ newsletter: false })).toMatchObject({ newsletter: false });
     const boss = upsertUser({ openId: "t:s", email: "s@example.com", role: "superadmin", membershipStatus: "Active" });

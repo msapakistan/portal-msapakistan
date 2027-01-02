@@ -2,7 +2,7 @@ import { hasFullAccess } from "@shared/officialPositions";
 import { checkRateLimit, resetRateLimit } from "./_core/rateLimit";
 import { childLogger } from "./_core/logger";
 import { adminConsentRouter, myConsentRouter } from "./consentRouter";
-import { consentInput } from "@shared/consents";
+import { accountConsentInput, consentInput } from "@shared/consents";
 import { consentsOf, recordConsent } from "./services/consentService";
 import { isMinor } from "./services/applicationPdf";
 import { applicantsCopy, copyFromRecord, emailCopy } from "./services/applicationCopy";
@@ -282,7 +282,7 @@ export const appRouter = router({
         z.object({
           token: z.string().min(1).max(512),
           password: z.string().min(1).max(1024),
-          consent: z.object({ privacy: z.literal(true), newsletter: z.boolean() }).optional(),
+          consent: accountConsentInput.optional(),
         })
       )
       .mutation(async ({ ctx, input }) => {
@@ -309,7 +309,7 @@ export const appRouter = router({
         // Members agree to the Privacy Policy before the account opens, unless they did when they applied.
         const agreed = (user.role ?? "user") !== "user" || consentsOf(user).agreedAt !== null;
         if (!agreed && !input.consent) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: "Please agree to the Privacy Policy to open your account." });
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Please agree to the Privacy Policy, the newsletter, and photos and videos to open your account." });
         }
 
         // Invalidate the token and store only the hash of the new password.

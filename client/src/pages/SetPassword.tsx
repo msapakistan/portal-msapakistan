@@ -1,6 +1,6 @@
 import { trpc } from "@/lib/trpc";
 import { MSAPLogo } from "@/components/MSAPLogo";
-import { AccountConsents } from "@/components/Consents";
+import { AccountConsents, allGiven, type AccountAnswers } from "@/components/Consents";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -76,8 +76,7 @@ export default function SetPassword() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
-  const [privacy, setPrivacy] = useState(false);
-  const [newsletter, setNewsletter] = useState(false);
+  const [answers, setAnswers] = useState<AccountAnswers>({ privacy: false, newsletter: false, media: false });
 
   const tokenInfo = trpc.auth.setupTokenInfo.useQuery(
     { token },
@@ -110,11 +109,11 @@ export default function SetPassword() {
       setError("Passwords do not match.");
       return;
     }
-    if (tokenInfo.data?.valid && tokenInfo.data.askConsent && !privacy) {
-      setError("Please agree to the Privacy Policy to open your account.");
+    if (tokenInfo.data?.valid && tokenInfo.data.askConsent && !allGiven(answers)) {
+      setError("Please tick all three consents to open your account.");
       return;
     }
-    setup.mutate({ token, password, consent: privacy ? { privacy, newsletter } : undefined });
+    setup.mutate({ token, password, consent: allGiven(answers) ? answers : undefined });
   };
 
   // --- Success screen -------------------------------------------------------
@@ -260,7 +259,7 @@ export default function SetPassword() {
               />
             </div>
 
-            {askConsent && <AccountConsents privacy={privacy} newsletter={newsletter} onPrivacy={setPrivacy} onNewsletter={setNewsletter} />}
+            {askConsent && <AccountConsents answers={answers} onChange={setAnswers} />}
 
             <Button
               type="submit"

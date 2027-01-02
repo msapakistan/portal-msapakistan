@@ -31,7 +31,7 @@ import {
   WalletCards,
 } from "lucide-react";
 import { toast } from "sonner";
-import { ageOn, ADULT, noConsents, REQUIRED_CONSENTS, type ConsentAnswers } from "@shared/consents";
+import { ageOn, ADULT, noConsents, CONSENTS, type ConsentAnswers } from "@shared/consents";
 import { agreementPoints, conductSections } from "@shared/membershipAgreement";
 import { ApplicationConsents } from "@/components/Consents";
 import { keepApplicationCopy } from "@/lib/applicationCopy";
@@ -542,7 +542,7 @@ export default function MembershipForm() {
 
   const handleSubmit = async () => {
     if (preview) return;
-    const missing = REQUIRED_CONSENTS.find((c) => !form.consents[c.key]);
+    const missing = CONSENTS.find((c) => !form.consents[c.key]);
     if (missing) {
       toast.error(`Please agree to "${missing.title}" to send your application.`);
       return;
@@ -600,7 +600,7 @@ export default function MembershipForm() {
         profilePhoto,
         feeReceipt,
         cnicCopy,
-        consents: { ...form.consents, privacy: true, documents: true, sharing: true, messages: true },
+        consents: { ...form.consents, privacy: true, documents: true, sharing: true, messages: true, newsletter: true, media: true },
         guardian: minor ? { name: form.guardianName, contact: form.guardianContact } : undefined,
         termsAccepted: true,
         undertakingAccepted: true,
