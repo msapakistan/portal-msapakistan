@@ -123,7 +123,7 @@ export async function renderCertificatePdf(c: CertificateContent): Promise<Buffe
       const cx = o.places[i];
       if (s.stamp) doc.image(s.stamp, cx - 96, o.y - 129, { fit: [150, 150], align: "center", valign: "center" });
       if (s.signature) doc.image(s.signature, cx - 120, o.y - 122, { fit: [240, 130], align: "center", valign: "bottom" });
-      doc.rect(cx - o.width / 2, o.y, o.width, o.thick).fill(o.line);
+      microtext(pen, cx - o.width / 2, o.y + 5, o.width, o.line);
       centred(s.name, cx, o.y + 48 + o.thick, o.name, fit(s.name, o.name, o.nameSize, o.width + 30, 20), o.nameColour);
       let row = "", y = o.y + 89 + o.thick;
       for (const word of s.title.split(/\s+/)) {
@@ -164,11 +164,10 @@ export async function renderCertificatePdf(c: CertificateContent): Promise<Buffe
   centred("This certificate is awarded to :", 1000, 592, "text", 42, NAVY);
   const nameSize = fit(c.name, "name", 158, 1240, 60);
   centred(c.name, 1000, 730, "name", nameSize, INK);
-  doc.rect(382, 791, 1236, 7).fill(LINE);
-  microtext(pen, 382, 808, 1236, NAVY);
+  microtext(pen, 382, 797, 1236, NAVY);
 
   sentence({ x: 1000, y: 852, width: 1690, height: 168, size: 41, centre: true, text: "text", bold: "bold", colour: NAVY });
-  signatures({ places: { 1: [1000], 2: [581, 1419], 3: [500, 1000, 1500] }[c.signatories.length] ?? [], width: c.signatories.length === 3 ? 360 : 398, y: 1132, name: "capsBold", nameSize: 42, text: "text", colour: NAVY, nameColour: TEAL, line: LINE, thick: 7, last: 1310 });
+  signatures({ places: { 1: [1000], 2: [581, 1419], 3: [500, 1000, 1500] }[c.signatories.length] ?? [], width: c.signatories.length === 3 ? 360 : 398, y: 1132, name: "capsBold", nameSize: 42, text: "text", colour: NAVY, nameColour: TEAL, line: NAVY, thick: 7, last: 1310 });
 
   centred(`Issued : ${c.issuedOn.toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Asia/Karachi" })}`, 1000, 1357, "text", 34, NAVY);
   if (c.committee && Object.hasOwn(COMMITTEES, c.committee)) {

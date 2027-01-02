@@ -40,7 +40,7 @@ export function rosette(pen: Pen, cx: number, cy: number, radius: number, colour
   doc.stroke(colour).restore();
 }
 
-/** A line of tiny repeated text with the name and the number. It reads as a plain rule until it is enlarged. */
+/** A line of tiny repeated text with the name and the number. It stands for every rule on the page, and looks like one until it is enlarged. */
 export function microtext(pen: Pen, x: number, y: number, width: number, colour: string) {
   const { doc, c } = pen, size = 6, once = `MSA-PAKISTAN \u00b7 ${c.name.toUpperCase()} \u00b7 ${c.number ?? "SAMPLE"} \u00b7 `;
   const times = Math.min(60, Math.ceil(width / pen.widthOf(once, "sansBold", size)) + 1);

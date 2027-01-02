@@ -10,7 +10,7 @@ import { checkAt, microtext, rosette, seal } from "./certificateSecurity";
 import { EMBLEM_BOX, LOGO_PATHS } from "@shared/letterArt";
 
 const W = 2000, H = 1414;
-const INK = "#1F2A37", SOFT = "#5B6776", RULE = "#B8C2CC", DARK = "#232126";
+const INK = "#1F2A37", SOFT = "#5B6776", DARK = "#232126";
 /** Strong is for large text and panels, bright for accents, deep for shade. */
 type Colours = { strong: string; bright: string; deep: string };
 const COLOURS: Record<string, Colours> = {
@@ -57,16 +57,14 @@ function scan(pen: Pen, x: number, y: number, side: number, colour: string, note
 
 /** Everything right of a side panel: the two appreciation designs share it. */
 function body(pen: Pen, x: number, top: number, k: Colours) {
-  const { c, doc } = pen;
+  const { c } = pen;
   pen.put("This certificate is proudly presented to", x, top, "sansBold", 36, INK);
   const size = pen.fit(c.name, "name", 150, 1230, 64);
   pen.put(c.name, x, top + 140, "name", size, k.deep);
-  doc.rect(x, top + 176, 1230, 3).fill(RULE);
-  doc.rect(x, top + 174, 170, 7).fill(k.strong);
-  microtext(pen, x, top + 190, 1230, k.strong);
+  microtext(pen, x, top + 181, 1230, k.strong);
   pen.sentence({ x, y: top + 238, width: 1230, height: 190, size: 36, centre: false, text: "sans", bold: "sansBold", colour: INK });
   const n = Math.min(3, c.signatories.length), width = n === 3 ? 350 : 400, step = n === 3 ? 440 : 560;
-  pen.signatures({ places: [0, 1, 2].map((i) => x + width / 2 + i * step), width, y: 1168, name: "sansBold", nameSize: 30, text: "sans", colour: SOFT, nameColour: INK, line: RULE, thick: 3, last: 1340 });
+  pen.signatures({ places: [0, 1, 2].map((i) => x + width / 2 + i * step), width, y: 1168, name: "sansBold", nameSize: 30, text: "sans", colour: SOFT, nameColour: INK, line: k.strong, thick: 3, last: 1340 });
   pen.put(`Issued ${issued(pen)}`, x, 1380, "sans", 24, SOFT);
 }
 
@@ -139,7 +137,7 @@ function organizer(pen: Pen, { k, short, field }: Look) {
   pen.logo(x - 8, 92, 385);
   const title = "Organizing Committee";
   pen.put(title, 1880 - pen.widthOf(title, "sansBold", 34), 178, "sansBold", 34, k.strong);
-  doc.rect(1880 - 120, 202, 120, 6).fill(k.bright);
+  microtext(pen, 1880 - pen.widthOf(title, "sansBold", 34), 206, pen.widthOf(title, "sansBold", 34), k.strong);
   body(pen, x, 470, k);
 }
 
@@ -167,12 +165,11 @@ function participant(pen: Pen, { k, short }: Look) {
   [-2, -1, 0, 1, 2].forEach((i) => doc.save().translate(1000 + i * 44, 578).rotate(45).rect(-6, -6, 12, 12).fill(i % 2 ? k.bright : k.strong).restore());
   pen.centred("This certificate is proudly presented to", 1000, 632, "sansBold", 30, INK);
   pen.centred(c.name, 1000, 742, "name", pen.fit(c.name, "name", 132, 1180, 56), k.deep);
-  doc.rect(400, 772, 1200, 3).fill(RULE);
-  microtext(pen, 400, 785, 1200, k.strong);
+  microtext(pen, 400, 777, 1200, k.strong);
   pen.sentence({ x: 1000, y: 820, width: 1190, height: 134, size: 32, centre: true, text: "sans", bold: "sansBold", colour: INK });
 
   const n = Math.min(3, c.signatories.length);
-  pen.signatures({ places: { 1: [1000], 2: [720, 1280], 3: [560, 960, 1360] }[n] ?? [], width: 340, y: 1086, name: "sansBold", nameSize: 29, text: "sans", colour: SOFT, nameColour: INK, line: RULE, thick: 3, last: 1256 });
+  pen.signatures({ places: { 1: [1000], 2: [720, 1280], 3: [560, 960, 1360] }[n] ?? [], width: 340, y: 1086, name: "sansBold", nameSize: 29, text: "sans", colour: SOFT, nameColour: INK, line: k.strong, thick: 3, last: 1256 });
   if (short) upright(pen, short, 1932, 960, "sansBold", 92, k.strong, 2);
   scan(pen, 1745, 1000, 176, k.deep, SOFT);
   const date = `Issued ${issued(pen)}`;
