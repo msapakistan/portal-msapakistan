@@ -27,6 +27,7 @@ import "../services/registryService";
 import "../services/departureService";
 import "../services/bylawsService";
 import "../services/reportService";
+import "../services/councilWorkService";
 import "../services/fundingService";
 import "../services/activityReportService";
 import "../services/termStoryService";

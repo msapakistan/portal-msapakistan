@@ -1,7 +1,7 @@
 /** Every official page once: the side menu and the home page both read this list. Grouped by the work, everyday tasks first. */
 import {
   Accessibility, Award, BarChart3, BookOpen, Bell, Briefcase, Bug, Building, Building2, Calendar, ClipboardCheck, ClipboardList, Cloud, Contact, DollarSign, FilePlus2, FileText, FileTextIcon, Flag, Gavel, GitBranch,
-  GraduationCap, HandCoins, Handshake, IdCard, Languages, Layout, LayoutDashboard, LifeBuoy, Lock, MailCheck, Megaphone, MessageSquare, Package, Plane, Rocket, Scale, ScrollText, Server, Settings, Shield, ShieldCheck, Smartphone,
+  GraduationCap, HandCoins, Handshake, IdCard, Languages, Layout, LayoutDashboard, LifeBuoy, ListChecks, Lock, MailCheck, Megaphone, MessageSquare, Package, Plane, Rocket, Scale, ScrollText, Server, Settings, Shield, ShieldCheck, Smartphone,
   Table2, ToggleRight, UserCog, UserMinus, UserPlus, Users, Vote, type LucideIcon,
 } from "lucide-react";
 import { canAccessModule } from "@/_core/access";
@@ -64,6 +64,8 @@ export const OFFICIAL_MENU: MenuGroup[] = [
     items: [
       { module: null, label: "Local Councils", description: "Status, history, officials and members of each council", path: "/admin/councils", icon: Building, show: isNationalOfficial },
       { module: null, label: "National Officials", description: "Who served in each term", path: "/admin/national-officials", icon: Users, show: isNationalOfficial },
+      { module: null, label: "Work to Do", description: "What your council has to do and by when, and your work book", path: "/admin/council-work", icon: ListChecks, show: isCouncilBoard },
+      { module: null, label: "Council Work", description: "What each council still has to do, and the four work books", path: "/admin/council-work", icon: ListChecks, show: isNationalOfficial },
       { module: "recruitment", label: "Opportunities", description: "Open positions and opportunities, and their applications", path: "/admin/opportunities", icon: Briefcase },
       { module: null, label: "Resignations and Removals", description: "Resign, ask for a removal, and decide the cases waiting for you", path: "/admin/departures", icon: UserMinus },
       { module: "officials", label: "Official Accounts", description: "Add officials and give them access", path: "/admin/officials", icon: UserCog },

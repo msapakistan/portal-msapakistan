@@ -50,6 +50,7 @@ const ObserverForm = lazy(() => import("./pages/ObserverForm"));
 const PublicBylaws = lazy(() => import("./pages/Bylaws").then((m) => ({ default: m.PublicBylaws })));
 const FundingPage = lazy(() => import("./pages/FundingPage"));
 const ReportsPage = lazy(() => import("./pages/ReportsPage"));
+const CouncilWork = lazy(() => import("./pages/CouncilWork"));
 const AdminModules = lazy(() => import("./pages/AdminModules"));
 const AdminCertificateDesign = lazy(() => import("./pages/AdminCertificateDesign"));
 const AdminCertificates = lazy(() => import("./pages/AdminCertificates"));
@@ -406,6 +407,11 @@ function Router() {
       <Route path={"/admin/funding"}>
         <OfficialLayout>
           <FundingPage />
+        </OfficialLayout>
+      </Route>
+      <Route path={"/admin/council-work"}>
+        <OfficialLayout>
+          <CouncilWork />
         </OfficialLayout>
       </Route>
       <Route path={"/admin/reports"}>

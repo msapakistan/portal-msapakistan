@@ -60,6 +60,11 @@ const ended = (p: Period) => Boolean(p.due && p.due < today());
 /** Annex 2.6: three membership reports in a row not handed in. */
 const missedInRow = (owner: string) => { let n = 0; for (const p of periods("lc-members").filter(ended).reverse()) { if (findReport(owner, "lc-members", p.key)?.state === "sent") break; n++; } return n; };
 
+/** A council's own reports of this term, for its work to do. */
+export const councilReports = (institute: string) => COUNCIL_TYPES.flatMap((type) => periods(type).map((p) => ({ key: `${type}:${p.key}`, type: type as "lc-members" | "lc-term", label: p.label, due: p.due, running: p.to > today(), state: standing(findReport(`c:${institute}`, type, p.key), p.due, today()) })));
+/** The day of the coming NGA, when it is set. */
+export const ngaDay = nga;
+
 function overdue() {
   const desks: Desk[] = [
     ...listCouncils().filter((c) => !["suspended", "closed", "terminated"].includes(councilProfile(c.institute).status ?? "")).map((c) => ({ owner: `c:${c.institute}`, title: councilName(c), types: COUNCIL_TYPES, sends: true })),

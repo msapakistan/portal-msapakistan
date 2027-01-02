@@ -41,6 +41,7 @@ import { assemblyRouter } from "./assemblyRouter";
 import { publicationRouter } from "./publicationRouter";
 import { bylawsRouter } from "./bylawsRouter";
 import { reportRouter } from "./reportRouter";
+import { councilWorkRouter } from "./councilWorkRouter";
 import { fundingRouter } from "./fundingRouter";
 import { registryRouter } from "./registryRouter";
 import { certificateRouter } from "./activityCertificatesRouter";
@@ -820,6 +821,7 @@ export const appRouter = router({
   assembly: assemblyRouter,
   publications: publicationRouter,
   bylawReports: reportRouter,
+  councilWork: councilWorkRouter,
   funding: fundingRouter,
   card: router({
     /**

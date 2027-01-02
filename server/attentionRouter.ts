@@ -14,6 +14,7 @@ import { departuresWaiting } from "./departureRouter";
 import { registrationsWaiting } from "./assemblyRouter";
 import { proposalsWaiting } from "./bylawsRouter";
 import { reportsWaiting } from "./reportRouter";
+import { workWaiting } from "./councilWorkRouter";
 import { fundingWaiting } from "./fundingRouter";
 import { waitingFor } from "./services/registryService";
 import { councilApplications, listOpportunities, waitingApplications } from "./services/opportunityService";
@@ -80,6 +81,8 @@ export const attentionRouter = router({
     add({ key: "funding", label: "Funding requests", count: fundingWaiting(user.id), detail: "Waiting for your decision, payment or receipts", path: "/admin/funding" });
     const reports = reportsWaiting(user.id);
     add({ key: "reports", label: "Reports to hand in", count: reports.count, detail: reports.late ? `${reports.late} overdue under the bylaws` : "Reports the bylaws ask you for", path: "/admin/reports", urgent: reports.late > 0 });
+    const work = workWaiting(user.id);
+    add({ key: "council-work", label: "Work to do for your council", count: work.count, detail: work.late ? `${work.late} overdue` : "Due in the next two weeks", path: "/admin/council-work", urgent: work.late > 0 });
 
     if (userCanUseModule(user, "card-queue") || userCanUseModule(user, "cards")) {
       const pending = memberAccounts.listPendingCardApprovals().length;
