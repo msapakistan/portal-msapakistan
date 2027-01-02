@@ -37,6 +37,7 @@ import { sdk } from "./_core/sdk";
 import { MEMBERSHIP_ID_EXAMPLE, MEMBERSHIP_ID_FORMAT } from "@shared/localCouncils";
 import { partnerRouter } from "./partnerRouter";
 import { departureRouter } from "./departureRouter";
+import { assemblyRouter } from "./assemblyRouter";
 import { bylawsRouter } from "./bylawsRouter";
 import { reportRouter } from "./reportRouter";
 import { fundingRouter } from "./fundingRouter";
@@ -815,6 +816,7 @@ export const appRouter = router({
   partner: partnerRouter,
   departure: departureRouter,
   bylaws: bylawsRouter,
+  assembly: assemblyRouter,
   bylawReports: reportRouter,
   funding: fundingRouter,
   card: router({
@@ -1360,6 +1362,7 @@ export const appRouter = router({
           })
         )
         .mutation(({ input }) => {
+          if (input.position === "nga-oc") throw new TRPCError({ code: "BAD_REQUEST", message: "Accounts of an Organizing Committee are made at Assembly Registration, for one assembly." });
           const result = memberAccounts.createOfficial(input);
           if (!result.ok) {
             throw new TRPCError({ code: "BAD_REQUEST", message: result.error });

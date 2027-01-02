@@ -269,7 +269,7 @@ export default function OfficialsManagement() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="member">General Member</SelectItem>
-                    {ACCOUNT_TYPES.map((t) => <SelectItem key={t.id} value={t.id}>{t.label}</SelectItem>)}
+                    {ACCOUNT_TYPES.filter((t) => t.id !== "nga-oc").map((t) => <SelectItem key={t.id} value={t.id}>{t.label}</SelectItem>)}
                   </SelectContent>
                 </Select>
                 {accountType && <p className="text-xs text-[#5D7086]">{accountType.hint}</p>}
@@ -601,7 +601,7 @@ function OfficialRow({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {ACCOUNT_TYPES.map((t) => (
+                  {ACCOUNT_TYPES.filter((t) => t.id !== "nga-oc").map((t) => (
                     <SelectGroup key={t.id}>
                       <SelectLabel>{t.label}</SelectLabel>
                       {t.positions.map((p) => <SelectItem key={p} value={p}>{OFFICIAL_POSITION_LABELS[p]}</SelectItem>)}

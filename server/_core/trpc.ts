@@ -264,6 +264,10 @@ export const officialProcedure = publicProcedure.use(
     if (!ctx.user || !isOfficialRole(ctx.user.role)) {
       throw new TRPCError({ code: "FORBIDDEN", message: NOT_OFFICIAL_ERR_MSG });
     }
+    // An Organizing Committee works with the registrations of its assembly and nothing else of the officials.
+    if (ctx.user.officialPosition === "nga-oc" && !/^admin\.attention\./.test(opts.path)) {
+      throw new TRPCError({ code: "FORBIDDEN", message: "Accounts of an Organizing Committee open the registrations of their assembly only." });
+    }
 
     return next({
       ctx: {

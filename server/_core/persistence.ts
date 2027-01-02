@@ -34,6 +34,7 @@ import "../services/letterDesignService";
 import "../services/localCouncilService";
 import "../services/nationalOfficialService";
 import "../services/ngaDelegationService";
+import "../services/assemblyCallService";
 import "../config/cccEngine";
 import "../config/cmsEngine";
 import "../config/modulePermissionService";

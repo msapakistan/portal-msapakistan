@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useIsMobile } from "@/hooks/useMobile";
 import { ChevronDown, ChevronLeft, ChevronRight, LayoutDashboard, LogOut, ShieldCheck, Menu } from "lucide-react";
-import { OFFICIAL_MENU, type MenuGroup } from "@/lib/officialMenu";
+import { OFFICIAL_MENU, outOfReach, type MenuGroup } from "@/lib/officialMenu";
 import { useCallback, useEffect, useState, Suspense } from "react";
 import { PageLoading } from "@/components/PageLoading";
 import { useLocation } from "wouter";
@@ -98,7 +98,7 @@ export default function OfficialLayout({
         items: group.items.filter(
           (item) =>
             (hasFullAccess(user) && item.path === "/admin/module-permissions") ||
-            (mayOpenTechnical(user, item.path) &&
+            (!outOfReach(user, item) && mayOpenTechnical(user, item.path) &&
               (!item.module || moduleAccess.isModuleEnabled(item.module)) &&
               (!item.available || moduleAccess.isModuleEnabled(item.available)) &&
               (!item.module || canAccessModule(user, item.module)) &&

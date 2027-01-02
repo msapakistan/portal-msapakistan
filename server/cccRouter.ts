@@ -11,6 +11,7 @@ import { ENV } from "./_core/env";
 import * as ccc from "./config/cccEngine";
 import * as ai from "./config/cccAi";
 import { logAuditEvent, generateCorrelationId } from "./config/auditService";
+import { archiveCommittee } from "./services/assemblyCallService";
 import * as delegations from "./services/ngaDelegationService";
 import { electionsOf, openRound } from "./services/electionService";
 import { councilName, listCouncils } from "./services/localCouncilService";
@@ -221,6 +222,7 @@ export const cccRouter = router({
       call(() => {
         if (electionsOf(input.id).some((e) => e.items.some(openRound))) throw new TRPCError({ code: "CONFLICT", message: "A ballot of this assembly is still open. Close it under Elections first." });
         const s = ccc.concludeSession(input.id, ctx.user?.id ?? null);
+        archiveCommittee(s.id);
         audit(ctx, "ccc.session_conclude", "nga_session", s.id);
         return s;
       })

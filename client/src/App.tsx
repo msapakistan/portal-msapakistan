@@ -43,6 +43,9 @@ const AdminGovernanceConfig = lazy(() => import("./pages/AdminGovernanceConfig")
 const AdminModulePermissions = lazy(() => import("./pages/AdminModulePermissions"));
 const AdminGovernanceDashboard = lazy(() => import("./pages/AdminGovernanceDashboard"));
 const Bylaws = lazy(() => import("./pages/Bylaws"));
+const Assembly = lazy(() => import("./pages/Assembly"));
+const MemberAssembly = lazy(() => import("./pages/Assembly").then((m) => ({ default: m.MemberAssembly })));
+const ObserverForm = lazy(() => import("./pages/ObserverForm"));
 const PublicBylaws = lazy(() => import("./pages/Bylaws").then((m) => ({ default: m.PublicBylaws })));
 const FundingPage = lazy(() => import("./pages/FundingPage"));
 const ReportsPage = lazy(() => import("./pages/ReportsPage"));
@@ -378,6 +381,17 @@ function Router() {
         </OfficialLayout>
       </Route>
       <Route path={"/governance"} component={PublicBylaws} />
+      <Route path={"/nga/observer"} component={ObserverForm} />
+      <Route path={"/nga/register"}>
+        <MemberLayout>
+          <MemberAssembly />
+        </MemberLayout>
+      </Route>
+      <Route path={"/admin/assembly"}>
+        <OfficialLayout>
+          <Assembly />
+        </OfficialLayout>
+      </Route>
       <Route path={"/bylaws"}>
         <MemberLayout>
           <Bylaws />

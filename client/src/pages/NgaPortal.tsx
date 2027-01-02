@@ -19,6 +19,7 @@ import {
   FileText,
   Gavel,
 } from "lucide-react";
+import { showPartialDate } from "@shared/councilProfile";
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 
@@ -43,6 +44,7 @@ const NGA_STATUS_LABELS: Record<string, { label: string; color: string }> = {
 
 // ─── Landing Page (No Active NGA) ─────────────────────────────────────
 function NgaLandingPage() {
+  const coming = trpc.assembly.observer.info.useQuery(undefined, { retry: false }).data;
   return (
     <div className="min-h-[80vh] flex flex-col items-center justify-center px-4 py-16 text-center">
       {/* Hero */}
@@ -56,12 +58,17 @@ function NgaLandingPage() {
         <p className="mt-3 text-lg text-[#5D7086]">
           MSA-Pakistan's supreme governing body
         </p>
-        <div className="mt-6 inline-flex items-center gap-2 rounded-full border border-amber-200 bg-amber-50 px-4 py-2">
+        {coming ? (
+          <div className="mt-6 space-y-4">
+            <p className="text-lg font-bold text-[#1B355E]">{[coming.assembly.title, coming.assembly.on && showPartialDate(coming.assembly.on), coming.assembly.venue].filter(Boolean).join(", ")}</p>
+            {coming.open && <div className="flex flex-wrap justify-center gap-3"><Button asChild className="bg-[#138A73] text-white hover:bg-[#106E5B]"><a href="/nga/register">Register as a member</a></Button><Button asChild variant="outline"><a href="/nga/observer">Register as an observer</a></Button></div>}
+          </div>
+        ) : <div className="mt-6 inline-flex items-center gap-2 rounded-full border border-amber-200 bg-amber-50 px-4 py-2">
           <Clock className="h-4 w-4 text-amber-600" />
           <span className="text-sm font-semibold text-amber-700">
             No active NGA at this time
           </span>
-        </div>
+        </div>}
       </div>
 
       {/* Bylaw Reference */}

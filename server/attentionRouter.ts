@@ -11,6 +11,7 @@ import * as disciplinary from "./services/disciplinaryService";
 import * as assets from "./services/assetsService";
 import * as safeguarding from "./services/safeguardingService";
 import { departuresWaiting } from "./departureRouter";
+import { registrationsWaiting } from "./assemblyRouter";
 import { proposalsWaiting } from "./bylawsRouter";
 import { reportsWaiting } from "./reportRouter";
 import { fundingWaiting } from "./fundingRouter";
@@ -74,6 +75,7 @@ export const attentionRouter = router({
     add({ key: "signatures", label: "Documents to sign", count: waitingFor(user.id).length, detail: "Letters or MOUs waiting for your signature", path: "/admin/registry" });
     const own = memberAccounts.findUserById(user.id);
     if (own) add({ key: "departures", label: "Resignations and removals", count: departuresWaiting(own), detail: "Cases waiting for your answer, decision or vote", path: "/admin/departures", urgent: true });
+    add({ key: "assembly", label: "Assembly registrations", count: registrationsWaiting(user.id), detail: "People waiting to be accepted for the NGA or SGA", path: "/admin/assembly" });
     add({ key: "bylaws", label: "Bylaw change proposals", count: proposalsWaiting(user.id), detail: "Another council asks yours to propose a change together", path: "/admin/bylaws?tab=changes" });
     add({ key: "funding", label: "Funding requests", count: fundingWaiting(user.id), detail: "Waiting for your decision, payment or receipts", path: "/admin/funding" });
     const reports = reportsWaiting(user.id);

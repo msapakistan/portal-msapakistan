@@ -30,6 +30,9 @@ export type MenuGroup = { label: string; items: MenuItem[] };
 const seesElections = (u: MenuUser) => isCouncilBoard(u) || canAccessModule(u as Parameters<typeof canAccessModule>[0], "elections");
 const handlesCases = (u: MenuUser) => hasFullAccess(u) || u?.officialPosition === "supco";
 
+/** An Organizing Committee works with the registrations of its assembly only. */
+export const outOfReach = (u: MenuUser, i: MenuItem) => u?.officialPosition === "nga-oc" && !["/official", "/admin/assembly"].includes(i.path);
+
 export const OFFICIAL_MENU: MenuGroup[] = [
   {
     label: "Overview",
@@ -91,6 +94,7 @@ export const OFFICIAL_MENU: MenuGroup[] = [
   {
     label: "Assembly and governance",
     items: [
+      { module: null, available: "governance", label: "Assembly Registration", description: "Who takes part in the NGA or SGA: members, observers and the Organizing Committee", path: "/admin/assembly", icon: ClipboardCheck },
       { module: null, label: "Assembly Delegation", description: "Your council's voting delegates and its plenary vote at the NGA", path: "/admin/delegation", icon: Vote, show: isCouncilBoard },
       { module: "nga", label: "NGA / SGA", description: "The running or coming assembly: session, delegations, agenda, elections and minutes", path: "/admin/nga", icon: Flag },
       { module: "nga", label: "Delegations", path: "/admin/nga/delegations", icon: Users },

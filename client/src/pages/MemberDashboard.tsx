@@ -3,6 +3,7 @@ import { trpc } from "@/lib/trpc";
 import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { showPartialDate } from "@shared/councilProfile";
 import { OPPORTUNITY_TYPES } from "@shared/opportunities";
+import { AssemblyCallBanner } from "@/components/AssemblyRegister";
 import { AssemblySeat } from "@/components/AssemblySeat";
 import { HomeBanner, HomeLinks, HomeNumbers, HomeTitle, type HomeLinkItem } from "@/components/HomeParts";
 import ProfilePhoto from "@/components/ProfilePhoto";
@@ -122,6 +123,7 @@ export default function MemberDashboard() {
       />
 
       <AssemblySeat />
+      <AssemblyCallBanner path="/nga/register" />
       {unreadNotices.length > 0 && (
         <Link href="/notices" className="flex items-center justify-between gap-3 rounded-xl border border-[#BFE3D7] bg-[#F1FAF7] px-4 py-3 text-sm text-[#1B355E] hover:bg-[#E7F4F0]">
           <span className="min-w-0 break-words">

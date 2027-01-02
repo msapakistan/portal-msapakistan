@@ -76,6 +76,8 @@ const navItems: NavItem[] = [
   { icon: GraduationCap, label: "Training", path: "/training", module: "training", audience: "everyone" },
   { icon: Briefcase, label: "Opportunities", path: "/opportunities", module: "recruitment", audience: "everyone" },
   { icon: Vote, label: "NGA / SGA Elections", path: "/nga/elections", module: "elections", audience: "everyone" },
+  // Only while a call is open, or for someone who registered.
+  { icon: Flag, label: "NGA / SGA Registration", path: "/nga/register", module: null, audience: "everyone" },
   { icon: Megaphone, label: "Updates", path: "/communications", module: "communications", audience: "everyone" },
   { icon: Users, label: "Directory", path: "/directory", module: "members", audience: "everyone" },
   { icon: BookOpen, label: "CV Builder", path: "/cv-maker", module: "members", audience: "everyone" },
@@ -192,8 +194,9 @@ function MemberLayoutContent({ children, setSidebarWidth }: MemberLayoutContentP
     : null;
   // Only for members who hold a position, or have a case about one.
   const position = trpc.departure.concernsMe.useQuery(undefined, { staleTime: Infinity, retry: false });
+  const assembly = trpc.assembly.home.useQuery(undefined, { retry: false, staleTime: 60_000 }).data;
   const visibleNavItems = [
-    ...navItems.filter((item) => !item.hidden && canSeeMemberPage(item, moduleAccess) && (item.path !== "/my-position" || position.data)),
+    ...navItems.filter((item) => !item.hidden && canSeeMemberPage(item, moduleAccess) && (item.path !== "/my-position" || position.data) && (item.path !== "/nga/register" || Boolean(assembly?.call && (assembly.open || assembly.registration)))),
   ];
   if (noticeItem) visibleNavItems.splice(1, 0, noticeItem);
   const blockedReason = activeItem ? hiddenReason(activeItem, moduleAccess) : null;

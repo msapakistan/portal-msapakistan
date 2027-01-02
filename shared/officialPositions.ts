@@ -41,6 +41,8 @@ export const OFFICIAL_POSITION_LABELS = {
   "lc-leo": "Local Exchange Officer (SCOPE)",
   "lc-lowa": "Local Officer for Social Welfare & Advocacy (SCOWA)",
   "ci-coordinator": "Coordinator Institute Coordinator",
+  // One assembly only (§8.1.4); made at Assembly Registration
+  "nga-oc": "NGA Organizing Committee",
   // Portal staff
   "it-manager": "IT Manager",
   admin: "Administrator",
@@ -83,6 +85,7 @@ export const ACCOUNT_TYPES: AccountType[] = [
     id: "national-to", label: "National Team of Officials", hint: "Opens Activities, NEF and NRF.",
     positions: ["npo", "norp", "nora", "nome", "nore", "neo", "nowa"],
   },
+  { id: "nga-oc", label: "NGA Organizing Committee", hint: "Made at Assembly Registration, for one assembly only.", positions: ["nga-oc"] },
   { id: "supco", label: "Supervising Council (SupCo)", hint: "Oversight of every module.", positions: ["supco"] },
   { id: "it-manager", label: "IT Manager", hint: "Technical settings and the audit log. No member records.", positions: ["it-manager"] },
   { id: "admin", label: "Administrator", hint: "Every module. Can't add officials, import lists or change module permissions.", positions: ["admin"] },
