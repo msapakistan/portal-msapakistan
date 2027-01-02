@@ -84,7 +84,7 @@ function Mous({ d, onOpen, act }: { d: Page; onOpen: (id: number) => void; act: 
 function RenewalMail({ d, m, onClose }: { d: Page; m: Mou; onClose: () => void }) {
   const utils = trpc.useUtils();
   const [v, setV] = useState(() => ({ to: d.email ?? "", attach: true, ...renewalText(m, d.name, d.today, d.me) })), [error, setError] = useState("");
-  const send = trpc.partner.askRenewal.useMutation({ onSuccess: () => { toast.success("Email sent. A copy is under Letters and emails."); void utils.partner.invalidate(); onClose(); }, onError: (e) => setError(e.message) });
+  const send = trpc.partner.askRenewal.useMutation({ onSuccess: ({ from }) => { toast.success(`Email sent from ${from}. A copy is under Letters and emails.`); void utils.partner.invalidate(); onClose(); }, onError: (e) => setError(e.message) });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">

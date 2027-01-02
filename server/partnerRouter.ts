@@ -133,6 +133,7 @@ export const partnerRouter = router({
     const [file] = await saveEvidence([{ name: "renewal-email.pdf", data: await mailPage({ from: `${nameOf(me)} (${r.from})`, to: mail.to, subject: mail.subject, body: mail.body, attached: data ? name : null }) }]);
     const now = find(p.id);
     store.updatePartner(p.id, { ...(!now.email && { email: mail.to }), papers: [...(now.papers ?? []), { kind: "email", title: mail.subject, on: today(), from: "us", id: store.newId(), key: file.key, name: file.name, by: nameOf(me), at: new Date().toISOString() }] });
+    return { from: r.from };
   }),
   removePaper: partnerships.input(z.object({ id, paperId: id })).mutation(async ({ ctx: { me }, input }) => {
     const p = find(input.id), paper = p.papers?.find((x) => x.id === input.paperId);

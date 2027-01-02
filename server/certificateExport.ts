@@ -2,6 +2,7 @@
 import type { Express, Response } from "express";
 import { asc, inArray } from "drizzle-orm";
 import { once } from "events";
+import { deflateRawSync } from "zlib";
 import { CERTIFICATE_ROLES, certificateRole, type IssuedCertificate } from "@shared/certificates";
 import { activityDetails } from "@shared/activities";
 import { csv, websiteCsv } from "@shared/websiteImport";
@@ -55,21 +56,23 @@ function crc32(data: Buffer): number {
   return (c ^ 0xffffffff) >>> 0;
 }
 /** A plain ZIP written file by file, so nothing big stays in memory. PDFs are already compressed. */
-export async function* zip(files: AsyncIterable<{ name: string; data: Buffer }>): AsyncGenerator<Buffer> {
+export async function* zip(files: AsyncIterable<{ name: string; data: Buffer; /** Made smaller with deflate. */ small?: boolean }>): AsyncGenerator<Buffer> {
   const index: Buffer[] = [];
   const now = new Date();
   const time = (now.getUTCHours() << 11) | (now.getUTCMinutes() << 5), day = ((now.getUTCFullYear() - 1980) << 9) | ((now.getUTCMonth() + 1) << 5) | now.getUTCDate();
   let at = 0;
-  for await (const { name, data } of files) {
+  for await (const { name, data: full, small } of files) {
+    const data = small ? deflateRawSync(full) : full;
     const title = Buffer.from(name, "utf8");
     const common = Buffer.alloc(26);
     common.writeUInt16LE(20, 0);
     common.writeUInt16LE(0x800, 2); // names are UTF-8
     common.writeUInt16LE(time, 6);
     common.writeUInt16LE(day, 8);
-    common.writeUInt32LE(crc32(data), 10);
+    if (small) common.writeUInt16LE(8, 4);
+    common.writeUInt32LE(crc32(full), 10);
     common.writeUInt32LE(data.length, 14);
-    common.writeUInt32LE(data.length, 18);
+    common.writeUInt32LE(full.length, 18);
     common.writeUInt16LE(title.length, 22);
     const rest = Buffer.alloc(14);
     rest.writeUInt32LE(at, 10);

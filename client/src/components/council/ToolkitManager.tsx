@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { Download, Pencil, Upload } from "lucide-react";
+import { Download, Images, Pencil, Upload } from "lucide-react";
 import { toast } from "sonner";
 import type { inferRouterOutputs } from "@trpc/server";
 import { hasWords, MAX_UPLOAD_MB, TOOL_GROUPS, TOOL_IDS, toolkitOf, toolOf, UPLOAD_TYPES, uploadType, type ToolGroup, type ToolId } from "@shared/councilToolkit";
 import { KIND_FACTS, WORK_TYPES, type WorkType } from "@shared/councilWork";
 import { showPartialDate } from "@shared/councilProfile";
 import type { AppRouter } from "../../../../server/routers";
+import { SlidePictures } from "@/components/council/SlidePictures";
 import { ToolkitWordsDialog } from "@/components/council/ToolkitWordsDialog";
 import { Field, primary, selectClass } from "@/components/registry/parts";
 import { Button } from "@/components/ui/button";
@@ -27,7 +28,7 @@ function useChange(done?: () => void) {
 
 /** The National Office replaces, adds or hides files of the toolkit, for one term at a time. */
 export function ToolkitManager() {
-  const [open, setOpen] = useState(false), [term, setTerm] = useState<string | null>(null), [target, setTarget] = useState<Target | null>(null), [editing, setEditing] = useState<ToolId | null>(null);
+  const [open, setOpen] = useState(false), [term, setTerm] = useState<string | null>(null), [target, setTarget] = useState<Target | null>(null), [editing, setEditing] = useState<ToolId | null>(null), [pictures, setPictures] = useState(false);
   const query = trpc.councilWork.manage.useQuery({ term }, { enabled: open }), d = query.data;
   const copy = trpc.councilWork.copy.useMutation(useChange(() => { toast.success("Copied. Check each file before the term starts."); }));
   return (
@@ -42,12 +43,14 @@ export function ToolkitManager() {
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <div className="sm:w-56"><label htmlFor="toolkit-term" className="font-semibold">Term</label><select id="toolkit-term" className={`${selectClass} mt-1`} value={d.term} onChange={(e) => setTerm(e.target.value)}>{d.terms.map((t) => <option key={t} value={t}>{t}{t === d.now ? " (now)" : t > d.now ? " (next)" : ""}</option>)}</select></div>
             <Button variant="outline" onClick={() => setTarget({ tool: null, types: [...WORK_TYPES] })}><Upload aria-hidden />Add a new file</Button>
+            <Button variant="outline" onClick={() => setPictures(true)}><Images aria-hidden />Pictures for slides</Button>
             {d.earlier && <Button variant="outline" disabled={copy.isPending} onClick={() => copy.mutate({ from: d.earlier!, to: d.term })}>Copy changes from {d.earlier}</Button>}
           </div>
           <p className={soft}>{d.term > d.now ? "Councils see these files when the new term starts." : d.term < d.now ? "This term is over. Councils no longer see these files." : "Councils see every change at once."} Your changes stay with their term; a new term starts with the files that the portal makes.</p>
           {(Object.keys(TOOL_GROUPS) as ToolGroup[]).map((g) => <Group key={g} g={g} d={d} replace={setTarget} edit={setEditing} />)}
         </div>
       )}
+      {pictures && <SlidePictures council={null} close={() => setPictures(false)} />}
       {editing && d && <ToolkitWordsDialog tool={editing} term={d.term} kinds={inKit(editing)} close={() => setEditing(null)} />}
       {target && d && <UploadDialog target={target} term={d.term} close={() => setTarget(null)} />}
     </section>

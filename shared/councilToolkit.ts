@@ -41,6 +41,7 @@ export const TOOLS = {
   interviews: { group: "sheets", format: "xlsx", title: "Interview scores", text: "Questions, scores of each interviewer, and the ranking." },
   calendar: { group: "sheets", format: "ics", title: "Deadlines for your phone", text: "Open it with Google, Apple or Outlook calendar. It reminds you three days before." },
 
+  manual: { group: "slides", format: "pptx", title: "Introduction Manual", text: "All of MSA-Pakistan on slides, with your council's name, status, cabinet and a code to join." },
   welcome: { group: "slides", format: "pptx", title: "Welcome to MSA-Pakistan", text: "Five minutes for a class visit or an orientation seminar, with words for the speaker." },
   college: { group: "slides", format: "pptx", title: "MSA-Pakistan at our college", text: "For the meeting with the principal and the faculty." },
 
@@ -68,7 +69,7 @@ const MAGIC: Record<UploadType, string> = { pdf: "%PDF", docx: "PK\u0003\u0004",
 export const uploadType = (name: string): UploadType | null => { const e = name.toLowerCase().split(".").pop()!.replace("jpeg", "jpg"); return name.includes(".") && Object.hasOwn(UPLOAD_TYPES, e) ? (e as UploadType) : null; };
 export const startsLike = (type: UploadType, head: string): boolean => head.startsWith(MAGIC[type]);
 /** What one council or kind of council gets: a file that the portal makes, or one of the National Office. */
-export type ToolkitFile = { id: string; group: ToolGroup; format: UploadType | ToolFormat; title: string; text: string; /** Who uploaded it, when it is not made by the portal. */ own: { name: string; by: string; on: string } | null };
+export type ToolkitFile = { id: string; group: ToolGroup; format: UploadType | ToolFormat; title: string; text: string; /** Who uploaded it, when it is not made by the portal. */ own: { name: string; by: string; on: string } | null; /** When a council changed its words for itself. */ council?: { by: string; on: string } | null };
 
 export const nextTerm = (term: string): string => { const y = Number(term.slice(0, 4)) + 1; return `${y}-${String((y + 1) % 100).padStart(2, "0")}`; };
 export const toolTerm = z.string().regex(/^20\d\d-\d\d$/, "Choose the term");

@@ -5,22 +5,22 @@ import { zip } from "../certificateExport";
 import { MSAP_ASSETS_DIR } from "./documentService";
 
 const NAVY = "1B355E", GREEN = "106E5B", MINT = "E7F4F0", SOFT = "5D7086", LINE = "B9CBC6", FILL_IN = "FFF2CC";
-const HEAD = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n`, REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships", PACK = "http://schemas.openxmlformats.org/package/2006";
+export const HEAD = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n`, REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships", PACK = "http://schemas.openxmlformats.org/package/2006";
 /** Text for XML: marks escaped, control characters that Office refuses left out. */
 // eslint-disable-next-line no-control-regex
-const esc = (t: string) => t.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-const logo = (white = false) => fs.readFileSync(path.join(MSAP_ASSETS_DIR, white ? "logo-office-white.png" : "logo-office.png"));
+export const esc = (t: string) => t.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const logo = () => fs.readFileSync(path.join(MSAP_ASSETS_DIR, "logo-office.png"));
 
-export async function pack(parts: Array<{ name: string; data: Buffer | string }>): Promise<Buffer> {
+export async function pack(parts: Array<{ name: string; data: Buffer | string }>, small = false): Promise<Buffer> {
   const out: Buffer[] = [];
-  for await (const chunk of zip((async function* () { for (const p of parts) yield { name: p.name, data: Buffer.from(p.data as string) }; })())) out.push(chunk);
+  for await (const chunk of zip((async function* () { for (const p of parts) yield { name: p.name, data: Buffer.from(p.data as string), small }; })())) out.push(chunk);
   return Buffer.concat(out);
 }
-const rels = (list: Array<[id: string, type: string, target: string]>) => `${HEAD}<Relationships xmlns="${PACK}/relationships">${list.map(([id, type, target]) => `<Relationship Id="${id}" Type="${type.startsWith("http") ? type : `${REL}/${type}`}" Target="${target}"/>`).join("")}</Relationships>`;
-const types = (list: Array<[part: string, type: string]>) => `${HEAD}<Types xmlns="${PACK}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/>${list.map(([p, t]) => `<Override PartName="/${p}" ContentType="application/vnd.openxmlformats-officedocument.${t}+xml"/>`).join("")}</Types>`;
-const core = (title: string) => `${HEAD}<cp:coreProperties xmlns:cp="${PACK}/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>${esc(title)}</dc:title><dc:creator>MSA-Pakistan</dc:creator></cp:coreProperties>`;
-const CORE = `${PACK}/relationships/metadata/core-properties`;
-const coreType = (x: string) => x.replace("</Types>", `<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`);
+export const rels = (list: Array<[id: string, type: string, target: string]>) => `${HEAD}<Relationships xmlns="${PACK}/relationships">${list.map(([id, type, target]) => `<Relationship Id="${id}" Type="${type.startsWith("http") ? type : `${REL}/${type}`}" Target="${target}"/>`).join("")}</Relationships>`;
+export const types = (list: Array<[part: string, type: string]>) => `${HEAD}<Types xmlns="${PACK}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/>${list.map(([p, t]) => `<Override PartName="/${p}" ContentType="application/vnd.openxmlformats-officedocument.${t}+xml"/>`).join("")}</Types>`;
+export const core = (title: string) => `${HEAD}<cp:coreProperties xmlns:cp="${PACK}/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>${esc(title)}</dc:title><dc:creator>MSA-Pakistan</dc:creator></cp:coreProperties>`;
+export const CORE = `${PACK}/relationships/metadata/core-properties`;
+export const coreType = (x: string) => x.replace("</Types>", `<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`);
 
 // ---------------------------------------------------------------- Word
 export type WordBlock =
@@ -135,75 +135,6 @@ export function excelFile(title: string, pages: SheetPage[]): Promise<Buffer> {
     { name: "xl/_rels/workbook.xml.rels", data: rels([...pages.map((_, i): [string, string, string] => [`rId${i + 1}`, "worksheet", `worksheets/sheet${i + 1}.xml`]), ["rId99", "styles", "styles.xml"]]) },
     { name: "xl/styles.xml", data: `${HEAD}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="3"><numFmt numFmtId="164" formatCode="d\\ mmm\\ yyyy"/><numFmt numFmtId="165" formatCode="#,##0"/><numFmt numFmtId="166" formatCode="0.0"/></numFmts><fonts count="5"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="18"/><color rgb="FF${NAVY}"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><sz val="11"/><color rgb="FF${SOFT}"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FF${NAVY}"/><name val="Calibri"/></font></fonts><fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF${GREEN}"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF${MINT}"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFFFFF"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border>${["left", "right", "top", "bottom"].map((s) => `<${s} style="thin"><color rgb="FF${LINE}"/></${s}>`).join("")}<diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="14"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="center"/></xf><xf numFmtId="0" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>${number.map((f) => xf(f, 0, 4)).join("")}${number.map((f) => xf(f, 4, 3)).join("")}<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles><dxfs count="1"><dxf><font><color rgb="FF9C1C1C"/></font><fill><patternFill><bgColor rgb="FFFDE8E8"/></patternFill></fill></dxf></dxfs></styleSheet>` },
     ...pages.map((p, i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, data: sheet(p, i) })),
-  ]);
-}
-
-// ---------------------------------------------------------------- PowerPoint
-export type Slide = { title: string; /** Under the title, or the lines of the first slide. */ lead?: string; cover?: boolean; /** Boxes side by side; `numbered` makes them steps. */ cards?: Array<[title: string, text: string]>; across?: 1 | 2 | 3 | 4; numbered?: boolean; /** What the speaker says. */ notes: string };
-
-const PX = 9525, W = 1280 * PX, H = 720 * PX;
-const DRAW = `xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="${REL}" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"`;
-const GROUP = `<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>`;
-const colour = (c: string) => `<a:solidFill><a:srgbClr val="${c}"/></a:solidFill>`;
-type Words = { text: string; size: number; colour: string; bold?: boolean };
-/** A box on a slide, in pixels of a 1280 by 720 screen. */
-function shape(id: number, name: string, [x, y, w, h]: [number, number, number, number], o: { fill?: string; round?: boolean; ellipse?: boolean; words?: Words[]; anchor?: "t" | "ctr" | "b"; align?: "l" | "ctr"; holder?: string; inset?: number }): string {
-  const mark = (w: Words) => w.text.split(/(\[[^\]\n]+\])/).filter(Boolean).map((t) => `<a:r><a:rPr lang="en-GB" sz="${w.size * 100}"${w.bold ? ` b="1"` : ""} dirty="0">${colour(w.colour)}${t.startsWith("[") && w.colour !== "FFFFFF" ? `<a:highlight><a:srgbClr val="${FILL_IN}"/></a:highlight>` : ""}<a:latin typeface="+mn-lt"/></a:rPr><a:t>${esc(t)}</a:t></a:r>`).join("");
-  const inset = (o.inset ?? 0) * PX;
-  return `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${esc(name)}"/><p:cNvSpPr/><p:nvPr>${o.holder ? `<p:ph type="${o.holder}"/>` : ""}</p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="${x * PX}" y="${y * PX}"/><a:ext cx="${w * PX}" cy="${h * PX}"/></a:xfrm><a:prstGeom prst="${o.ellipse ? "ellipse" : o.round ? "roundRect" : "rect"}"><a:avLst>${o.round ? `<a:gd name="adj" fmla="val ${Math.round((10 / Math.min(w, h)) * 100_000)}"/>` : ""}</a:avLst></a:prstGeom>${o.fill ? colour(o.fill) : "<a:noFill/>"}<a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr wrap="square" lIns="${inset}" tIns="${inset}" rIns="${inset}" bIns="${inset}" anchor="${o.anchor ?? "t"}"><a:normAutofit/></a:bodyPr><a:lstStyle/>${(o.words ?? []).map((w) => `<a:p><a:pPr algn="${o.align ?? "l"}"><a:spcAft><a:spcPts val="400"/></a:spcAft></a:pPr>${mark(w)}</a:p>`).join("") || "<a:p/>"}</p:txBody></p:sp>`;
-}
-const slidePicture = (id: number, [x, y, w, h]: [number, number, number, number]) => `<p:pic><p:nvPicPr><p:cNvPr id="${id}" name="Logo" descr="MSA-Pakistan"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId3"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="${x * PX}" y="${y * PX}"/><a:ext cx="${w * PX}" cy="${h * PX}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`;
-
-function slideXml(s: Slide, n: number): string {
-  const parts: string[] = [];
-  let id = 2;
-  if (s.cover) {
-    parts.push(slidePicture(id++, [80, 72, 300, 74]), shape(id++, "Title", [80, 250, 1040, 150], { holder: "title", anchor: "b", words: [{ text: s.title, size: 44, colour: "FFFFFF", bold: true }] }), shape(id++, "Line", [80, 420, 90, 6], { fill: "3DB89A" }), shape(id++, "Lines", [80, 446, 1040, 150], { words: (s.lead ?? "").split("\n").map((text) => ({ text, size: 20, colour: "FFFFFF" })) }));
-  } else {
-    parts.push(shape(id++, "Bar", [0, 0, 1280, 10], { fill: GREEN }), shape(id++, "Title", [80, 48, 1120, 62], { holder: "title", anchor: "ctr", words: [{ text: s.title, size: 32, colour: NAVY, bold: true }] }));
-    if (s.lead) parts.push(shape(id++, "Lead", [80, 116, 1120, 62], { words: [{ text: s.lead, size: 18, colour: SOFT }] }));
-    const cards = s.cards ?? [], across = s.across ?? 2, down = Math.ceil(cards.length / across), top = s.lead ? 192 : 138, gap = 18, w = (1120 - gap * (across - 1)) / across, h = Math.min(down === 1 ? 260 : 210, (640 - top - gap * (down - 1)) / down);
-    cards.forEach(([title, text], i) => {
-      const x = Math.round(80 + (i % across) * (w + gap)), y = Math.round(top + Math.floor(i / across) * (h + gap)), left = s.numbered ? 62 : 0;
-      parts.push(shape(id++, `Box ${i + 1}`, [x, y, Math.round(w), Math.round(h)], { fill: "F0F7F4", round: true }));
-      if (s.numbered) parts.push(shape(id++, `Number ${i + 1}`, [x + 18, y + 18, 40, 40], { fill: GREEN, ellipse: true, anchor: "ctr", align: "ctr", words: [{ text: String(i + 1), size: 16, colour: "FFFFFF", bold: true }] }));
-      parts.push(shape(id++, `Text ${i + 1}`, [x + left, y, Math.round(w) - left, Math.round(h)], { inset: 18, anchor: across === 1 ? "ctr" : "t", words: [{ text: title, size: across > 3 ? 18 : 22, colour: NAVY, bold: true }, ...(text ? [{ text, size: across > 3 ? 15 : 18, colour: "33475F" }] : [])] }));
-    });
-    parts.push(slidePicture(id++, [80, 664, 130, 32]), shape(id++, "Page", [1000, 668, 200, 26], { anchor: "ctr", words: [] }).replace("<a:p/>", `<a:p><a:pPr algn="r"/><a:r><a:rPr lang="en-GB" sz="1100">${colour(SOFT)}</a:rPr><a:t>${n}</a:t></a:r></a:p>`));
-  }
-  const back = s.cover ? `<p:bg><p:bgPr><a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="12294D"/></a:gs><a:gs pos="55000"><a:srgbClr val="${NAVY}"/></a:gs><a:gs pos="100000"><a:srgbClr val="${GREEN}"/></a:gs></a:gsLst><a:lin ang="2700000" scaled="0"/></a:gradFill><a:effectLst/></p:bgPr></p:bg>` : "";
-  return `${HEAD}<p:sld ${DRAW}><p:cSld>${back}<p:spTree>${GROUP}${parts.join("")}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`;
-}
-
-export function slidesFile(title: string, slides: Slide[]): Promise<Buffer> {
-  const fontScheme = `<a:fontScheme name="MSA"><a:majorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont><a:minorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme>`;
-  const line = `<a:ln w="9525"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln>`, fill = `<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>`, effect = `<a:effectStyle><a:effectLst/></a:effectStyle>`;
-  const theme = `${HEAD}<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="MSA-Pakistan"><a:themeElements><a:clrScheme name="MSA">${([["dk1", "1B2A3F"], ["lt1", "FFFFFF"], ["dk2", NAVY], ["lt2", MINT], ["accent1", GREEN], ["accent2", NAVY], ["accent3", "3DB89A"], ["accent4", "C79A3B"], ["accent5", SOFT], ["accent6", LINE], ["hlink", GREEN], ["folHlink", SOFT]] as const).map(([n, c]) => `<a:${n}><a:srgbClr val="${c}"/></a:${n}>`).join("")}</a:clrScheme>${fontScheme}<a:fmtScheme name="MSA"><a:fillStyleLst>${fill.repeat(3)}</a:fillStyleLst><a:lnStyleLst>${line.repeat(3)}</a:lnStyleLst><a:effectStyleLst>${effect.repeat(3)}</a:effectStyleLst><a:bgFillStyleLst>${fill.repeat(3)}</a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>`;
-  const map = `<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/>`, white = `<p:bg><p:bgPr>${colour("FFFFFF")}<a:effectLst/></p:bgPr></p:bg>`;
-  const heading = shape(2, "Title", [80, 48, 1120, 62], { holder: "title", anchor: "ctr", words: [{ text: "Title", size: 32, colour: NAVY, bold: true }] });
-  const note = (s: Slide) => `${HEAD}<p:notes ${DRAW}><p:cSld><p:spTree>${GROUP}<p:sp><p:nvSpPr><p:cNvPr id="2" name="Slide"/><p:cNvSpPr><a:spLocks noGrp="1" noRot="1" noChangeAspect="1"/></p:cNvSpPr><p:nvPr><p:ph type="sldImg"/></p:nvPr></p:nvSpPr><p:spPr/></p:sp><p:sp><p:nvSpPr><p:cNvPr id="3" name="Notes"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="body" idx="1"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-GB"/><a:t>${esc(s.notes)}</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:notes>`;
-  const holder = (id: number, type: string, idx: string, [x, y, w, h]: number[]) => `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${type}"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="${type}"${idx}/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="${x}" y="${y}"/><a:ext cx="${w}" cy="${h}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>${type === "body" ? "<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-GB\"/><a:t>Notes</a:t></a:r></a:p></p:txBody>" : ""}</p:sp>`;
-  const main = "presentationml.";
-  return pack([
-    { name: "[Content_Types].xml", data: coreType(types([["ppt/presentation.xml", main + "presentation.main"], ["ppt/slideMasters/slideMaster1.xml", main + "slideMaster"], ["ppt/slideLayouts/slideLayout1.xml", main + "slideLayout"], ["ppt/notesMasters/notesMaster1.xml", main + "notesMaster"], ["ppt/theme/theme1.xml", "theme"], ["ppt/theme/theme2.xml", "theme"], ...slides.flatMap((_, i): Array<[string, string]> => [[`ppt/slides/slide${i + 1}.xml`, main + "slide"], [`ppt/notesSlides/notesSlide${i + 1}.xml`, main + "notesSlide"]])])) },
-    { name: "_rels/.rels", data: rels([["rId1", "officeDocument", "ppt/presentation.xml"], ["rId2", CORE, "docProps/core.xml"]]) },
-    { name: "docProps/core.xml", data: core(title) },
-    { name: "ppt/presentation.xml", data: `${HEAD}<p:presentation ${DRAW}><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:notesMasterIdLst><p:notesMasterId r:id="rId2"/></p:notesMasterIdLst><p:sldIdLst>${slides.map((_, i) => `<p:sldId id="${256 + i}" r:id="rId${i + 10}"/>`).join("")}</p:sldIdLst><p:sldSz cx="${W}" cy="${H}"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>` },
-    { name: "ppt/_rels/presentation.xml.rels", data: rels([["rId1", "slideMaster", "slideMasters/slideMaster1.xml"], ["rId2", "notesMaster", "notesMasters/notesMaster1.xml"], ["rId3", "theme", "theme/theme1.xml"], ...slides.map((_, i): [string, string, string] => [`rId${i + 10}`, "slide", `slides/slide${i + 1}.xml`])]) },
-    { name: "ppt/theme/theme1.xml", data: theme }, { name: "ppt/theme/theme2.xml", data: theme },
-    { name: "ppt/slideMasters/slideMaster1.xml", data: `${HEAD}<p:sldMaster ${DRAW}><p:cSld>${white}<p:spTree>${GROUP}${heading}</p:spTree></p:cSld>${map}<p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst><p:txStyles><p:titleStyle/><p:bodyStyle/><p:otherStyle/></p:txStyles></p:sldMaster>` },
-    { name: "ppt/slideMasters/_rels/slideMaster1.xml.rels", data: rels([["rId1", "slideLayout", "../slideLayouts/slideLayout1.xml"], ["rId2", "theme", "../theme/theme1.xml"]]) },
-    { name: "ppt/slideLayouts/slideLayout1.xml", data: `${HEAD}<p:sldLayout ${DRAW} type="titleOnly"><p:cSld name="Title"><p:spTree>${GROUP}${heading}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>` },
-    { name: "ppt/slideLayouts/_rels/slideLayout1.xml.rels", data: rels([["rId1", "slideMaster", "../slideMasters/slideMaster1.xml"]]) },
-    { name: "ppt/notesMasters/notesMaster1.xml", data: `${HEAD}<p:notesMaster ${DRAW}><p:cSld>${white}<p:spTree>${GROUP}${holder(2, "sldImg", "", [685800, 1143000, 5486400, 3086100])}${holder(3, "body", ` idx="1"`, [685800, 4400550, 5486400, 3600450])}</p:spTree></p:cSld>${map}</p:notesMaster>` },
-    { name: "ppt/notesMasters/_rels/notesMaster1.xml.rels", data: rels([["rId1", "theme", "../theme/theme2.xml"]]) },
-    { name: "ppt/media/logo.png", data: logo() }, { name: "ppt/media/logo-white.png", data: logo(true) },
-    ...slides.flatMap((s, i) => [
-      { name: `ppt/slides/slide${i + 1}.xml`, data: slideXml(s, i + 1) },
-      { name: `ppt/slides/_rels/slide${i + 1}.xml.rels`, data: rels([["rId1", "slideLayout", "../slideLayouts/slideLayout1.xml"], ["rId2", "notesSlide", `../notesSlides/notesSlide${i + 1}.xml`], ["rId3", "image", `../media/${s.cover ? "logo-white" : "logo"}.png`]]) },
-      { name: `ppt/notesSlides/notesSlide${i + 1}.xml`, data: note(s) },
-      { name: `ppt/notesSlides/_rels/notesSlide${i + 1}.xml.rels`, data: rels([["rId1", "notesMaster", "../notesMasters/notesMaster1.xml"], ["rId2", "slide", `../slides/slide${i + 1}.xml`]]) },
-    ]),
   ]);
 }
 

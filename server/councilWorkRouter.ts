@@ -3,7 +3,8 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { canStartEdit, isCouncilBoard } from "@shared/councilAccess";
 import { councilWork, conditionsOf, isWorkType, mayTick, tickInput, WORK_TYPES, type WorkFacts, type WorkType } from "@shared/councilWork";
-import { previewWordsInput, readWordsInput, saveWordsInput, type ToolWords } from "@shared/toolkitWords";
+import { MAX_COUNCIL_PICTURES, MAX_PICTURE_KB, MAX_PICTURES, pictureName, pictureType } from "@shared/slideDesign";
+import { ownWordsInput, previewOwnWordsInput, previewWordsInput, saveOwnWordsInput, readWordsInput, saveWordsInput, type ToolWords } from "@shared/toolkitWords";
 import { MAX_EXTRAS, mayManageToolkit, nextTerm, startsLike, toolkitOf, toolOf, TOOL_IDS, type ToolId, toolTerm, uploadInput, uploadType } from "@shared/councilToolkit";
 import { COUNCIL_POST_IDS, termKey } from "@shared/councilPosts";
 import { COUNCIL_DOCUMENTS, COUNCIL_STATUS, councilDocumentInput, isNationalOfficial, MAX_PAPERS } from "@shared/councilProfile";
@@ -21,8 +22,9 @@ import { deleteEvidence, paperFile, readEvidence, saveEvidence } from "./service
 import { sendNotice } from "./services/memberNoticeService";
 import * as accounts from "./services/memberAccountService";
 import { delegationOf } from "./services/ngaDelegationService";
+import { findPicture, listPictures, readPicture, removePicture, savePicture } from "./services/slidePictureService";
 import { portalWords, toolkitFile, toolkitZip, wordsFile } from "./services/toolkitService";
-import { addUpload, copyTerm, filesFor, findUpload, hiddenOf, removeUpload, savedWords, setHidden, termsUsed, uploadsOf } from "./services/toolkitUploadService";
+import { addUpload, copyTerm, filesFor, findUpload, hiddenOf, ownWords, removeUpload, savedWords, saveOwnWords, setHidden, termsUsed, uploadsOf } from "./services/toolkitUploadService";
 import type { BookRequest } from "./services/workBookService";
 
 type User = NonNullable<ReturnType<typeof accounts.findUserById>>;
@@ -135,8 +137,86 @@ const papersRouter = router({
   }),
 });
 
+/** What a council's files are made from. */
+function requestOf(c: Council, activities: number | null): BookRequest {
+  const type = typeOf(c);
+  if (!type) throw fail("BAD_REQUEST", "There is no toolkit for a council with this status.");
+  const facts = factsOf(c, type, activities);
+  return { type, term: facts.term, on: facts.today, nga: facts.nga, council: { entry: c, head: headOfCouncil(c)?.name?.trim() ?? "", facts } };
+}
+
+// ---- A council's own version of its slides and Word files
+/** The President or Coordinator of the council, and those who look after the whole toolkit. */
+const changesWords = (ctx: { me: User; own: Council | null }, c: Council) => mayManageToolkit(ctx.me) || (ctx.own?.institute === c.institute && canStartEdit(ctx.me));
+function ownFileOf(ctx: Parameters<typeof changesWords>[0] & Parameters<typeof chosen>[0], input: { council: string | null; tool: ToolId }) {
+  const c = chosen(ctx, input.council);
+  if (!c) throw fail("BAD_REQUEST", "Choose a council.");
+  if (!changesWords(ctx, c)) throw fail("FORBIDDEN", "Only the council's President or Coordinator changes its files.");
+  const r = requestOf(c, null);
+  if (!filesFor(r.type, r.term).some((f) => f.id === input.tool)) throw fail("BAD_REQUEST", "This file is not part of your toolkit.");
+  return { c, r };
+}
+const ownRouter = router({
+  words: signedIn.input(ownWordsInput).query(async ({ ctx, input }) => {
+    const { c, r } = ownFileOf(ctx, input), national = (await savedWords(r.type, r.term, input.tool)) ?? portalWords(input.tool, r);
+    if (!national) throw fail("BAD_REQUEST", "Only Word files and slides can be changed here.");
+    return { words: (await ownWords(c.institute, r.term, input.tool)) ?? national, portal: national, term: r.term, council: councilName(c), pictures: listPictures(c.institute).map((p) => p.name) };
+  }),
+  preview: signedIn.input(previewOwnWordsInput).mutation(async ({ ctx, input }) => {
+    const { r } = ownFileOf(ctx, input);
+    fits(input.tool, [r.type], input.words);
+    const { name, mime, data } = await wordsFile(input.tool, r, input.words);
+    return { name, mime, data: data.toString("base64") };
+  }),
+  save: signedIn.input(saveOwnWordsInput).mutation(async ({ ctx, input }) => {
+    const { c, r } = ownFileOf(ctx, input);
+    if (input.words) fits(input.tool, [r.type], input.words);
+    await saveOwnWords(c.institute, r.term, input.tool, input.words, nameOf(ctx.me), today());
+    void logAuditForUser(ctx.me, input.words ? "council_toolkit.council_edited" : "council_toolkit.council_reset", { category: "governance", entityType: "council_toolkit", after: { term: r.term, file: toolOf(input.tool).title, council: councilName(c) } });
+  }),
+});
+
+// ---- Pictures for slides
+/** Without a council the pictures are for everyone, and the managers of the toolkit keep them. */
+function pictureDesk(ctx: Parameters<typeof changesWords>[0] & Parameters<typeof chosen>[0], short: string | null): Council | null {
+  const c = short ? chosen(ctx, short) : null;
+  if (c ? !changesWords(ctx, c) : !mayManageToolkit(ctx.me)) throw fail("FORBIDDEN", "You can't change these pictures.");
+  return c;
+}
+const pictureId = z.string().regex(/^[a-z0-9-]{1,60}$/);
+const picturesRouter = router({
+  list: signedIn.input(z.object({ council })).query(({ ctx, input }) => {
+    const c = pictureDesk(ctx, input.council);
+    return listPictures(c?.institute).filter((p) => (p.council ?? null) === (c?.institute ?? null)).map(({ name, by, on }) => ({ name, by, on }));
+  }),
+  show: signedIn.input(z.object({ council, name: pictureId })).query(async ({ ctx, input }) => {
+    const c = pictureDesk(ctx, input.council), entry = findPicture(input.name);
+    const found = entry && (!entry.council || entry.council === c?.institute) ? await readPicture(input.name) : null;
+    if (!found) throw fail("NOT_FOUND", "This picture was removed.");
+    return { src: `data:image/${found.type === "jpg" ? "jpeg" : "png"};base64,${found.data}` };
+  }),
+  add: signedIn.input(z.object({ council, name: z.string().trim().min(1).max(120), data: z.string().max(Math.ceil(MAX_PICTURE_KB * 1024 * 1.4), `A picture can have ${MAX_PICTURE_KB} KB at most.`).regex(/^[A-Za-z0-9+/]+=*$/) })).mutation(async ({ ctx, input }) => {
+    const c = pictureDesk(ctx, input.council), type = pictureType(input.data), name = pictureName(c ? `${c.short}-${input.name}` : input.name), old = findPicture(name), mine = listPictures(c?.institute).filter((p) => (p.council ?? null) === (c?.institute ?? null));
+    if (!type) throw fail("BAD_REQUEST", "Use a PNG or JPEG picture.");
+    if (!name || name === "qr" || name === "map-pakistan") throw fail("BAD_REQUEST", "Give the picture another name.");
+    if (old && (old.council ?? null) !== (c?.institute ?? null)) throw fail("BAD_REQUEST", "This name is taken. Give the picture another name.");
+    if (!old && mine.length >= (c ? MAX_COUNCIL_PICTURES : MAX_PICTURES)) throw fail("BAD_REQUEST", `You can keep ${c ? MAX_COUNCIL_PICTURES : MAX_PICTURES} pictures at most. Delete one first.`);
+    await savePicture({ name, type, data: input.data }, nameOf(ctx.me), today(), c?.institute);
+    void logAuditForUser(ctx.me, old ? "slide_picture.replaced" : "slide_picture.added", { category: "governance", entityType: "slide_picture", after: { name, council: c && councilName(c) } });
+    return { name };
+  }),
+  remove: signedIn.input(z.object({ council, name: pictureId })).mutation(async ({ ctx, input }) => {
+    const c = pictureDesk(ctx, input.council), entry = findPicture(input.name);
+    if (!entry || (entry.council ?? null) !== (c?.institute ?? null)) throw fail("NOT_FOUND", "This picture was already removed.");
+    await removePicture(input.name);
+    void logAuditForUser(ctx.me, "slide_picture.removed", { category: "governance", entityType: "slide_picture", before: { name: input.name, council: c && councilName(c) } });
+  }),
+});
+
 export const councilWorkRouter = router({
   papers: papersRouter,
+  own: ownRouter,
+  pictures: picturesRouter,
   home: signedIn.input(z.object({ council })).query(async ({ ctx, input }) => {
     const c = chosen(ctx, input.council), type = c && typeOf(c), status = c && councilProfile(c.institute).status;
     const facts = c && type ? factsOf(c, type, await heldBy(c)) : null;
@@ -146,7 +226,7 @@ export const councilWorkRouter = router({
       papers: c ? councilDocuments(c.institute) : [], mayUpload: Boolean(c && keepsPapers(ctx, c)),
       mayTick: Boolean(c && ctx.own === c && canStartEdit(ctx.me)), today: today(), nga: facts?.nga ?? null, term: facts?.term ?? termKey(currentTerm()),
       work: facts ? councilWork(facts) : [], conditions: facts && conditionsOf(facts),
-      files: type ? filesFor(type, termKey(currentTerm())) : [], manages: mayManageToolkit(ctx.me),
+      files: c && type ? filesFor(type, termKey(currentTerm()), c.institute) : [], mayChangeWords: Boolean(c && type && changesWords(ctx, c)), manages: mayManageToolkit(ctx.me),
       sizes: ctx.national ? Object.fromEntries(WORK_TYPES.map((t) => [t, filesFor(t, termKey(currentTerm())).length])) as Record<WorkType, number> : null,
     };
   }),
@@ -164,10 +244,9 @@ export const councilWorkRouter = router({
       if (!ctx.national) throw fail("FORBIDDEN", "You can open the toolkit of your own council.");
       request = { type: input.type, term: termKey(currentTerm()), on: today(), nga: ngaDay(), council: null }; title = COUNCIL_STATUS[input.type];
     } else {
-      const c = chosen(ctx, input.council), head = c ? headOfCouncil(c) : undefined, type = c && typeOf(c);
-      if (!c || !type) throw fail("BAD_REQUEST", "There is no toolkit for a council with this status.");
-      const facts = factsOf(c, type, input.tool === "all" || input.tool === "book" ? await heldBy(c) : null);
-      request = { type, term: facts.term, on: facts.today, nga: facts.nga, council: { entry: c, head: head?.name?.trim() ?? "", facts } }; title = councilName(c);
+      const c = chosen(ctx, input.council);
+      if (!c) throw fail("BAD_REQUEST", "There is no toolkit for a council with this status.");
+      request = requestOf(c, input.tool === "all" || input.tool === "book" ? await heldBy(c) : null); title = councilName(c);
     }
     const file = input.tool === "all" ? await toolkitZip(request) : await toolkitFile(input.tool, request);
     if (!file) throw fail("BAD_REQUEST", "This file is not part of the toolkit of this kind of council.");
@@ -188,7 +267,7 @@ export const councilWorkRouter = router({
     if (!words) throw fail("BAD_REQUEST", "Only Word files and slides can be changed here.");
     const all = WORK_TYPES.filter((t) => toolkitOf(t).includes(tool)), same: WorkType[] = [];
     for (const t of all) if (JSON.stringify(await now(t)) === JSON.stringify(words)) same.push(t);
-    return { words, portal: portal(type)!, same, replaces: uploadsOf(term).find((u) => u.tool === tool && !u.words && u.types.includes(type))?.name ?? null };
+    return { words, portal: portal(type)!, same, pictures: listPictures().map((p) => p.name), replaces: uploadsOf(term).find((u) => u.tool === tool && !u.words && u.types.includes(type))?.name ?? null };
   }),
   previewWords: manager.input(previewWordsInput).mutation(async ({ input: { term, tool, type, words } }) => {
     fits(tool, [type], words);

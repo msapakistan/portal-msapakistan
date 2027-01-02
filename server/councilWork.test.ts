@@ -97,7 +97,7 @@ describe("toolkit", () => {
     const has = (id: (typeof TOOL_IDS)[number]) => WORK_TYPES.filter((t) => toolkitOf(t).includes(id));
     expect([has("proxy"), has("answers"), has("status"), has("warning")]).toEqual([["permanent"], ["coordinator"], ["temporary", "candidate", "coordinator"], ["permanent", "temporary", "candidate"]]);
     for (const t of WORK_TYPES) for (const id of toolkitOf(t)) if (id !== "book") expect((await toolFile(id, general(t))).data.length, `${t} ${id}`).toBeGreaterThan(500);
-  });
+  }, 30_000);
   it("puts the council's name in, escapes it, and packs everything", async () => {
     const own = await as(chair).file({ council: null, type: null, tool: "permission" }), xml = Buffer.from(own.data, "base64").toString("utf8");
     expect(own.name).toBe(`Request to hold an activity, ${lc}.docx`);

@@ -39,6 +39,7 @@ import { partnerRouter } from "./partnerRouter";
 import { departureRouter } from "./departureRouter";
 import { assemblyRouter } from "./assemblyRouter";
 import { publicationRouter } from "./publicationRouter";
+import { plenarySlidesRouter } from "./plenarySlidesRouter";
 import { bylawsRouter } from "./bylawsRouter";
 import { reportRouter } from "./reportRouter";
 import { councilWorkRouter } from "./councilWorkRouter";
@@ -2257,6 +2258,7 @@ export const appRouter = router({
     }),
 
     plenary: router({
+      slides: plenarySlidesRouter,
       /** Whether plenary records can be saved here (they live only in the database). */
       availability: officialModuleProcedure("plenary").query(() => ({ database: Boolean(db.getDb()) })),
       listSessions: officialModuleProcedure("plenary").input(z.object({ status: z.string().optional(), limit: z.number().optional() }).optional()).query(async ({ input }) => {

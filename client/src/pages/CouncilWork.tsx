@@ -1,13 +1,15 @@
 import { useState } from "react";
-import { ArrowRight, BookOpen, Check, CircleHelp, Download, FolderDown, X } from "lucide-react";
+import { ArrowRight, BookOpen, Check, CircleHelp, Download, FolderDown, Images, Pencil, X } from "lucide-react";
 import { toast } from "sonner";
 import { Link, useLocation, useSearch } from "wouter";
 import type { inferRouterOutputs } from "@trpc/server";
 import { KIND_FACTS, WORK_GROUPS, WORK_STATE, WORK_TYPES, type WorkGroup, type WorkState, type WorkType } from "@shared/councilWork";
-import { TOOL_GROUPS, toolkitTitle, UPLOAD_NAMES, type ToolGroup } from "@shared/councilToolkit";
+import { TOOL_GROUPS, TOOL_IDS, toolkitTitle, hasWords, UPLOAD_NAMES, type ToolGroup, type ToolId } from "@shared/councilToolkit";
 import { showPartialDate } from "@shared/councilProfile";
 import type { AppRouter } from "../../../server/routers";
 import { AllPapers, CollegePapers } from "@/components/council/CollegePapers";
+import { SlidePictures } from "@/components/council/SlidePictures";
+import { OwnWordsDialog } from "@/components/council/ToolkitWordsDialog";
 import { ToolkitManager } from "@/components/council/ToolkitManager";
 import { PageHeader } from "@/components/PageHeader";
 import { primary, selectClass } from "@/components/registry/parts";
@@ -70,18 +72,21 @@ function Toolkits({ sizes }: { sizes: NonNullable<Home["sizes"]> }) {
   );
 }
 
-function Toolkit({ type, council, tools }: { type: WorkType; council: string; tools: Home["files"] }) {
-  const { get, busy } = useFile();
+function Toolkit({ type, council, tools, mayChange }: { type: WorkType; council: string; tools: Home["files"]; mayChange: boolean }) {
+  const { get, busy } = useFile(), [editing, setEditing] = useState<ToolId | null>(null), [pictures, setPictures] = useState(false), utils = trpc.useUtils();
+  const reset = trpc.councilWork.own.save.useMutation({ onSuccess: () => { void utils.councilWork.home.invalidate(); toast.success("This file is the national version again."); }, onError: (e) => { toast.error(e.message); } });
   return (
     <>
       <section className={`${card} flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between`}>
-        <div className="min-w-0"><h2 className="text-base font-bold">{toolkitTitle(type)}</h2><p className={soft}>{tools.length} files for a {KIND_FACTS[type].name}, with the name of your council filled in where the portal makes them. What you still have to write is marked in yellow. You can change every Word, Excel and PowerPoint file.</p></div>
-        <Button className={`shrink-0 ${primary}`} disabled={Boolean(busy)} onClick={() => get({ council, type: null, tool: "all" })}><FolderDown aria-hidden />{busy?.tool === "all" ? "Preparing the files" : "Download all"}</Button>
+        <div className="min-w-0"><h2 className="text-base font-bold">{toolkitTitle(type)}</h2><p className={soft}>{tools.length} files for a {KIND_FACTS[type].name}, with the name of your council filled in where the portal makes them. What you still have to write is marked in yellow. {mayChange ? "Press Edit to change a letter or slides for your council only." : "You can change every Word, Excel and PowerPoint file after you download it."}</p></div>
+        <div className="flex shrink-0 flex-wrap gap-2">{mayChange && <Button variant="outline" onClick={() => setPictures(true)}><Images aria-hidden />Pictures for slides</Button>}<Button className={primary} disabled={Boolean(busy)} onClick={() => get({ council, type: null, tool: "all" })}><FolderDown aria-hidden />{busy?.tool === "all" ? "Preparing the files" : "Download all"}</Button></div>
       </section>
+      {editing && <OwnWordsDialog tool={editing} council={council} close={() => setEditing(null)} />}
+      {pictures && <SlidePictures council={council} close={() => setPictures(false)} />}
       {(Object.keys(TOOL_GROUPS) as ToolGroup[]).map((g) => { const list = tools.filter((t) => t.group === g); return list.length > 0 && (
         <section key={g} className={card}><h2 className="text-base font-bold">{TOOL_GROUPS[g]}</h2><ul className="divide-y divide-[#E7EFEC]">{list.map((t) => (
-          <li key={t.id} className="flex items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="break-words font-semibold">{t.title}</p><p className={`break-words ${soft}`}>{t.text}{t.own && ` From the National Office, ${showPartialDate(t.own.on)}.`}</p></div>
-            <Button size="sm" variant="outline" className="shrink-0" disabled={Boolean(busy)} aria-label={`Download ${t.title} (${UPLOAD_NAMES[t.format]})`} onClick={() => get({ council, type: null, tool: t.id })}><Download aria-hidden />{busy?.tool === t.id ? "Preparing" : UPLOAD_NAMES[t.format]}</Button></li>))}</ul></section>); })}
+          <li key={t.id} className="flex items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="break-words font-semibold">{t.title}</p><p className={`break-words ${soft}`}>{t.text}{!t.council && t.own && ` From the National Office, ${showPartialDate(t.own.on)}.`}</p>{t.council && <p className="break-words text-emerald-800">Your council's own version, {showPartialDate(t.council.on)}, {t.council.by}.{mayChange && <> <button type="button" className="font-semibold underline underline-offset-2 disabled:opacity-50" disabled={reset.isPending} onClick={() => { if (window.confirm(`Go back to the national version of "${t.title}"? Your council's changes are deleted.`)) reset.mutate({ council, tool: t.id as ToolId, words: null }); }}>Use the national version</button></>}</p>}</div>
+            <div className="flex shrink-0 flex-wrap justify-end gap-2">{mayChange && (TOOL_IDS as string[]).includes(t.id) && hasWords(t.id as ToolId) && <Button size="sm" variant="outline" aria-label={`Edit ${t.title} for your council`} onClick={() => setEditing(t.id as ToolId)}><Pencil aria-hidden />Edit</Button>}<Button size="sm" variant="outline" disabled={Boolean(busy)} aria-label={`Download ${t.title} (${UPLOAD_NAMES[t.format]})`} onClick={() => get({ council, type: null, tool: t.id })}><Download aria-hidden />{busy?.tool === t.id ? "Preparing" : UPLOAD_NAMES[t.format]}</Button></div></li>))}</ul></section>); })}
     </>
   );
 }
@@ -101,7 +106,7 @@ function Council({ d }: { d: Home }) {
         </div>
       </section>
       <div role="group" aria-label="Show" className="flex flex-wrap gap-2">{([["work", "Work to do"], ["papers", "College papers"], ["toolkit", "Toolkit"]] as const).map(([id, label]) => <Button key={id} aria-pressed={tab === id} variant={tab === id ? "default" : "outline"} className={tab === id ? primary : ""} onClick={() => go(`/admin/council-work${id === "work" ? "" : `?tab=${id}`}`, { replace: true })}>{label}</Button>)}</div>
-      {tab === "papers" ? papers : tab === "toolkit" ? <Toolkit type={c.type} council={c.short} tools={d.files} /> : <>
+      {tab === "papers" ? papers : tab === "toolkit" ? <Toolkit type={c.type} council={c.short} tools={d.files} mayChange={d.mayChangeWords} /> : <>
       {d.conditions && <Conditions c={d.conditions} />}
       {!d.mayTick && !d.national && <p className={soft}>The council's President or Coordinator marks work as done.</p>}
       {(Object.keys(WORK_GROUPS) as WorkGroup[]).map((g) => { const list = open.filter((t) => t.group === g); return list.length > 0 && <section key={g} className={card}><h2 className="text-base font-bold">{WORK_GROUPS[g]}</h2><ul className="divide-y divide-[#E7EFEC]">{list.map((t) => <Row key={t.id} t={t} mayTick={d.mayTick} />)}</ul></section>; })}

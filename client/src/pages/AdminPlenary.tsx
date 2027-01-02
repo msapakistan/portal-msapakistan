@@ -14,6 +14,7 @@ import {
   ListOrdered, ScrollText, ArrowUp, ArrowDown, Minus, Download,
 } from "lucide-react";
 import { toast } from "sonner";
+import { PlenarySlides } from "@/components/council/PlenarySlides";
 import { MAJORITIES, plenaryCheck } from "@shared/ccc/voteRules";
 
 // ─── Constants ──────────────────────────────────────────────────────────
@@ -269,9 +270,12 @@ export default function AdminPlenary() {
             <TabsTrigger value="speaker_queue">Speakers</TabsTrigger>
             <TabsTrigger value="votes">Voting Record</TabsTrigger>
             <TabsTrigger value="minutes">Minutes</TabsTrigger>
+            <TabsTrigger value="slides">Slides</TabsTrigger>
           </TabsList>
           {session && <p className="text-sm text-[#5D7086]">Working on: <strong className="text-[#1B355E]">{session.title}</strong></p>}
         </div>
+
+        <TabsContent value="slides"><PlenarySlides /></TabsContent>
 
         {/* ─── Sessions ─── */}
         <TabsContent value="sessions" className="space-y-4">
