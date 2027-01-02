@@ -31,13 +31,15 @@ function valuesOf(seed: string): () => number {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-/** One closed line around (x, y) whose distance from it swings `waves` times. */
+/** One closed line around (x, y) whose distance from it swings `waves` times, as true curves that stay smooth at any zoom. */
 function ring(x: number, y: number, r: number, swing: number, waves: number, phase: number, steps: number): string {
-  const points = Array.from({ length: steps }, (_, i) => {
-    const a = (i / steps) * 2 * Math.PI, d = r + swing * Math.cos(waves * a + phase);
-    return `${(x + d * Math.cos(a)).toFixed(2)} ${(y + d * Math.sin(a)).toFixed(2)}`;
-  });
-  return `M${points.join("L")}Z`;
+  const step = (2 * Math.PI) / steps, show = (px: number, py: number) => `${px.toFixed(3)} ${py.toFixed(3)}`;
+  /** The point at an angle, moved along the line's direction there. */
+  const at = (i: number, along: number) => {
+    const a = i * step, d = r + swing * Math.cos(waves * a + phase), turn = -swing * waves * Math.sin(waves * a + phase), k = (along * step) / 3;
+    return show(x + d * Math.cos(a) + k * (turn * Math.cos(a) - d * Math.sin(a)), y + d * Math.sin(a) + k * (turn * Math.sin(a) + d * Math.cos(a)));
+  };
+  return `M${at(0, 0)}${Array.from({ length: steps }, (_, i) => `C${at(i, 1)} ${at(i + 1, -1)} ${at(i + 1, 0)}`).join("")}Z`;
 }
 
 /** The large fine-line pattern behind the text, drawn from the member's ID. Each entry is one band. */
@@ -45,7 +47,7 @@ export function cardRosette(id: string, x: number, y: number, r: number): string
   const next = valuesOf(`rosette|${id}`);
   return [[0.82, 0.18], [0.44, 0.18]].map(([at, swing]) => {
     const waves = 8 + Math.floor(next() * 9), turn = next() * Math.PI;
-    return Array.from({ length: 8 }, (_, i) => ring(x, y, at * r, swing * r, waves, turn + (i / 8) * 2 * Math.PI, waves * 16)).join("");
+    return Array.from({ length: 8 }, (_, i) => ring(x, y, at * r, swing * r, waves, turn + (i / 8) * 2 * Math.PI, waves * 8)).join("");
   });
 }
 export const ROSETTE_AT = { x: 222, y: 118, r: 92 };
@@ -56,8 +58,8 @@ export const GOLD = { light: "#F7E3A1", mid: "#D2A33C", dark: "#8A6217", ink: "#
 export function goldSeal(id: string) {
   const { x, y, r } = GOLD_SEAL, next = valuesOf(`seal|${id}`), waves = 11 + Math.floor(next() * 11), turn = next() * Math.PI;
   return {
-    edge: ring(x, y, r * 0.965, r * 0.035, 40, 0, 400),
-    pattern: Array.from({ length: 5 }, (_, i) => ring(x, y, r * 0.53, r * 0.08, waves, turn + (i / 5) * 2 * Math.PI, waves * 14)).join(""),
+    edge: ring(x, y, r * 0.965, r * 0.035, 40, 0, 320),
+    pattern: Array.from({ length: 5 }, (_, i) => ring(x, y, r * 0.53, r * 0.08, waves, turn + (i / 5) * 2 * Math.PI, waves * 8)).join(""),
     letters: rimLetters(`MSA PAKISTAN * ${id || "SAMPLE"} * `, x, y, r * 0.75), size: 2.9, emblem: r * 0.66,
   };
 }
@@ -75,16 +77,7 @@ export const SEAL = { x: 82, y: 113, r: 12.6 };
 /** Interlaced rosette curves of the seal, as closed SVG path data. */
 export function sealRosette(): string[] {
   const { x, y, r } = SEAL;
-  return [0, 1, 2].map((k) => {
-    const phase = (k * 2 * Math.PI) / 3;
-    const points: string[] = [];
-    for (let i = 0; i <= 240; i++) {
-      const a = (i / 240) * 2 * Math.PI;
-      const rad = r * (0.42 + 0.26 * Math.cos(8 * a + phase));
-      points.push(`${(x + rad * Math.cos(a)).toFixed(2)} ${(y + rad * Math.sin(a)).toFixed(2)}`);
-    }
-    return `M${points.join(" L")} Z`;
-  });
+  return [0, 1, 2].map((k) => ring(x, y, r * 0.42, r * 0.26, 8, (k * 2 * Math.PI) / 3, 64));
 }
 
 export const SEAL_LETTER_SIZE = 2.7;

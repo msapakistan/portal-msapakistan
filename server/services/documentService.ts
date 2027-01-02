@@ -641,8 +641,15 @@ export async function generatePremiumMembershipCardPdf(
   }
   if (card.verificationToken && card.membershipId) {
     const verifyUrl = `${portalBaseUrl()}/verify?m=${encodeURIComponent(card.membershipId)}&t=${encodeURIComponent(card.verificationToken)}`;
-    const qrBuf = await QRCode.toBuffer(verifyUrl, { width: 400, margin: 0, errorCorrectionLevel: "M", color: { dark: NAVY_DEEP, light: "#FFFFFF" } });
-    doc.image(qrBuf, F(qX + quiet), F(qY + quiet), { width: F(QR.code), height: F(QR.code) });
+    // Drawn as shapes, so that it stays sharp at any zoom.
+    const code = QRCode.create(verifyUrl, { errorCorrectionLevel: "M" }).modules, m = QR.code / code.size;
+    for (let r = 0; r < code.size; r++) for (let c = 0; c < code.size; c++) {
+      if (!code.get(r, c)) continue;
+      const from = c;
+      while (c + 1 < code.size && code.get(r, c + 1)) c++;
+      doc.rect(F(qX + quiet + from * m), F(qY + quiet + r * m), F((c - from + 1) * m), F(m * 1.02));
+    }
+    doc.fill(NAVY_DEEP);
     text("Scan to verify", qX, qY + qS + 6, { font: "cardBold", size: 7, color: NAVY, width: qS, align: "center" });
   } else {
     text("QR code appears once the card is issued", qX + 6, qY + qS / 2 - 8, { size: 6, color: MUTED, width: qS - 12, align: "center" });

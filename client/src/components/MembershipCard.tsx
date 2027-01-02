@@ -502,7 +502,7 @@ export function MembershipCardBack({
 }
 
 // ============================================================================
-// Export helper — PNG at about 800 DPI
+// Export helper — PNG at about 1500 DPI
 // ============================================================================
 
 // ── Capturing a face as an image ───────────────────────────────────────
@@ -647,8 +647,10 @@ async function drawPicture(ctx: CanvasRenderingContext2D, img: HTMLImageElement,
   ctx.restore();
 }
 
-/** 3 is 300 DPI for CR80. 8 keeps the small print, the fine lines and the QR code sharp when someone zooms in. */
-export const EXPORT_SCALE = 8;
+/** 3 is 300 DPI for CR80. 15 is 5100 x 3210 pixels, just under the largest picture an iPhone draws (16.7 million), and keeps the small print, the fine lines and the QR code sharp when someone zooms in. */
+export const EXPORT_SCALE = 15;
+/** For a device that has no memory left for the large picture. */
+const SMALL_SCALE = 8;
 
 /** Draw one card face onto a canvas at the given scale. */
 export async function captureCardFace(root: HTMLElement, scale = EXPORT_SCALE): Promise<HTMLCanvasElement> {
@@ -736,11 +738,15 @@ export async function exportCardFacePng(
   membershipId: string,
   face: "front" | "back"
 ): Promise<void> {
-  const canvas = await captureCardFace(element);
-  const blob = await new Promise<Blob>((resolve, reject) =>
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("The browser returned an empty image"))), "image/png")
-  );
-  const url = URL.createObjectURL(await withPrintSize(blob, EXPORT_SCALE));
+  const draw = async (scale: number) => {
+    const canvas = await captureCardFace(element, scale);
+    const png = await new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("The browser returned an empty image"))), "image/png"));
+    // Gives the memory back at once.
+    canvas.width = canvas.height = 0;
+    return withPrintSize(png, scale);
+  };
+  const blob = await draw(EXPORT_SCALE).catch(() => draw(SMALL_SCALE));
+  const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
   link.download = `MSAP-Card-${face.toUpperCase()}-${membershipId || "member"}.png`;

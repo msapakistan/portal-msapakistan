@@ -244,8 +244,8 @@ export default function MembershipCardGenerator() {
                   </a>
                 </div>
                 <p className="text-[11px] leading-5 text-[#8A9BAE]">
-                  PNGs export at about 800 DPI for the CR80 card (85.6 × 54 mm) — both sides print at
-                  100% with bleed-safe margins designed in.
+                  PNGs export at about 1500 DPI for the CR80 card (85.6 × 54 mm) — both sides print at
+                  100% with bleed-safe margins designed in. Text, lines and the QR code in the PDF stay sharp at any zoom.
                 </p>
               </CardContent>
             </Card>
@@ -412,7 +412,7 @@ export default function MembershipCardGenerator() {
                 </button>
               ))}
               <span className="ml-auto hidden text-[11px] text-[#8A9BAE] sm:block">
-                CR80 · 85.6 × 54 mm · 800 DPI export
+                CR80 · 85.6 × 54 mm · 1500 DPI export
               </span>
             </div>
 
@@ -484,7 +484,7 @@ export default function MembershipCardGenerator() {
                 {
                   icon: <FileDown className="h-4 w-4" />,
                   title: "Print ready",
-                  desc: "Front & back PNGs at 800 DPI (CR80) plus the server-side PDF — print at 100% and laminate.",
+                  desc: "Front & back PNGs at 1500 DPI (CR80) plus the server-side PDF — print at 100% and laminate.",
                 },
               ].map((item) => (
                 <div key={item.title} className="msap-card p-4">
