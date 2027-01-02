@@ -1,5 +1,4 @@
 /** Draws an activity certificate: A4 landscape. Coordinates are a 2000 x 1414 grid. The 2025-26 page is here, the committee designs in certificateArt.ts. */
-import { randomBytes } from "node:crypto";
 import fs from "fs";
 import path from "path";
 import PDFDocument from "pdfkit";
@@ -8,7 +7,7 @@ import { COMMITTEES } from "@shared/activities";
 import type { CertificateRole, CertificateWording } from "@shared/certificates";
 import { drawCommitteeDesign } from "./certificateArt";
 import { checkAt, microtext, rosette } from "./certificateSecurity";
-import { MSAP_ASSETS_DIR } from "./documentService";
+import { lockedPdf, MSAP_ASSETS_DIR } from "./documentService";
 import { LOGO_BOX, LOGO_PATHS } from "@shared/letterArt";
 
 const PAGE: [number, number] = [841.89, 595.28];
@@ -47,7 +46,7 @@ export type Pen = {
 
 export async function renderCertificatePdf(c: CertificateContent): Promise<Buffer> {
   // Editors refuse to change an issued certificate. Anyone can still open and print it.
-  const locked = c.number ? { pdfVersion: "1.7" as const, ownerPassword: randomBytes(24).toString("hex"), permissions: { printing: "highResolution" as const, modifying: false, copying: true, annotating: false, fillingForms: false, contentAccessibility: true, documentAssembly: false } } : {};
+  const locked = c.number ? lockedPdf() : {};
   const doc = new PDFDocument({ ...locked, size: PAGE, margin: 0, info: { Title: `Certificate - ${c.name}`, Author: "MSA-Pakistan", Subject: "Activity certificate" } });
   const chunks: Buffer[] = [];
   const done = new Promise<Buffer>((resolve, reject) => {

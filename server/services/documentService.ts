@@ -1,4 +1,5 @@
 import { storagePut } from "../storage";
+import { randomBytes } from "node:crypto";
 import PDFDocument from "pdfkit";
 import QRCode from "qrcode";
 import { Readable } from "stream";
@@ -6,7 +7,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import type { MemberCardData } from "./memberAccountService";
-import { MICROTEXT_ROWS, SEAL, SEAL_LETTER_SIZE, microtext, sealLetters, sealRosette } from "@shared/cardSecurity";
+import { cardRosette, GOLD as SEAL_GOLD, GOLD_SEAL, goldSeal, MICROTEXT_ROWS, microtextOf, ownMicrotext, ROSETTE_AT, SEAL, SEAL_LETTER_SIZE, sealLetters, sealRosette } from "@shared/cardSecurity";
 import { BACK, BACK_TERMS, CARD_PATHS, DETAILS, EMBLEM_AT, nameSize, PHOTO, programmeOf, QR, SIGN, STATUS, VALID, valueSize } from "@shared/cardLayout";
 import { EMBLEM_BOX, EMBLEM_PATHS } from "@shared/letterArt";
 import { getBranding, getOrgName, getOrgFullName, getOrgShortName, getPresidentName } from "../config/branding";
@@ -379,6 +380,12 @@ function initialsOf(name: string | null | undefined): string {
   );
 }
 
+/** Options of a PDF that opens and prints for anyone, but refuses changes. The password is thrown away. */
+export const lockedPdf = () => ({
+  pdfVersion: "1.7" as const, ownerPassword: randomBytes(24).toString("hex"),
+  permissions: { printing: "highResolution" as const, modifying: false, copying: true, annotating: false, fillingForms: false, contentAccessibility: true, documentAssembly: false },
+});
+
 /**
  * Render the membership card as a two-page, print-ready CR80 PDF in the
  * approved design: white card, curved navy header with a green sweep and a
@@ -390,6 +397,8 @@ export async function generatePremiumMembershipCardPdf(
   card: MemberCardData
 ): Promise<Buffer> {
   const doc = new PDFDocument({
+    // Editors refuse to change an issued card. Anyone can still open and print it.
+    ...(card.issued ? lockedPdf() : {}),
     size: [CR80_W, CR80_H],
     margin: 0,
     autoFirstPage: false,
@@ -405,7 +414,7 @@ export async function generatePremiumMembershipCardPdf(
   const W = 340;
   const PAD = 16;
   const NAVY_DEEP = "#0B1E3F", NAVY = "#13294B", GREEN = "#0E8A5F", GREEN_LIGHT = "#14A86F";
-  const GOLD = "#D4AF37", INK = "#2A3A52", MUTED = "#5F6F86", LINE_DARK = "#B8C2D0";
+  const GOLD = "#D4AF37", INK = "#2A3A52", MUTED = "#5F6F86";
   const name = card.memberName || "Member";
   const logo = loadLogo("logo-horizontal-compact-white.png");
   // The same type as on the screen.
@@ -434,7 +443,6 @@ export async function generatePremiumMembershipCardPdf(
   };
   const label = (t: string, x: number, y: number, color = MUTED, width?: number, align?: "left" | "right" | "center", size = 5.8, spacing = 1.1) =>
     text(t.toUpperCase(), x, y, { font: "cardBold", size, color, spacing, width, align });
-  const vline = (x: number, y: number, h: number) => doc.rect(F(x), F(y), 0.55, F(h)).fill(LINE_DARK);
   const shape = (d: string, fill: "navy" | "green") => {
     const g =
       fill === "navy"
@@ -442,9 +450,10 @@ export async function generatePremiumMembershipCardPdf(
         : doc.linearGradient(F(140), 0, CR80_W, 0).stop(0, GREEN, 0).stop(0.5, GREEN).stop(1, GREEN_LIGHT);
     doc.save().scale(S).path(d).fill(g).restore();
   };
-  /** A line of the repeated organisation name, stretched to exactly `width`. */
+  const own = microtextOf(name, card.membershipId || "");
+  /** A line of the member's repeated name and ID, stretched to exactly `width`. */
   const microLine = (x: number, y: number, width: number, size: number, opacity: number) => {
-    const t = microtext(width, size);
+    const t = ownMicrotext(own, width, size);
     doc.font("cardBold").fontSize(F(size)).fillColor(NAVY).fillOpacity(opacity);
     const spacing = (F(width) - doc.widthOfString(t)) / t.length;
     doc.text(t, F(x), F(y), { lineBreak: false, characterSpacing: spacing });
@@ -485,6 +494,7 @@ export async function generatePremiumMembershipCardPdf(
     );
     // Security print: fine interlaced wave lines (same generator as the client).
     waves((family) => (family ? GREEN : NAVY), 0.055);
+    cardRosette(card.membershipId, ROSETTE_AT.x, ROSETTE_AT.y, ROSETTE_AT.r).forEach((d, i) => doc.save().scale(S).path(d).lineWidth(0.3).strokeColor(i ? GREEN : NAVY).strokeOpacity(0.16).stroke().restore());
     for (const row of MICROTEXT_ROWS) microLine(0, row - 1.6, W, 2.1, 0.1);
     doc.save().scale(S).translate(EMBLEM_AT.x, EMBLEM_AT.y).scale(EMBLEM_AT.w / EMBLEM_BOX.w).translate(-EMBLEM_BOX.x, -EMBLEM_BOX.y).fillOpacity(0.055);
     for (const d of EMBLEM_PATHS) doc.path(d).fill(NAVY);
@@ -566,7 +576,7 @@ export async function generatePremiumMembershipCardPdf(
   text(card.membershipId || "—", iX, y, { font: "cardBold", size: 9.5, color: GREEN, spacing: 0.4 });
   y += 9.5 * 1.22 + 5;
   for (const [title, value] of [["Institution", card.institution || "—"], ["Programme", programmeOf(card)], ["Local council", card.localCouncil || "—"]]) {
-    doc.rect(F(iX), F(y), F(iW), F(0.6)).fill(LINE_DARK);
+    microLine(iX, y - 1, iW, 1.9, 0.7);
     y += 0.6 + DETAILS.gap / 2;
     label(title, iX, y + 1.6, MUTED, undefined, undefined, 5.4, 0.6);
     y += block(value, iX + DETAILS.labels, y, "cardBold", valueSize(value), NAVY, iW - DETAILS.labels) + DETAILS.gap / 2;
@@ -596,7 +606,22 @@ export async function generatePremiumMembershipCardPdf(
   text(card.membershipId || "—", BACK.x, BACK.id + 8, { font: "cardHead", size: 11, color: NAVY });
   label("Issued", BACK.x, BACK.dates);
   text(card.issued ? formatDatePdf(card.issuedAt) : "Not yet issued", BACK.x, BACK.dates + 8, { font: "cardHead", size: 9, color: NAVY });
-  vline(BACK.x + BACK.second - 10, BACK.dates + 1, 18);
+  // The gold seal, with the member's ID on its rim.
+  const gold = goldSeal(card.membershipId), { x: gX, y: gY, r: gR } = GOLD_SEAL, gK = gold.emblem / EMBLEM_BOX.w;
+  doc.save().scale(S);
+  doc.path(gold.edge).fill(doc.linearGradient(gX - gR, gY - gR, gX + gR, gY + gR).stop(0, SEAL_GOLD.light).stop(0.35, SEAL_GOLD.mid).stop(0.55, SEAL_GOLD.light).stop(1, SEAL_GOLD.dark));
+  doc.lineWidth(0.3).circle(gX, gY, gR * 0.9).fillAndStroke(SEAL_GOLD.paper, SEAL_GOLD.dark);
+  doc.circle(gX, gY, gR * 0.64).stroke(SEAL_GOLD.dark);
+  doc.path(gold.pattern).lineWidth(0.16).stroke(SEAL_GOLD.mid);
+  doc.font("cardBold").fontSize(gold.size).fillColor(SEAL_GOLD.ink);
+  for (const l of gold.letters) {
+    doc.save().translate(l.x, l.y).rotate(l.turn);
+    doc.text(l.ch, -doc.widthOfString(l.ch) / 2, gold.size * 0.35, { lineBreak: false, baseline: "alphabetic" });
+    doc.restore();
+  }
+  doc.translate(gX - gold.emblem / 2, gY - (EMBLEM_BOX.h * gK) / 2).scale(gK).translate(-EMBLEM_BOX.x, -EMBLEM_BOX.y);
+  for (const d of EMBLEM_PATHS) doc.path(d).fill(SEAL_GOLD.dark);
+  doc.restore();
   label("Valid until", BACK.x + BACK.second, BACK.dates);
   text(formatDatePdf(card.expiresAt), BACK.x + BACK.second, BACK.dates + 8, { font: "cardHead", size: 9, color: NAVY });
   BACK_TERMS.forEach((t, i) => {

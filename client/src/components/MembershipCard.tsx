@@ -1,7 +1,7 @@
-import type { CSSProperties } from "react";
+import { useMemo, type CSSProperties } from "react";
 import { MSAPLogo } from "@/components/MSAPLogo";
 import { QRCodeSVG } from "qrcode.react";
-import { MICROTEXT_ROWS, SEAL, SEAL_LETTER_SIZE, microtext, sealLetters, sealRosette } from "@shared/cardSecurity";
+import { cardRosette, GOLD as SEAL_GOLD, GOLD_SEAL, goldSeal, MICROTEXT_ROWS, microtextOf, ownMicrotext, ROSETTE_AT, SEAL, SEAL_LETTER_SIZE, sealLetters, sealRosette } from "@shared/cardSecurity";
 import { BACK, BACK_TERMS, CARD_PATHS, DETAILS, EMBLEM_AT, nameSize, PHOTO, programmeOf, QR, SIGN, STATUS, VALID, valueSize } from "@shared/cardLayout";
 import { EMBLEM_BOX, EMBLEM_PATHS } from "@shared/letterArt";
 
@@ -27,7 +27,6 @@ const GREEN_LIGHT = "#14A86F";
 const GOLD = "#D4AF37";
 const INK = "#2A3A52";
 const MUTED = "#5F6F86";
-const LINE_DARK = "#B8C2D0";
 
 const FONT = "'Montserrat', ui-sans-serif, system-ui, sans-serif";
 
@@ -136,20 +135,20 @@ export function guillochePaths(top = 46, bottom = 200): string[] {
 }
 const GUILLOCHE = guillochePaths();
 
-/** A line made of the repeated organisation name, readable only up close. */
-function MicroText({ x, y, width, size, color, opacity }: { x: number; y: number; width: number; size: number; color: string; opacity: number }) {
+/** A line made of the member's repeated name and ID, readable only up close. */
+function MicroText({ own, x, y, width, size, color, opacity }: { own: string; x: number; y: number; width: number; size: number; color: string; opacity: number }) {
   return (
     <text x={x} y={y} textLength={width} lengthAdjust="spacingAndGlyphs" fontSize={size} fontWeight={700} fontFamily={FONT} fill={color} fillOpacity={opacity}>
-      {microtext(width, size)}
+      {ownMicrotext(own, width, size)}
     </text>
   );
 }
 
-/** The line a signature sits on. */
-function SignatureLine({ width }: { width: number }) {
+/** A rule on the card: under a signature, or between two details. */
+function MicroLine({ own, width, size = 2.3, opacity = 0.85 }: { own: string; width: number; size?: number; opacity?: number }) {
   return (
     <svg width={width} height={3} viewBox={`0 0 ${width} 3`} style={{ display: "block" }} aria-hidden>
-      <MicroText x={0} y={2.3} width={width} size={2.3} color={NAVY} opacity={0.85} />
+      <MicroText own={own} x={0} y={2.3} width={width} size={size} color={NAVY} opacity={opacity} />
     </svg>
   );
 }
@@ -190,7 +189,8 @@ function PhotoSecurity() {
   );
 }
 
-function SecurityPattern() {
+function SecurityPattern({ id, own }: { id: string; own: string }) {
+  const rosette = useMemo(() => cardRosette(id, ROSETTE_AT.x, ROSETTE_AT.y, ROSETTE_AT.r), [id]);
   return (
     <svg
       width={CARD_W}
@@ -209,8 +209,9 @@ function SecurityPattern() {
       {GUILLOCHE.map((d, i) => (
         <path key={i} d={d} fill="none" stroke={i % 2 ? "#0E8A5F" : "#13294B"} strokeOpacity={0.07} strokeWidth={0.45} />
       ))}
+      {rosette.map((d, i) => <path key={d.slice(0, 24)} d={d} fill="none" stroke={i ? GREEN : NAVY} strokeOpacity={0.16} strokeWidth={0.3} />)}
       {MICROTEXT_ROWS.map((y) => (
-        <MicroText key={y} x={0} y={y} width={CARD_W} size={2.1} color={NAVY} opacity={0.1} />
+        <MicroText key={y} own={own} x={0} y={y} width={CARD_W} size={2.1} color={NAVY} opacity={0.1} />
       ))}
     </svg>
   );
@@ -268,8 +269,26 @@ function Watermark() {
   );
 }
 
-function Divider({ left, top, height }: { left: number; top: number; height: number }) {
-  return <div style={{ position: "absolute", left, top, width: 0.8, height, background: LINE_DARK }} />;
+/** The gold seal on the back, with the member's ID on its rim. */
+function GoldSeal({ id }: { id: string }) {
+  const seal = useMemo(() => goldSeal(id), [id]), { x, y, r } = GOLD_SEAL, k = seal.emblem / EMBLEM_BOX.w;
+  return (
+    <svg width={CARD_W} height={CARD_H} viewBox={`0 0 ${CARD_W} ${CARD_H}`} style={{ position: "absolute", inset: 0 }} aria-hidden>
+      <defs>
+        <linearGradient id="msap-seal" x1="0" x2="1" y1="0" y2="1">
+          <stop offset="0" stopColor={SEAL_GOLD.light} /><stop offset="0.35" stopColor={SEAL_GOLD.mid} /><stop offset="0.55" stopColor={SEAL_GOLD.light} /><stop offset="1" stopColor={SEAL_GOLD.dark} />
+        </linearGradient>
+      </defs>
+      <path d={seal.edge} fill="url(#msap-seal)" />
+      <circle cx={x} cy={y} r={r * 0.9} fill={SEAL_GOLD.paper} stroke={SEAL_GOLD.dark} strokeWidth={0.3} />
+      <circle cx={x} cy={y} r={r * 0.64} fill="none" stroke={SEAL_GOLD.dark} strokeWidth={0.3} />
+      <path d={seal.pattern} fill="none" stroke={SEAL_GOLD.mid} strokeWidth={0.16} />
+      {seal.letters.map((l, i) => (
+        <text key={i} transform={`translate(${l.x} ${l.y}) rotate(${l.turn})`} textAnchor="middle" y={seal.size * 0.35} fontSize={seal.size} fontWeight={700} fontFamily={FONT} fill={SEAL_GOLD.ink}>{l.ch}</text>
+      ))}
+      <g transform={`translate(${x - seal.emblem / 2} ${y - (EMBLEM_BOX.h * k) / 2}) scale(${k}) translate(${-EMBLEM_BOX.x} ${-EMBLEM_BOX.y})`} fill={SEAL_GOLD.dark}>{EMBLEM_PATHS.map((d, i) => <path key={i} d={d} />)}</g>
+    </svg>
+  );
 }
 
 // ============================================================================
@@ -287,6 +306,7 @@ export function MembershipCardFront({
   onSignatureFailed: () => void;
 }) {
   const name = card.memberName || "MSAP Member";
+  const own = microtextOf(name, card.membershipId || "");
   const holder = card.holderSignature?.status === "approved" ? card.holderSignature.dataUrl : null;
   const president = signatureFailed ? null : card.president.signatureUrl;
   const details: Array<[string, string]> = [["Institution", card.institution || "—"], ["Programme", programmeOf(card)], ["Local council", card.localCouncil || "—"]];
@@ -297,14 +317,14 @@ export function MembershipCardFront({
         {/* No signature yet: only the line shows. A typed name is not a signature. */}
         {src && <img src={src} alt={alt} onError={onError} style={{ width: SIGN.box.w, height: SIGN.box.h, objectFit: "contain" }} />}
       </div>
-      <SignatureLine width={SIGN.w} />
+      <MicroLine own={own} width={SIGN.w} />
       <div style={{ ...labelStyle, marginTop: 1.5, color: NAVY, textAlign: "center", whiteSpace: "nowrap", letterSpacing: 0.7 }}>{title}</div>
     </div>
   );
 
   return (
     <div style={cardShell()}>
-      <SecurityPattern />
+      <SecurityPattern id={card.membershipId} own={own} />
       <Watermark />
       <Swoosh
         paths={[
@@ -370,7 +390,8 @@ export function MembershipCardFront({
         <div style={{ marginTop: 2, fontSize: 9.5, fontWeight: 700, color: GREEN, letterSpacing: 0.4 }}>{card.membershipId || "—"}</div>
         <div style={{ marginTop: 5 }}>
           {details.map(([label, value]) => (
-            <div key={label} style={{ display: "flex", borderTop: `0.6px solid ${LINE_DARK}`, paddingTop: DETAILS.gap / 2, paddingBottom: DETAILS.gap / 2 }}>
+            <div key={label} style={{ position: "relative", display: "flex", paddingTop: DETAILS.gap / 2 + 0.6, paddingBottom: DETAILS.gap / 2 }}>
+              <div style={{ position: "absolute", left: 0, top: -1.3 }}><MicroLine own={own} width={DETAILS.w} size={1.9} opacity={0.7} /></div>
               <div style={{ ...labelStyle, width: DETAILS.labels, flexShrink: 0, paddingTop: 1.6, fontSize: 5.4, letterSpacing: 0.6 }}>{label}</div>
               <div style={{ flex: 1, minWidth: 0, fontSize: valueSize(value), fontWeight: 700, lineHeight: 1.15, overflowWrap: "anywhere" }}>{value}</div>
             </div>
@@ -400,9 +421,10 @@ export function MembershipCardBack({
   card: CardData;
   verifyUrl: string;
 }) {
+  const own = microtextOf(card.memberName || "MSAP Member", card.membershipId || "");
   return (
     <div style={cardShell()}>
-      <SecurityPattern />
+      <SecurityPattern id={card.membershipId} own={own} />
       <Watermark />
       <Swoosh
         paths={[
@@ -429,7 +451,7 @@ export function MembershipCardBack({
           <div style={{ marginTop: 1.5, fontSize: size, fontWeight: 800, color: NAVY, whiteSpace: "nowrap" }}>{value}</div>
         </div>
       ))}
-      <Divider left={BACK.x + BACK.second - 10} top={BACK.dates + 1} height={18} />
+      <GoldSeal id={card.membershipId} />
       <div style={{ position: "absolute", left: BACK.x, top: BACK.terms, width: BACK.w }}>
         {BACK_TERMS.map((t) => (
           <div key={t} style={{ display: "flex", alignItems: "center", gap: 5, height: BACK.step, fontSize: 6.8, color: INK, whiteSpace: "nowrap" }}>
