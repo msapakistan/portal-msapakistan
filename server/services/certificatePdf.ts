@@ -121,9 +121,10 @@ export async function renderCertificatePdf(c: CertificateContent): Promise<Buffe
   const signatures = (o: { places: number[]; width: number; y: number; name: FontKey; nameSize: number; text: FontKey; colour: string; nameColour: string; line: string; thick: number; last: number }) => {
     c.signatories.slice(0, 3).forEach((s, i) => {
       const cx = o.places[i];
-      if (s.stamp) doc.image(s.stamp, cx - 96, o.y - 129, { fit: [150, 150], align: "center", valign: "center" });
-      if (s.signature) doc.image(s.signature, cx - 120, o.y - 122, { fit: [240, 130], align: "center", valign: "bottom" });
       microtext(pen, cx - o.width / 2, o.y + 5, o.width, o.line);
+      // The stamp stands on the line, so that nothing cuts through it.
+      if (s.stamp) doc.image(s.stamp, cx - 92, o.y - 148, { fit: [144, 144], align: "center", valign: "bottom" });
+      if (s.signature) doc.image(s.signature, cx - 120, o.y - 122, { fit: [240, 130], align: "center", valign: "bottom" });
       centred(s.name, cx, o.y + 48 + o.thick, o.name, fit(s.name, o.name, o.nameSize, o.width + 30, 20), o.nameColour);
       let row = "", y = o.y + 89 + o.thick;
       for (const word of s.title.split(/\s+/)) {
