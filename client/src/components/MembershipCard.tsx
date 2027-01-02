@@ -502,7 +502,7 @@ export function MembershipCardBack({
 }
 
 // ============================================================================
-// Export helper — 300 DPI PNG
+// Export helper — PNG at about 800 DPI
 // ============================================================================
 
 // ── Capturing a face as an image ───────────────────────────────────────
@@ -647,8 +647,11 @@ async function drawPicture(ctx: CanvasRenderingContext2D, img: HTMLImageElement,
   ctx.restore();
 }
 
-/** Draw one card face onto a canvas at the given scale (3 = 300 DPI for CR80). */
-export async function captureCardFace(root: HTMLElement, scale = 3): Promise<HTMLCanvasElement> {
+/** 3 is 300 DPI for CR80. 8 keeps the small print, the fine lines and the QR code sharp when someone zooms in. */
+export const EXPORT_SCALE = 8;
+
+/** Draw one card face onto a canvas at the given scale. */
+export async function captureCardFace(root: HTMLElement, scale = EXPORT_SCALE): Promise<HTMLCanvasElement> {
   const face = root.getBoundingClientRect();
   const imgs = Array.from(root.querySelectorAll("img"));
   const overlays = Array.from(root.querySelectorAll<SVGSVGElement>('svg[data-capture="over"]'));
@@ -675,17 +678,19 @@ export async function captureCardFace(root: HTMLElement, scale = 3): Promise<HTM
   });
   const font = `<style><![CDATA[${(await embeddedFontCss()).replace(/]]>/g, "")}]]></style>`;
   const snapshot = await loadPicture(svgUrl(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${CARD_W}" height="${CARD_H}">${font}` +
+    // At its full size: some browsers paint a snapshot at its own size first and stretch it afterwards, which blurs it.
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${CARD_W * scale}" height="${CARD_H * scale}" viewBox="0 0 ${CARD_W} ${CARD_H}">${font}` +
     `<style><![CDATA[*{box-sizing:border-box}\n${pageCssFor(clone).replace(/]]>/g, "")}]]></style>` +
-    `<foreignObject x="0" y="0" width="100%" height="100%">` +
+    `<foreignObject x="0" y="0" width="${CARD_W}" height="${CARD_H}">` +
     `<div xmlns="http://www.w3.org/1999/xhtml" style="width:${CARD_W}px;height:${CARD_H}px">${new XMLSerializer().serializeToString(clone)}</div>` +
     `</foreignObject></svg>`
   ));
   const marks = await Promise.all(overlays.map(async (svg) => {
     const box = svg.getBoundingClientRect();
     const copy = svg.cloneNode(true) as SVGSVGElement;
-    copy.setAttribute("width", String(box.width));
-    copy.setAttribute("height", String(box.height));
+    if (!copy.getAttribute("viewBox")) copy.setAttribute("viewBox", `0 0 ${box.width} ${box.height}`);
+    copy.setAttribute("width", String(box.width * scale));
+    copy.setAttribute("height", String(box.height * scale));
     copy.removeAttribute("style");
     const markup = new XMLSerializer().serializeToString(copy).replace(/^(<svg[^>]*>)/, (open) => open + font);
     return { box, image: await loadPicture(svgUrl(markup)) };
@@ -709,6 +714,22 @@ export async function captureCardFace(root: HTMLElement, scale = 3): Promise<HTM
   return canvas;
 }
 
+/** Writes the card's real size into the PNG, so that it prints at 85.6 mm and not as a poster. */
+export async function withPrintSize(png: Blob, scale: number): Promise<Blob> {
+  const data = new Uint8Array(await png.arrayBuffer()), perMetre = Math.round((CARD_W * scale) / 0.0856);
+  const chunk = new Uint8Array(21), view = new DataView(chunk.buffer);
+  view.setUint32(0, 9);
+  chunk.set([0x70, 0x48, 0x59, 0x73], 4); // pHYs
+  view.setUint32(8, perMetre);
+  view.setUint32(12, perMetre);
+  chunk[16] = 1;
+  let crc = 0xffffffff;
+  for (let i = 4; i < 17; i++) { crc ^= chunk[i]; for (let k = 0; k < 8; k++) crc = crc & 1 ? (crc >>> 1) ^ 0xedb88320 : crc >>> 1; }
+  view.setUint32(17, (crc ^ 0xffffffff) >>> 0);
+  // Right after the header, which is 8 + 25 bytes.
+  return new Blob([data.slice(0, 33), chunk, data.slice(33)], { type: "image/png" });
+}
+
 /** Save one card face as a PNG file. */
 export async function exportCardFacePng(
   element: HTMLElement,
@@ -719,7 +740,7 @@ export async function exportCardFacePng(
   const blob = await new Promise<Blob>((resolve, reject) =>
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("The browser returned an empty image"))), "image/png")
   );
-  const url = URL.createObjectURL(blob);
+  const url = URL.createObjectURL(await withPrintSize(blob, EXPORT_SCALE));
   const link = document.createElement("a");
   link.href = url;
   link.download = `MSAP-Card-${face.toUpperCase()}-${membershipId || "member"}.png`;

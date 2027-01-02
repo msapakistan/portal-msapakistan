@@ -7,8 +7,8 @@ import { toast } from "sonner";
 // The card's photo frame is 62 x 78 units; both sizes below keep that shape.
 const VIEW_W = 248;
 const VIEW_H = 312;
-const OUT_W = 372;
-const OUT_H = 468;
+const OUT_W = 744;
+const OUT_H = 936;
 const MAX_ZOOM = 4;
 
 type View = { zoom: number; x: number; y: number; turn: number };
