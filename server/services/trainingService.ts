@@ -33,17 +33,17 @@ export function resetTrainingForTests(): void {
 }
 
 type Row = typeof trainingCourses.$inferSelect;
-type Content = Pick<CourseInput, "committee" | "ordered" | "certificate" | "modules">;
+type Content = Pick<CourseInput, "tagline" | "committee" | "ordered" | "certificate" | "modules">;
 const fromRow = (r: Row): Course => {
   const m = (r.metadata && typeof r.metadata === "object" ? r.metadata : {}) as Partial<Content>;
   return {
     id: r.id, title: r.title, description: r.description ?? "", category: r.category ?? "general", status: r.status ?? "draft", seats: r.maxEnrollments, createdAt: r.createdAt, updatedAt: r.updatedAt,
-    committee: m.committee ?? null, ordered: m.ordered ?? true, certificate: m.certificate ?? true, modules: (m.modules as CourseModule[] | undefined) ?? [],
+    tagline: m.tagline ?? "", committee: m.committee ?? null, ordered: m.ordered ?? true, certificate: m.certificate ?? true, modules: (m.modules as CourseModule[] | undefined) ?? [],
   };
 };
 const toRow = (c: CourseInput) => ({
   title: c.title, description: c.description, category: c.category, status: c.status, maxEnrollments: c.seats, duration: Math.round(videoSeconds(c) / 60) || null,
-  metadata: { committee: c.committee, ordered: c.ordered, certificate: c.certificate, modules: c.modules } satisfies Content,
+  metadata: { tagline: c.tagline, committee: c.committee, ordered: c.ordered, certificate: c.certificate, modules: c.modules } satisfies Content,
 });
 
 /** Newest first. */

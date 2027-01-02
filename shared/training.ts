@@ -60,6 +60,8 @@ export function lessonProblem(l: Lesson): string | null {
 
 export const courseInput = z.object({
   title: text(255).min(1, "Enter a title"),
+  /** One short line under the title. */
+  tagline: text(160).default(""),
   description: text(10_000),
   category: text(100),
   committee: z.enum(COMMITTEE_IDS).nullable(),

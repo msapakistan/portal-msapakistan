@@ -23,6 +23,7 @@ export default function CoursePage() {
         <header className="space-y-1">
           <p className="text-sm font-semibold text-[#106E5B]">{courseField(c)}</p>
           <h1 className="break-words text-2xl font-extrabold tracking-tight text-[#1B355E] sm:text-3xl">{c.title}</h1>
+          {c.tagline && <p className="max-w-[70ch] break-words text-base text-[#5D7086] sm:text-lg">{c.tagline}</p>}
         </header>
       )}
       {c?.joined && <><Finished course={c} /><CourseView course={c} lessonId={lesson ?? null} onPick={(l) => go(`/training/${c.id}/${l}`)} /></>}

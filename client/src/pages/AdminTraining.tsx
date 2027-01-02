@@ -39,6 +39,7 @@ export default function AdminTraining() {
             <li key={c.id} className="relative flex flex-wrap items-center gap-x-6 gap-y-2 p-4 hover:bg-[#F8FBFA]">
               <div className="min-w-0 flex-1 basis-72">
                 <h2 className="break-words font-bold text-[#1B355E]"><Link href={`/admin/training/${c.id}`} className="after:absolute after:inset-0">{c.title}</Link></h2>
+                {c.tagline && <p className="break-words text-sm text-[#2B3F57]">{c.tagline}</p>}
                 <p className="text-sm text-[#5D7086]">{[courseField(c), ...courseFacts(c)].join(", ")}</p>
               </div>
               <p className="text-sm text-[#2B3F57]">{c.learners} {c.learners === 1 ? "learner" : "learners"}, {c.completed} finished{c.waiting > 0 && <strong className="block text-[#106E5B]">{c.waiting} to mark</strong>}</p>

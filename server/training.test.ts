@@ -33,7 +33,7 @@ const quiz: LessonOf<"quiz"> = {
   ],
 };
 const task: Lesson = { id: "task", kind: "assignment", title: "Task", body: "Do it", passMark: 50, file: true };
-const course = (lessons: Lesson[], more: Partial<CourseInput> = {}): CourseInput => ({ title: "First aid", description: "", category: "medical", committee: "SCOPH", status: "published", seats: null, ordered: true, certificate: true, modules: [{ id: "mod1", title: "Module", lessons }], ...more });
+const course = (lessons: Lesson[], more: Partial<CourseInput> = {}): CourseInput => ({ title: "First aid", tagline: "Be ready to help", description: "", category: "medical", committee: "SCOPH", status: "published", seats: null, ordered: true, certificate: true, modules: [{ id: "mod1", title: "Module", lessons }], ...more });
 const sign = () => saveCertificateDesign(letterTermFor(new Date()).id, { signatories: [{ name: "A Signer", title: "Vice President for Members", signature: null, stamp: null }], nga: null, background: null, wording: DEFAULT_WORDING });
 
 let member: ReturnType<typeof person>, boss: ReturnType<typeof person>;
@@ -49,6 +49,13 @@ const publish = async (lessons: Lesson[], more?: Partial<CourseInput>) => {
 };
 
 describe("rules of a course", () => {
+  it("shows the tagline to members, and leaves it empty for a course saved without one", async () => {
+    await publish([reading]);
+    expect((await as(member).training.list())[0]).toMatchObject({ tagline: "Be ready to help" });
+    const { tagline: _, ...old } = course([reading]);
+    const { id } = await as(boss).admin.training.save({ id: null, course: old });
+    expect((await as(boss).admin.training.open({ id })).course.tagline).toBe("");
+  });
   it("reads every kind of YouTube link, and nothing else", () => {
     for (const l of ["https://youtu.be/dQw4w9WgXcQ?si=x", "https://www.youtube.com/watch?app=desktop&v=dQw4w9WgXcQ&t=3", "https://www.youtube.com/shorts/dQw4w9WgXcQ", '<iframe src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0">', "dQw4w9WgXcQ"]) expect(readYoutubeId(l)).toBe("dQw4w9WgXcQ");
     for (const l of ["https://vimeo.com/123", "https://youtu.be/short", "https://youtu.be/dQw4w9WgXcQQQ"]) expect(readYoutubeId(l)).toBeNull();

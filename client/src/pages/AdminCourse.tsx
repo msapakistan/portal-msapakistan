@@ -22,7 +22,7 @@ import { STATUS_TONE } from "./AdminTraining";
 
 const onError = (e: { message: string }) => void toast.error(e.message);
 const select = "h-9 w-full rounded-md border border-input bg-white px-2 text-sm";
-const blank = (): CourseInput => ({ title: "", description: "", category: "general", committee: null, status: "draft", seats: null, ordered: true, certificate: true, modules: [{ id: newKey(), title: "Module 1", lessons: [] }] });
+const blank = (): CourseInput => ({ title: "", tagline: "", description: "", category: "general", committee: null, status: "draft", seats: null, ordered: true, certificate: true, modules: [{ id: newKey(), title: "Module 1", lessons: [] }] });
 const TABS = { build: "Course", learners: "Learners", mark: "Assignments", preview: "Preview" } as const;
 
 export default function AdminCourse() {
@@ -113,6 +113,7 @@ function Builder({ id, start, learners, certificateReady }: { id: number | null;
 
       <section aria-label="About the course" className="space-y-4 rounded-xl border border-[#D9E4E1] bg-white p-5">
         <div className="space-y-1"><Label htmlFor="c-title">Title</Label><Input id="c-title" maxLength={255} value={c.title} onChange={(e) => set({ title: e.target.value })} placeholder="Research methods for medical students" /></div>
+        <div className="space-y-1"><Label htmlFor="c-tagline">Tagline</Label><Input id="c-tagline" maxLength={160} value={c.tagline} onChange={(e) => set({ tagline: e.target.value })} placeholder="From a question to a published paper" aria-describedby="c-tagline-help" /><p id="c-tagline-help" className="text-xs text-[#5D7086]">One short line under the title. You can leave it empty.</p></div>
         <div className="space-y-1"><Label htmlFor="c-about">What members will learn</Label><Textarea id="c-about" rows={4} maxLength={10_000} value={c.description} onChange={(e) => set({ description: e.target.value })} /></div>
         <div className="grid gap-4 sm:grid-cols-3">
           <div className="space-y-1"><Label htmlFor="c-cat">Subject</Label><select id="c-cat" className={select} value={c.category} onChange={(e) => set({ category: e.target.value })}>{!Object.hasOwn(COURSE_CATEGORIES, c.category) && <option value={c.category}>{categoryLabel(c.category)}</option>}{Object.entries(COURSE_CATEGORIES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
