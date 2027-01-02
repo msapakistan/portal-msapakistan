@@ -86,14 +86,19 @@ function FileVideo({ url, start, auto, title, on }: { url: string; start: number
 }
 
 const button = "grid h-10 w-9 sm:w-10 shrink-0 place-items-center rounded-md text-white hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#7FE0CB] disabled:opacity-40";
+/** YouTube's title, suggestions and logo fade about three seconds after a video starts. */
+const COVER_AFTER_START = 3_500;
+/** If nothing plays by then, the learner has to see YouTube's player: an ad, or a browser that wants a press. */
+const COVER_AT_MOST = 12_000;
 const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2];
 
 /**
- * A course video with the portal's own controls. They sit under the picture,
- * never on it: YouTube does not allow anything in front of its player.
+ * A course video with the portal's own controls, under the picture.
  * YouTube's own title, suggestions and buttons show while its player waits, so
  * its player is on the page only while it plays. Before, between and after, the
- * portal's own screen stands there instead.
+ * portal's own screen stands there instead. That screen also covers the start,
+ * and the mouse doesn't reach the player while it plays, as both bring them up.
+ * To show YouTube's player as it is, set `covered` and `mouseOff` to false.
  * `onPlayed` gets the parts played since its last call, every few seconds.
  */
 export function VideoPlayer({ source, title, start = 0, seconds = 0, load = false, onPlayed, onLength }: {
@@ -112,6 +117,16 @@ export function VideoPlayer({ source, title, start = 0, seconds = 0, load = fals
   const live = useRef({ media, speed });
   live.current = { media, speed };
 
+  const [clear, setClear] = useState(false), [stuck, setStuck] = useState(false);
+  const uncover = useRef<ReturnType<typeof setTimeout>>(undefined), moved = useRef({ at: 0, time: -1 });
+  useEffect(() => {
+    if (stage !== "on") return;
+    setClear(false); setStuck(false);
+    moved.current = { at: Date.now(), time: -1 };
+    uncover.current = setTimeout(() => setClear(true), COVER_AT_MOST);
+    return () => clearTimeout(uncover.current);
+  }, [stage]);
+
   /** Adds what played since the last look. A jump starts a new part. */
   const look = useCallback(() => {
     const m = live.current.media;
@@ -120,6 +135,9 @@ export function VideoPlayer({ source, title, start = 0, seconds = 0, load = fals
     // YouTube's player can be gone a moment before the page knows.
     try { t = m.time(); } catch { return; }
     const p = part.current;
+    // The time stands still during an ad. Then the mouse must work, to skip it.
+    if (t !== moved.current.time) moved.current = { at: Date.now(), time: t };
+    setStuck(Date.now() - moved.current.at > 2_500);
     setNow(t);
     if (p && t >= p[1] && t - p[1] <= live.current.speed * 1.2 + 0.8) p[1] = t;
     else { if (p && p[1] > p[0]) parts.current.push(p); part.current = [t, t]; }
@@ -160,6 +178,7 @@ export function VideoPlayer({ source, title, start = 0, seconds = 0, load = fals
     },
     playing: (yes) => { if (yes && media && !length) { setLength(media.length()); onLength?.(media.length()); }
       clearTimeout(away.current);
+      if (yes && tube && !clear) { clearTimeout(uncover.current); uncover.current = setTimeout(() => setClear(true), COVER_AFTER_START); }
       // A jump can pause YouTube for a moment; only a real pause takes it away.
       if (!yes && tube) away.current = setTimeout(park, 400);
       setPlaying(yes);
@@ -201,10 +220,23 @@ export function VideoPlayer({ source, title, start = 0, seconds = 0, load = fals
     </button>
   );
 
+  const covered = tube && stage === "on" && !clear, mouseOff = tube && playing && !stuck;
+
   return (
     <div ref={shell} role="group" aria-label={`Video: ${title}`} tabIndex={-1} onKeyDown={keys} className={`flex flex-col overflow-hidden bg-[#0E1D31] outline-none ${full ? "h-screen w-screen" : "rounded-xl"}`}>
       <div className={`relative w-full ${full ? "min-h-0 flex-1" : "aspect-video"}`}>
-        {stage === "on" && (source.type === "file" ? <FileVideo key={`${source.url}|${from}`} url={source.url} start={from} auto={auto} title={title} on={on} /> : <YoutubeVideo key={from} id={source.id} start={from} auto={auto} title={title} on={on} />)}
+        {stage === "on" && (source.type === "file" ? <FileVideo key={`${source.url}|${from}`} url={source.url} start={from} auto={auto} title={title} on={on} /> : (
+          <div className={`h-full w-full ${mouseOff ? "cursor-pointer [&_iframe]:pointer-events-none" : ""}`} onClick={mouseOff ? toggle : undefined}>
+            <YoutubeVideo key={from} id={source.id} start={from} auto={auto} title={title} on={on} />
+          </div>
+        ))}
+        {covered && (
+          <div role="status" className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-[radial-gradient(circle_at_30%_20%,#2A5A7E,#12263F_70%)] p-6 text-center text-white">
+            <Loader2 className="h-10 w-10 animate-spin" aria-hidden />
+            <span className="max-w-md break-words text-base font-semibold sm:text-lg">{title}</span>
+            <span className="text-sm text-white/75">Starting the video</span>
+          </div>
+        )}
         {stage === "idle" && (error
           ? <div role="alert" className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center text-white"><p className="max-w-md">{error}</p><button type="button" className="rounded-md border border-white/40 px-4 py-2 text-sm font-semibold hover:bg-white/10" onClick={() => begin(now)}>Try again</button></div>
           : panel(<Play className="ml-1 h-7 w-7 fill-current" aria-hidden />, now > 5 ? `Continue at ${showSeconds(now)}` : title, () => begin(now), length ? showSeconds(length) : undefined))}
