@@ -37,7 +37,8 @@ export function LessonEditor({ lesson: l, onChange, onRemove }: { lesson: Lesson
       {l.kind === "video" && <VideoSource lesson={l} onChange={set} />}
       <div className="space-y-1">
         <Label htmlFor="l-body">{{ video: "Notes under the video (optional)", reading: "Text", quiz: "Introduction (optional)", assignment: "What to do" }[l.kind]}</Label>
-        <Textarea id="l-body" rows={l.kind === "reading" ? 14 : l.kind === "assignment" ? 8 : 4} maxLength={30_000} value={l.body} onChange={(e) => set({ body: e.target.value })} />
+        <Textarea id="l-body" rows={l.kind === "reading" ? 14 : l.kind === "assignment" ? 8 : 4} maxLength={30_000} value={l.body} onChange={(e) => set({ body: e.target.value })} aria-describedby="l-body-help" />
+        <p id="l-body-help" className="text-xs text-[#5D7086]">Start a line with ## and a space to make it a heading.</p>
       </div>
       {l.kind === "reading" && <div className="space-y-1"><Label htmlFor="l-link">Link to a document or page (optional)</Label><Input id="l-link" type="url" placeholder="https://" maxLength={500} value={l.link} onChange={(e) => set({ link: e.target.value })} /></div>}
       {l.kind === "assignment" && (

@@ -47,9 +47,14 @@ export function Bar({ percent, label }: { percent: number; label: string }) {
   return <div role="progressbar" aria-label={label} aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} className="h-2 w-full overflow-hidden rounded-full bg-[#DDE9E5]"><div className="h-full rounded-full bg-[#138A73] transition-[width]" style={{ width: `${percent}%` }} /></div>;
 }
 
-/** Plain text with its paragraphs, and links that can be opened. */
+/** Text with its paragraphs, "## " headings, and links that can be opened. */
 function Prose({ text }: { text: string }) {
-  return <div className="max-w-[70ch] whitespace-pre-line break-words text-[15px] leading-7 text-[#2B3F57]">{text.split(/(https:\/\/[^\s<>"']+[^\s<>"'.,;:!?)])/g).map((t, i) => (i % 2 ? <a key={i} href={t} target="_blank" rel="noopener noreferrer" className="font-semibold text-[#106E5B] underline">{t}</a> : t))}</div>;
+  const linked = (part: string) => part.split(/(https:\/\/[^\s<>"']+[^\s<>"'.,;:!?)])/g).map((t, i) => (i % 2 ? <a key={i} href={t} target="_blank" rel="noopener noreferrer" className="font-semibold text-[#106E5B] underline">{t}</a> : t));
+  return (
+    <div className="max-w-[70ch] break-words text-[15px] leading-7 text-[#2B3F57]">
+      {text.split(/^(## .+)$/m).map((part, i) => (i % 2 ? <h3 key={i} className="mb-1 mt-7 text-lg font-bold leading-snug text-[#1B355E] first:mt-0">{part.slice(3)}</h3> : part.trim() && <div key={i} className="whitespace-pre-line">{linked(part.trim())}</div>))}
+    </div>
+  );
 }
 
 /** The lessons of a course, and the one being taken. `preview` shows an official the same pages without keeping anything. */
