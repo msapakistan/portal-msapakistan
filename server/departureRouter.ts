@@ -81,7 +81,7 @@ const where = (s: Seat) => `${s.title}, ${s.council || "MSA-Pakistan"}`;
 const log = (u: User, action: string, c: Departure, more: object = {}) =>
   void logAuditForUser(u, `departure.${action}`, { category: "admin", entityType: "departure", entityId: c.id, after: { kind: c.kind, name: c.seat.name, seat: where(c.seat), state: c.state, ...more } });
 /** In the portal for members, and by email for official accounts. */
-function tell(me: User, userIds: number[], title: string, body: string): void {
+export function tell(me: User, userIds: number[], title: string, body: string): void {
   const people = userIds.map((i) => accounts.findUserById(i)).filter((u): u is User => Boolean(u)), members = people.filter((u) => (u.role ?? "user") === "user");
   if (members.length) sendNotice({ name: nameOf(me) }, { title, body, userIds: members.map((u) => u.id), email: automaticEmails() });
   else if (automaticEmails()) for (const u of people) if (u.email) void sendOfficialMail({ from: { name: nameOf(me), email: me.email ?? null }, to: u.email, subject: title, text: body, link: null, file: null, heading: title }).catch(() => undefined);

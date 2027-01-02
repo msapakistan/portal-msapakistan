@@ -34,6 +34,7 @@ import { partnerRouter } from "./partnerRouter";
 import { departureRouter } from "./departureRouter";
 import { bylawsRouter } from "./bylawsRouter";
 import { reportRouter } from "./reportRouter";
+import { fundingRouter } from "./fundingRouter";
 import { registryRouter } from "./registryRouter";
 import { certificateRouter } from "./activityCertificatesRouter";
 import { adminMemberRecordRouter, myRecordRouter } from "./memberRecordRouter";
@@ -798,6 +799,7 @@ export const appRouter = router({
   departure: departureRouter,
   bylaws: bylawsRouter,
   bylawReports: reportRouter,
+  funding: fundingRouter,
   card: router({
     /**
      * Verify a card via its QR payload (membership ID + HMAC token).

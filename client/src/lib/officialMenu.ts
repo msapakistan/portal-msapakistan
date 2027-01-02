@@ -1,7 +1,7 @@
 /** Every official page once: the side menu and the home page both read this list. Grouped by the work, everyday tasks first. */
 import {
   Accessibility, Award, BarChart3, BookOpen, Bell, Briefcase, Bug, Building, Building2, Calendar, ClipboardCheck, ClipboardList, Cloud, Contact, DollarSign, FilePlus2, FileText, FileTextIcon, Flag, Gavel, GitBranch,
-  GraduationCap, Handshake, IdCard, Languages, Layout, LayoutDashboard, LifeBuoy, Lock, Megaphone, MessageSquare, Package, Plane, Rocket, Scale, ScrollText, Server, Settings, Shield, ShieldCheck, Smartphone,
+  GraduationCap, HandCoins, Handshake, IdCard, Languages, Layout, LayoutDashboard, LifeBuoy, Lock, Megaphone, MessageSquare, Package, Plane, Rocket, Scale, ScrollText, Server, Settings, Shield, ShieldCheck, Smartphone,
   Table2, ToggleRight, UserCog, UserMinus, UserPlus, Users, Vote, type LucideIcon,
 } from "lucide-react";
 import { canAccessModule } from "@/_core/access";
@@ -116,6 +116,7 @@ export const OFFICIAL_MENU: MenuGroup[] = [
     label: "Money and resources",
     items: [
       { module: "finance", label: "Finance", description: "Budgets, expenses and financial reports", path: "/admin/finance", icon: DollarSign },
+      { module: null, label: "Funding requests", description: "Ask for money for an activity, decide requests, and hand in receipts", path: "/admin/funding", icon: HandCoins },
       { module: null, label: "Travel", description: "Request travel funding, or decide requests", path: "/admin/travel", icon: Plane },
       { module: "finance", label: "Inventory", description: "Equipment, loans and returns", path: "/admin/inventory", icon: Package },
     ],

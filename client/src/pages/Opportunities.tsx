@@ -3,7 +3,7 @@ import { Link } from "wouter";
 import { Briefcase, ExternalLink, Search } from "lucide-react";
 import { toast } from "sonner";
 import type { inferRouterOutputs } from "@trpc/server";
-import { COUNCIL_POSTS, type CouncilPost } from "@shared/councilPosts";
+import { COUNCIL_POSTS, POST_DUTIES, type CouncilPost } from "@shared/councilPosts";
 import { showPartialDate } from "@shared/councilProfile";
 import { APPLICATION_STATUS, applicationInput, isWaiting, OPPORTUNITY_TYPES, type ApplicationStatus, type OpportunityType } from "@shared/opportunities";
 import type { AppRouter } from "../../../server/routers";
@@ -87,7 +87,7 @@ function Details({ item: o, cvs, onClose }: { item: Item; cvs: Data["cvs"]; onCl
     <div className="space-y-1"><Label htmlFor={`op-post${n}`}>{label}</Label>
       <select id={`op-post${n}`} required={n === 0} className="h-9 w-full rounded-md border border-input bg-white px-2 text-sm" value={posts[n]} onChange={(e) => setPosts((p) => (n ? [p[0], e.target.value as CouncilPost] : [e.target.value as CouncilPost, p[1]]))}>
         <option value="">{n ? "None" : "Choose a position"}</option>{o.posts.filter((p) => p !== posts[1 - n]).map((p) => <option key={p} value={p}>{COUNCIL_POSTS[p]}</option>)}
-      </select></div>
+      </select>{posts[n] && <p className="text-xs text-[#5D7086]">{POST_DUTIES[posts[n] as CouncilPost]}</p>}</div>
   );
   const done = (message: string) => () => { toast.success(message); void utils.opportunity.invalidate(); onClose(); };
   const onError = (e: { message: string }) => toast.error(e.message);
@@ -119,6 +119,7 @@ function Details({ item: o, cvs, onClose }: { item: Item; cvs: Data["cvs"]; onCl
               if (!input.success) return void toast.error(input.error.issues[0].message);
               apply.mutate(input.data);
             }}>
+              {council && <details><summary className="cursor-pointer font-semibold text-[#106E5B]">What each position does</summary><dl className="space-y-2 pt-2">{o.posts.map((p) => <div key={p}><dt className="font-semibold">{COUNCIL_POSTS[p]}</dt><dd className="text-[#5D7086]">{POST_DUTIES[p]}</dd></div>)}</dl></details>}
               {council && <div className="grid gap-4 sm:grid-cols-2">{choice(0, "Position, first choice")}{choice(1, "Second choice (optional)")}</div>}
               <div className="space-y-1"><Label htmlFor="op-text">Why are you applying?</Label><Textarea id="op-text" rows={6} maxLength={3000} value={text} onChange={(e) => setText(e.target.value)} placeholder="Your motivation, and what you have done that fits" /></div>
               <div className="space-y-1"><Label htmlFor="op-cv">CV{o.cvNeeded ? "" : " (optional)"}</Label>
