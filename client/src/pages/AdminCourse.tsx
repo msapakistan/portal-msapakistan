@@ -3,11 +3,11 @@ import { ArrowDown, ArrowLeft, ArrowUp, Award, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Link, useLocation, useParams } from "wouter";
 import { COMMITTEES } from "@shared/activities";
-import { categoryLabel, COURSE_CATEGORIES, COURSE_STATUS, courseInput, lessonProblem, LESSON_KINDS, lessonsOf, type CourseInput, type CourseModule, type Lesson, type LessonKind } from "@shared/training";
+import { categoryLabel, COURSE_CATEGORIES, COURSE_STATUS, courseInput, courseLook, lessonProblem, LESSON_KINDS, lessonsOf, type CourseInput, type CourseModule, type Lesson, type LessonKind } from "@shared/training";
 import { canAccessModule, officialLevel } from "@/_core/access";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { AccessDenied } from "@/components/AccessDenied";
-import { CourseView, KIND_ICON, primary } from "@/components/training/CourseView";
+import { CourseHeader, CourseView, KIND_ICON, primary } from "@/components/training/CourseView";
 import { Learners, ToMark } from "@/components/training/Learners";
 import { iconButton, LessonEditor, moved, newKey, newLesson } from "@/components/training/LessonEditor";
 import { Badge } from "@/components/ui/badge";
@@ -22,7 +22,7 @@ import { STATUS_TONE } from "./AdminTraining";
 
 const onError = (e: { message: string }) => void toast.error(e.message);
 const select = "h-9 w-full rounded-md border border-input bg-white px-2 text-sm";
-const blank = (): CourseInput => ({ title: "", tagline: "", description: "", category: "general", committee: null, status: "draft", seats: null, ordered: true, certificate: true, modules: [{ id: newKey(), title: "Module 1", lessons: [] }] });
+const blank = (): CourseInput => ({ ...courseLook.parse({}), title: "", description: "", category: "general", committee: null, status: "draft", seats: null, ordered: true, certificate: true, modules: [{ id: newKey(), title: "Module 1", lessons: [] }] });
 const TABS = { build: "Course", learners: "Learners", mark: "Assignments", preview: "Preview" } as const;
 
 export default function AdminCourse() {
@@ -62,7 +62,7 @@ function Preview({ courseId }: { courseId: number }) {
   const [lesson, setLesson] = useState<string | null>(null);
   if (query.error) return <p role="alert" className="text-sm text-red-700">{query.error.message}</p>;
   if (!query.data) return <div className="h-96 animate-pulse rounded-xl bg-white" />;
-  return <div className="space-y-4"><p className="text-sm text-[#5D7086]">This is the last saved version, as members see it. Nothing you do here is kept.</p><CourseView course={query.data} lessonId={lesson} onPick={setLesson} preview /></div>;
+  return <div className="space-y-4"><p className="text-sm text-[#5D7086]">This is the last saved version, as members see it. Nothing you do here is kept.</p><CourseHeader course={query.data} /><CourseView course={query.data} lessonId={lesson} onPick={setLesson} preview /></div>;
 }
 
 function Builder({ id, start, learners, certificateReady }: { id: number | null; start: CourseInput; learners: number; certificateReady: boolean }) {
@@ -113,6 +113,7 @@ function Builder({ id, start, learners, certificateReady }: { id: number | null;
 
       <section aria-label="About the course" className="space-y-4 rounded-xl border border-[#D9E4E1] bg-white p-5">
         <div className="space-y-1"><Label htmlFor="c-title">Title</Label><Input id="c-title" maxLength={255} value={c.title} onChange={(e) => set({ title: e.target.value })} placeholder="Research methods for medical students" /></div>
+        <div className="space-y-1"><Label htmlFor="c-subtitle">Subtitle</Label><Input id="c-subtitle" maxLength={200} value={c.subtitle} onChange={(e) => set({ subtitle: e.target.value })} /></div>
         <div className="space-y-1"><Label htmlFor="c-tagline">Tagline</Label><Input id="c-tagline" maxLength={160} value={c.tagline} onChange={(e) => set({ tagline: e.target.value })} placeholder="From a question to a published paper" aria-describedby="c-tagline-help" /><p id="c-tagline-help" className="text-xs text-[#5D7086]">One short line under the title. You can leave it empty.</p></div>
         <div className="space-y-1"><Label htmlFor="c-about">What members will learn</Label><Textarea id="c-about" rows={4} maxLength={10_000} value={c.description} onChange={(e) => set({ description: e.target.value })} /></div>
         <div className="grid gap-4 sm:grid-cols-3">
@@ -120,6 +121,21 @@ function Builder({ id, start, learners, certificateReady }: { id: number | null;
           <div className="space-y-1"><Label htmlFor="c-com">Standing committee</Label><select id="c-com" className={select} value={c.committee ?? ""} onChange={(e) => set({ committee: (e.target.value || null) as CourseInput["committee"] })}><option value="">None</option>{Object.entries(COMMITTEES).map(([k, l]) => <option key={k} value={k}>{k}, {l}</option>)}</select></div>
           <div className="space-y-1"><Label htmlFor="c-seats">Seats</Label><Input id="c-seats" type="number" min={1} max={100_000} placeholder="No limit" value={c.seats ?? ""} onChange={(e) => set({ seats: Math.round(Number(e.target.value)) || null })} /></div>
         </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1"><Label htmlFor="c-org">Organiser</Label><Input id="c-org" maxLength={150} placeholder="MSA-Pakistan" value={c.organiser} onChange={(e) => set({ organiser: e.target.value })} /></div>
+          <div className="space-y-1"><Label htmlFor="c-lcs">Collaborating Local Councils</Label><Input id="c-lcs" maxLength={200} placeholder="FMU-LC, RMU-LC and SMC-LC" value={c.councils} onChange={(e) => set({ councils: e.target.value })} /></div>
+          <div className="space-y-1"><Label htmlFor="c-level">Difficulty</Label><Input id="c-level" maxLength={60} placeholder="Beginner" value={c.level} onChange={(e) => set({ level: e.target.value })} /></div>
+          <div className="space-y-1"><Label htmlFor="c-hours">Time needed</Label><Input id="c-hours" maxLength={60} placeholder="10 learning hours" value={c.hours} onChange={(e) => set({ hours: e.target.value })} /></div>
+        </div>
+        <fieldset className="space-y-4 border-t border-[#E7EFEC] pt-4">
+          <legend className="sr-only">Branding</legend>
+          <label className="flex items-center gap-2 text-sm text-[#1B355E]"><Checkbox checked={c.brand !== null} onCheckedChange={(v) => set({ brand: v === true ? { primary: "#102B46", secondary: "#138A73", accent: "#7FE0CB" } : null })} /> Give this course its own colours</label>
+          {c.brand && <div className="flex flex-wrap gap-5 pl-6">{([["primary", "Background"], ["secondary", "Button and code"], ["accent", "Small text"]] as const).map(([k, l]) => <label key={k} className="flex items-center gap-2 text-sm text-[#2B3F57]"><input type="color" className="h-9 w-12 cursor-pointer rounded border border-input bg-white p-1" value={c.brand![k]} onChange={(e) => set({ brand: { ...c.brand!, [k]: e.target.value } })} />{l} <span className="tabular-nums text-[#5D7086]">{c.brand![k].toUpperCase()}</span></label>)}</div>}
+          <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_12rem]">
+            <div className="space-y-1"><Label htmlFor="c-slogan">Slogan</Label><Input id="c-slogan" maxLength={160} value={c.slogan} onChange={(e) => set({ slogan: e.target.value })} /></div>
+            <div className="space-y-1"><Label htmlFor="c-code">Short code</Label><Input id="c-code" maxLength={5} placeholder="MM" value={c.code} onChange={(e) => set({ code: e.target.value.toUpperCase().replace(/[^A-Z]/g, "") })} aria-describedby="c-code-help" /><p id="c-code-help" className="text-xs text-[#5D7086]">Printed in certificate numbers</p></div>
+          </div>
+        </fieldset>
         <div className="space-y-2 text-sm text-[#1B355E]">
           <label className="flex items-center gap-2"><Checkbox checked={c.ordered} onCheckedChange={(v) => set({ ordered: v === true })} /> Lessons open one after another</label>
           <label className="flex items-center gap-2"><Checkbox checked={c.certificate} onCheckedChange={(v) => set({ certificate: v === true })} /> Give a certificate of completion</label>

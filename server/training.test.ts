@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import express from "express";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { courseCertificateRow, courseInput, markQuiz, mergeRanges, openLessons, readYoutubeId, type CourseInput, type Lesson, type LessonOf } from "@shared/training";
+import { courseCertificateRow, courseInput, markQuiz, mergeRanges, openLessons, readableOn, readYoutubeId, type CourseInput, type Lesson, type LessonOf } from "@shared/training";
 import { DEFAULT_WORDING } from "@shared/certificates";
 import { sdk } from "./_core/sdk";
 import type { TrpcContext } from "./_core/context";
@@ -33,7 +33,7 @@ const quiz: LessonOf<"quiz"> = {
   ],
 };
 const task: Lesson = { id: "task", kind: "assignment", title: "Task", body: "Do it", passMark: 50, file: true };
-const course = (lessons: Lesson[], more: Partial<CourseInput> = {}): CourseInput => ({ title: "First aid", tagline: "Be ready to help", description: "", category: "medical", committee: "SCOPH", status: "published", seats: null, ordered: true, certificate: true, modules: [{ id: "mod1", title: "Module", lessons }], ...more });
+const course = (lessons: Lesson[], more: Partial<CourseInput> = {}): CourseInput => ({ title: "First aid", tagline: "Be ready to help", subtitle: "", slogan: "", organiser: "", councils: "", level: "", hours: "", code: "", brand: null, description: "", category: "medical", committee: "SCOPH", status: "published", seats: null, ordered: true, certificate: true, modules: [{ id: "mod1", title: "Module", lessons }], ...more });
 const sign = () => saveCertificateDesign(letterTermFor(new Date()).id, { signatories: [{ name: "A Signer", title: "Vice President for Members", signature: null, stamp: null }], nga: null, background: null, wording: DEFAULT_WORDING });
 
 let member: ReturnType<typeof person>, boss: ReturnType<typeof person>;
@@ -49,6 +49,17 @@ const publish = async (lessons: Lesson[], more?: Partial<CourseInput>) => {
 };
 
 describe("rules of a course", () => {
+  it("keeps a course's own identity, and prints its short code in certificate numbers", async () => {
+    const look = { subtitle: "A crash course", slogan: "Discover.", organiser: "MSA-Pakistan", councils: "FMU-LC & SMC-LC", level: "Beginner", hours: "10 hours", code: "MM", brand: { primary: "#102B46", secondary: "#8B1538", accent: "#D4AF37" } };
+    await sign();
+    const id = await publish([reading], look);
+    expect(await as(member).training.open({ id })).toMatchObject(look);
+    await as(member).training.read({ courseId: id, lessonId: reading.id });
+    const { certificateNumber } = await as(member).training.open({ id });
+    expect(certificateNumber).toMatch(/^MSAP-T-MM-\d{5}-\d{2}$/);
+    expect(courseInput.safeParse(course([reading], { code: "M1" })).success).toBe(false);
+    expect([readableOn("#102B46", "#D4AF37"), readableOn("#102B46", "#8B1538"), readableOn("#FFFFFF")]).toEqual(["#D4AF37", "#FFFFFF", "#12263F"]);
+  });
   it("shows the tagline to members, and leaves it empty for a course saved without one", async () => {
     await publish([reading]);
     expect((await as(member).training.list())[0]).toMatchObject({ tagline: "Be ready to help" });

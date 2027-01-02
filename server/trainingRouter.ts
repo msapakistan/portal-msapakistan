@@ -2,7 +2,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import {
-  attemptsLeft, courseInput, lessonProblem, lessonsOf, markQuiz, MAX_VIDEO_BYTES, mergeRanges, openLessons, progressOf, readYoutubeId, secondsIn, SUBMISSION_FILE_MB, VIDEO_ID, videoSeconds, WATCHED,
+  attemptsLeft, courseInput, courseLook, lessonProblem, lessonsOf, markQuiz, MAX_VIDEO_BYTES, mergeRanges, openLessons, progressOf, readYoutubeId, secondsIn, SUBMISSION_FILE_MB, VIDEO_ID, videoSeconds, WATCHED,
   type LearnerRecord, type Lesson, type LessonKind, type LessonOf, type LessonRecord,
 } from "@shared/training";
 import { accessLevel, isModuleEnabled, officialAccess } from "./config/modulePermissionService";
@@ -51,7 +51,7 @@ function shownLesson(l: Lesson, courseId: number, r: LessonRecord | undefined, o
 const summary = (c: store.Course) => {
   const all = lessonsOf(c), count = (k: LessonKind) => all.filter((l) => l.kind === k).length;
   return {
-    id: c.id, title: c.title, tagline: c.tagline, description: c.description, category: c.category, committee: c.committee, status: c.status, certificate: c.certificate, ordered: c.ordered, seats: c.seats,
+    id: c.id, ...courseLook.parse(c), title: c.title, description: c.description, category: c.category, committee: c.committee, status: c.status, certificate: c.certificate, ordered: c.ordered, seats: c.seats,
     lessons: all.length, videos: count("video"), quizzes: count("quiz"), assignments: count("assignment"), seconds: videoSeconds(c),
   };
 };

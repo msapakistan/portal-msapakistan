@@ -58,10 +58,27 @@ export function lessonProblem(l: Lesson): string | null {
   return null;
 }
 
-export const courseInput = z.object({
-  title: text(255).min(1, "Enter a title"),
+const colour = z.string().regex(/^#[0-9a-f]{6}$/i, "Write a colour like #102B46");
+/** How a course presents itself. A course saved before these existed has none of them. */
+export const courseLook = z.object({
+  subtitle: text(200).default(""),
   /** One short line under the title. */
   tagline: text(160).default(""),
+  slogan: text(160).default(""),
+  organiser: text(150).default(""),
+  /** Local Councils that hold the course together, as they should be printed. */
+  councils: text(200).default(""),
+  level: text(60).default(""),
+  /** What the whole course takes, lessons and own work together. */
+  hours: text(60).default(""),
+  /** Two to five letters, printed in the certificate numbers. */
+  code: z.string().trim().toUpperCase().regex(/^([A-Z]{2,5})?$/, "The short code is 2 to 5 letters").default(""),
+  brand: z.object({ primary: colour, secondary: colour, accent: colour }).nullable().default(null),
+});
+export type CourseLook = z.infer<typeof courseLook>;
+
+export const courseInput = courseLook.extend({
+  title: text(255).min(1, "Enter a title"),
   description: text(10_000),
   category: text(100),
   committee: z.enum(COMMITTEE_IDS).nullable(),
@@ -156,12 +173,22 @@ export function markQuiz(l: LessonOf<"quiz">, answers: Record<string, string[]>)
   return { score, passed: score >= l.passMark, answers: given, wrong };
 }
 
-/** MSAP-T-PH-00012-27: training, committee, the enrolment's own number, year. */
-export const courseCertificateNumber = (enrolmentId: number, committee: string | null, year: number): string => `MSAP-T-${committee ? committee.slice(3) : "GEN"}-${String(enrolmentId).padStart(5, "0")}-${String(year % 100).padStart(2, "0")}`;
+/** MSAP-T-PH-00012-27: training, the course's short code or else its committee, the enrolment's own number, year. */
+export const courseCertificateNumber = (enrolmentId: number, course: { code: string; committee: string | null }, year: number): string => `MSAP-T-${course.code || course.committee?.slice(3) || "GEN"}-${String(enrolmentId).padStart(5, "0")}-${String(year % 100).padStart(2, "0")}`;
 export const courseCertificateRow = (number: string): number | null => {
   const m = /^MSAP-T-[A-Z]{2,5}-(\d{5,10})-\d{2}$/.exec(number.trim().toUpperCase());
   return m ? Number(m[1]) : null;
 };
+
+const light = (hex: string): number => {
+  const [r, g, b] = [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+/** The colour when it can be read on that background, else white or navy. */
+export function readableOn(background: string, wanted?: string): string {
+  const contrast = (c: string) => { const [a, b] = [light(c), light(background)].sort((x, y) => y - x); return (a + 0.05) / (b + 0.05); };
+  return wanted && contrast(wanted) >= 4.5 ? wanted : contrast("#FFFFFF") >= contrast("#12263F") ? "#FFFFFF" : "#12263F";
+}
 
 export function showSeconds(s: number): string {
   const t = Math.max(0, Math.floor(s)), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, sec = String(t % 60).padStart(2, "0");

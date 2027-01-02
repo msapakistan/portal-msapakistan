@@ -3,7 +3,7 @@ import { Award, CheckCircle2, Circle, ClipboardList, ExternalLink, FileText, Lis
 import { toast } from "sonner";
 import type { inferRouterOutputs } from "@trpc/server";
 import { COMMITTEES } from "@shared/activities";
-import { categoryLabel, LESSON_KINDS, showLength, showSeconds, SUBMISSION_FILE_MB, type LessonKind } from "@shared/training";
+import { categoryLabel, LESSON_KINDS, readableOn, type CourseLook, showLength, showSeconds, SUBMISSION_FILE_MB, type LessonKind } from "@shared/training";
 import type { AppRouter } from "../../../../server/routers";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,6 +25,23 @@ export function courseFacts(c: { videos: number; quizzes: number; assignments: n
   return [...some(c.lessons, "lesson", "lessons"), ...(c.seconds ? [`${showLength(c.seconds)} of video`] : []), ...some(c.quizzes, "quiz", "quizzes"), ...some(c.assignments, "assignment", "assignments")];
 }
 export const courseField = (c: { category: string; committee: string | null }) => (c.committee ? `${c.committee}, ${COMMITTEES[c.committee as keyof typeof COMMITTEES]}` : categoryLabel(c.category));
+
+/** The name of a course, in its own colours when it has them. */
+export function CourseHeader({ course: c }: { course: CourseLook & { title: string; category: string; committee: string | null } }) {
+  const b = c.brand, soft = b ? undefined : "text-[#5D7086]";
+  const ink = b ? { color: readableOn(b.primary) } : undefined, accent = b ? { color: readableOn(b.primary, b.accent) } : undefined;
+  return (
+    <header className={b ? "space-y-2 rounded-xl p-6 sm:p-8" : "space-y-1"} style={b ? { background: b.primary, ...ink } : undefined}>
+      <p className={`flex flex-wrap items-center gap-2 text-sm font-semibold ${b ? "" : "text-[#106E5B]"}`} style={accent}>
+        {c.code && b && <span className="rounded px-2 py-0.5 font-extrabold" style={{ background: b.secondary, color: readableOn(b.secondary) }}>{c.code}</span>}{courseField(c)}
+      </p>
+      <h1 className={`break-words font-extrabold tracking-tight ${b ? "text-3xl sm:text-4xl" : "text-2xl text-[#1B355E] sm:text-3xl"}`}>{c.title}</h1>
+      {c.subtitle && <p className={`max-w-[70ch] break-words text-base font-semibold sm:text-lg ${b ? "" : "text-[#2B3F57]"}`}>{c.subtitle}</p>}
+      {c.tagline && <p className={`max-w-[70ch] break-words text-base ${soft ?? ""}`} style={accent}>{c.tagline}</p>}
+      {c.slogan && <p className={`break-words text-sm ${soft ?? ""}`}>{c.slogan}</p>}
+    </header>
+  );
+}
 
 export function Bar({ percent, label }: { percent: number; label: string }) {
   return <div role="progressbar" aria-label={label} aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} className="h-2 w-full overflow-hidden rounded-full bg-[#DDE9E5]"><div className="h-full rounded-full bg-[#138A73] transition-[width]" style={{ width: `${percent}%` }} /></div>;
@@ -62,11 +79,12 @@ export function CourseView({ course, lessonId, onPick, preview = false }: { cour
 }
 
 export function Outline({ course, current, onPick }: { course: Pick<CourseData, "modules" | "joined">; current?: string; onPick?: (id: string) => void }) {
+  const length = (m: CourseData["modules"][number]) => m.lessons.reduce((t, l) => t + l.seconds, 0);
   return (
     <ol>
       {course.modules.map((m, n) => (
         <li key={m.id} className="border-b border-[#E7EFEC] last:border-0">
-          <h3 className="break-words px-4 pb-1 pt-4 text-sm font-bold text-[#1B355E]">{n + 1}. {m.title}</h3>
+          <h3 className="break-words px-4 pb-1 pt-4 text-sm font-bold text-[#1B355E]">{n + 1}. {m.title}{length(m) > 0 && <span className="block text-xs font-normal text-[#5D7086]">{showLength(length(m))} of video</span>}</h3>
           <ol className="pb-2">
             {m.lessons.map((l) => {
               const Icon = onPick && !l.open ? Lock : KIND_ICON[l.kind];

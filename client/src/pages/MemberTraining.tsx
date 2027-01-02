@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Award, GraduationCap, Search } from "lucide-react";
 import { Link } from "wouter";
 import type { inferRouterOutputs } from "@trpc/server";
-import { categoryLabel } from "@shared/training";
+import { categoryLabel, readableOn } from "@shared/training";
 import type { AppRouter } from "../../../server/routers";
 import { PageHeader } from "@/components/PageHeader";
 import { Bar, courseFacts, courseField } from "@/components/training/CourseView";
@@ -16,7 +16,7 @@ export default function MemberTraining() {
   const query = trpc.training.list.useQuery(undefined, { retry: false });
   const [text, setText] = useState(""), [category, setCategory] = useState("");
   const all = query.data ?? [];
-  const shown = all.filter((c) => (!category || c.category === category) && `${c.title} ${c.tagline} ${c.description} ${courseField(c)}`.toLowerCase().includes(text.trim().toLowerCase()));
+  const shown = all.filter((c) => (!category || c.category === category) && `${c.title} ${c.subtitle} ${c.tagline} ${c.description} ${courseField(c)}`.toLowerCase().includes(text.trim().toLowerCase()));
   const groups = [
     { label: "Continue learning", list: shown.filter((c) => c.joined && !c.completedAt) },
     { label: "Courses you can take", list: shown.filter((c) => !c.joined) },
@@ -48,8 +48,10 @@ export default function MemberTraining() {
 function CourseCard({ course: c }: { course: Item }) {
   return (
     <li className="relative flex flex-col rounded-xl border border-[#D9E4E1] bg-white p-5 transition-colors focus-within:border-[#138A73] hover:border-[#138A73]">
+      {c.brand && <div className="-mx-5 -mt-5 mb-4 flex h-20 items-end justify-between rounded-t-[0.7rem] px-5 pb-3 text-sm font-bold" style={{ background: c.brand.primary, color: readableOn(c.brand.primary, c.brand.accent) }}><span className="min-w-0 truncate">{c.slogan}</span>{c.code && <span className="ml-3 rounded px-2 py-0.5 font-extrabold" style={{ background: c.brand.secondary, color: readableOn(c.brand.secondary) }}>{c.code}</span>}</div>}
       <p className="text-xs font-semibold text-[#106E5B]">{courseField(c)}</p>
       <h3 className="mt-1 break-words text-lg font-bold leading-snug text-[#1B355E]"><Link href={`/training/${c.id}`} className="after:absolute after:inset-0 focus-visible:outline-none">{c.title}</Link></h3>
+      {c.subtitle && <p className="mt-1 break-words text-sm text-[#2B3F57]">{c.subtitle}</p>}
       {c.tagline && <p className="mt-1 break-words text-sm font-medium text-[#2B3F57]">{c.tagline}</p>}
       {c.description && <p className="mt-1.5 line-clamp-3 break-words text-sm text-[#5D7086]">{c.description}</p>}
       <div className="mt-auto space-y-3 pt-5">

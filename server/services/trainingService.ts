@@ -11,7 +11,7 @@ import { desc, eq, inArray, like, sql } from "drizzle-orm";
 import { COMMITTEES } from "@shared/activities";
 import { signersOf } from "@shared/certificates";
 import {
-  courseCertificateNumber, courseCertificateRow, lessonsOf, progressOf, showLength, videoSeconds,
+  courseCertificateNumber, courseCertificateRow, courseLook, type CourseLook, lessonsOf, progressOf, showLength, videoSeconds,
   type CourseCertificate, type CourseInput, type CourseModule, type LearnerRecord,
 } from "@shared/training";
 import { portalSnapshots } from "../../drizzle/schema";
@@ -33,17 +33,17 @@ export function resetTrainingForTests(): void {
 }
 
 type Row = typeof trainingCourses.$inferSelect;
-type Content = Pick<CourseInput, "tagline" | "committee" | "ordered" | "certificate" | "modules">;
+type Content = CourseLook & Pick<CourseInput, "committee" | "ordered" | "certificate" | "modules">;
 const fromRow = (r: Row): Course => {
   const m = (r.metadata && typeof r.metadata === "object" ? r.metadata : {}) as Partial<Content>;
   return {
     id: r.id, title: r.title, description: r.description ?? "", category: r.category ?? "general", status: r.status ?? "draft", seats: r.maxEnrollments, createdAt: r.createdAt, updatedAt: r.updatedAt,
-    tagline: m.tagline ?? "", committee: m.committee ?? null, ordered: m.ordered ?? true, certificate: m.certificate ?? true, modules: (m.modules as CourseModule[] | undefined) ?? [],
+    ...courseLook.parse(m), committee: m.committee ?? null, ordered: m.ordered ?? true, certificate: m.certificate ?? true, modules: (m.modules as CourseModule[] | undefined) ?? [],
   };
 };
 const toRow = (c: CourseInput) => ({
   title: c.title, description: c.description, category: c.category, status: c.status, maxEnrollments: c.seats, duration: Math.round(videoSeconds(c) / 60) || null,
-  metadata: { tagline: c.tagline, committee: c.committee, ordered: c.ordered, certificate: c.certificate, modules: c.modules } satisfies Content,
+  metadata: { ...courseLook.parse(c), committee: c.committee, ordered: c.ordered, certificate: c.certificate, modules: c.modules } satisfies Content,
 });
 
 /** Newest first. */
@@ -162,7 +162,7 @@ function newCertificate(course: Course, r: LearnerRecord): CourseCertificate | n
   const name = accounts.findUserById(r.userId)?.name?.trim(), at = new Date(r.completedAt!);
   if (!name || !certificateReady(at)) return null;
   return {
-    number: courseCertificateNumber(r.enrolmentId, course.committee, at.getUTCFullYear()), token: randomBytes(18).toString("base64url"),
+    number: courseCertificateNumber(r.enrolmentId, course, at.getUTCFullYear()), token: randomBytes(18).toString("base64url"),
     name, course: course.title, length: videoSeconds(course), issuedAt: new Date().toISOString(), cancelledAt: null,
   };
 }
@@ -176,7 +176,7 @@ export async function drawCourseCertificate(course: Course, completedAt: string,
     name: c.name, wording: { line: "of completion", opening: "For successfully completing" }, committee: course.committee, issuedOn: new Date(c.issuedAt),
     sentence: [
       plain("For successfully completing "), bold(`\u201c${c.course},\u201d`),
-      plain(` an online ${course.committee ? `${COMMITTEES[course.committee]} ` : ""}course${c.length >= 60 ? ` with ${showLength(c.length)} of video lessons` : ""} by `), bold("MSA-Pakistan"), plain(`, on ${day(completedAt)}.`),
+      plain(` an online ${course.committee ? `${COMMITTEES[course.committee]} ` : ""}course${c.length >= 60 ? ` with ${showLength(c.length)} of video lessons` : ""} by `), bold("MSA-Pakistan"), ...(course.councils ? [plain(" with "), bold(course.councils)] : []), plain(`, on ${day(completedAt)}.`),
     ],
     signatories: design ? await signatoriesToDraw(signersOf(design, false)) : [], background: design ? await backgroundToDraw(design) : null,
   });
