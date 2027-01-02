@@ -54,6 +54,7 @@ const CouncilWork = lazy(() => import("./pages/CouncilWork"));
 const AdminModules = lazy(() => import("./pages/AdminModules"));
 const AdminCertificateDesign = lazy(() => import("./pages/AdminCertificateDesign"));
 const AdminCertificates = lazy(() => import("./pages/AdminCertificates"));
+const MyInterviews = lazy(() => import("./pages/MyInterviews"));
 const AdminOpportunities = lazy(() => import("./pages/AdminOpportunities"));
 const AdminActivities = lazy(() => import("./pages/AdminActivities"));
 const AdminEvents = lazy(() => import("./pages/AdminEvents"));
@@ -458,6 +459,11 @@ function Router() {
       <Route path={"/admin/registry"}>
         <OfficialLayout>
           <AdminRegistry />
+        </OfficialLayout>
+      </Route>
+      <Route path={"/admin/interviews"}>
+        <OfficialLayout>
+          <MyInterviews />
         </OfficialLayout>
       </Route>
       <Route path={"/admin/opportunities"}>

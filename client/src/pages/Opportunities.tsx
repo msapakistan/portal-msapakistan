@@ -20,7 +20,7 @@ type Data = inferRouterOutputs<AppRouter>["opportunity"]["list"];
 type Item = Data["opportunities"][number];
 const primary = "bg-[#138A73] text-white hover:bg-[#106E5B]";
 export const APPLICATION_TONE: Record<ApplicationStatus, string> = {
-  submitted: "bg-sky-100 text-sky-900", review: "bg-amber-100 text-amber-900", interview: "bg-violet-100 text-violet-900", noshow: "bg-orange-100 text-orange-900", accepted: "bg-emerald-100 text-emerald-900", rejected: "bg-slate-200 text-slate-800", withdrawn: "bg-slate-100 text-slate-700",
+  submitted: "bg-sky-100 text-sky-900", review: "bg-amber-100 text-amber-900", clarify: "bg-orange-100 text-orange-900", withheld: "bg-amber-100 text-amber-900", interview: "bg-violet-100 text-violet-900", noshow: "bg-orange-100 text-orange-900", accepted: "bg-emerald-100 text-emerald-900", rejected: "bg-slate-200 text-slate-800", withdrawn: "bg-slate-100 text-slate-700",
 };
 export const lastDay = (o: { deadline: string | null }) => (o.deadline ? `Apply by ${showPartialDate(o.deadline)}` : "No last day");
 export const showInterview = (i: { on: string; time: string }) => `${showPartialDate(i.on)} at ${i.time}, Pakistan time`;
@@ -81,7 +81,8 @@ function Details({ item: o, cvs, onClose }: { item: Item; cvs: Data["cvs"]; onCl
   const [text, setText] = useState("");
   const [cvId, setCvId] = useState<number | null>(cvs[0]?.id ?? null);
   const [posts, setPosts] = useState<[CouncilPost | "", CouncilPost | ""]>(["", ""]);
-  const [sure, setSure] = useState(false);
+  const [sure, setSure] = useState(false), [answer, setAnswer] = useState("");
+  const [ref, setRef] = useState({ name: "", email: "", relation: "" }), withRef = o.type === "council" || o.type === "position";
   const council = o.type === "council", full = council && !o.posts.length;
   const choice = (n: 0 | 1, label: string) => (
     <div className="space-y-1"><Label htmlFor={`op-post${n}`}>{label}</Label>
@@ -93,6 +94,7 @@ function Details({ item: o, cvs, onClose }: { item: Item; cvs: Data["cvs"]; onCl
   const onError = (e: { message: string }) => toast.error(e.message);
   const apply = trpc.opportunity.submit.useMutation({ onSuccess: done("Your application was sent."), onError });
   const withdraw = trpc.opportunity.withdraw.useMutation({ onSuccess: done("Your application was taken back."), onError });
+  const reply = trpc.opportunity.reply.useMutation({ onSuccess: done("Your answer was sent."), onError });
   const a = applied(o) ? o.application! : null;
   const points = o.requirements.split("\n").map((l) => l.trim()).filter(Boolean);
   return (
@@ -109,24 +111,38 @@ function Details({ item: o, cvs, onClose }: { item: Item; cvs: Data["cvs"]; onCl
               {a.posts.length > 0 && <p className="break-words"><strong>{a.post ? "Your position:" : "Applied for:"}</strong> {a.post ? COUNCIL_POSTS[a.post] : showPosts(a.posts)}</p>}
               {a.interview && <p><strong>Interview:</strong> {showInterview(a.interview)}{a.interview.link && <>. <a href={a.interview.link} target="_blank" rel="noopener noreferrer" className="font-semibold text-[#106E5B] underline">Join the interview</a></>}</p>}
               {a.note && <p className="whitespace-pre-line"><strong>Note from the National Office:</strong> {a.note}</p>}
+              {a.status === "clarify" && (
+                <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); reply.mutate({ id: a.id, text: answer }); }}>
+                  <Label htmlFor="op-reply">Your answer</Label><Textarea id="op-reply" rows={4} required minLength={5} maxLength={3000} value={answer} onChange={(e) => setAnswer(e.target.value)} />
+                  <Button type="submit" size="sm" className={primary} disabled={reply.isPending}>{reply.isPending ? "Sending…" : "Send my answer"}</Button>
+                </form>
+              )}
+              {a.reply && <p className="whitespace-pre-line break-words"><strong>Your answer:</strong> {a.reply.text}</p>}
               <p className="whitespace-pre-line break-words text-[#5D7086]">{a.text}</p>
+              {a.reference && <p className="break-words text-[#5D7086]">Reference: {a.reference}</p>}
               {isWaiting(a.status) && <Button size="sm" variant="ghost" className="text-red-700" disabled={withdraw.isPending} onClick={() => (sure ? withdraw.mutate({ id: a.id }) : setSure(true))}>{sure ? "Take it back?" : "Take back my application"}</Button>}
             </div>
           ) : o.open && full ? <p className="border-t border-[#E7EFEC] pt-4 text-[#5D7086]">Every position in your council is filled for this term.</p> : o.open && (
             <form className="space-y-4 border-t border-[#E7EFEC] pt-4" onSubmit={(e) => {
               e.preventDefault();
-              const input = applicationInput.safeParse({ opportunityId: o.id, text, cvId, posts: council ? posts.filter(Boolean) : [] });
+              const input = applicationInput.safeParse({ opportunityId: o.id, text, cvId, posts: council ? posts.filter(Boolean) : [], reference: withRef && Object.values(ref).some((v) => v.trim()) ? ref : null });
               if (!input.success) return void toast.error(input.error.issues[0].message);
               apply.mutate(input.data);
             }}>
               {council && <details><summary className="cursor-pointer font-semibold text-[#106E5B]">What each position does</summary><dl className="space-y-2 pt-2">{o.posts.map((p) => <div key={p}><dt className="font-semibold">{COUNCIL_POSTS[p]}</dt><dd className="text-[#5D7086]">{POST_DUTIES[p]}</dd></div>)}</dl></details>}
               {council && <div className="grid gap-4 sm:grid-cols-2">{choice(0, "Position, first choice")}{choice(1, "Second choice (optional)")}</div>}
               <div className="space-y-1"><Label htmlFor="op-text">Why are you applying?</Label><Textarea id="op-text" rows={6} maxLength={3000} value={text} onChange={(e) => setText(e.target.value)} placeholder="Your motivation, and what you have done that fits" /></div>
+              {withRef && (
+                <fieldset className="space-y-2"><legend className="font-semibold">Reference (optional)</legend>
+                  <p className="text-xs text-[#5D7086]">A teacher or an official who knows your work. Ask them first: the National Office may email them about you.</p>
+                  <div className="grid gap-3 sm:grid-cols-3">{([["name", "Name", "text"], ["email", "Email", "email"], ["relation", "How they know you", "text"]] as const).map(([k, l, t]) => <div key={k} className="space-y-1"><Label htmlFor={`op-ref-${k}`}>{l}</Label><Input id={`op-ref-${k}`} type={t} maxLength={k === "name" ? 120 : 200} value={ref[k]} onChange={(e) => setRef({ ...ref, [k]: e.target.value })} /></div>)}</div>
+                </fieldset>
+              )}
               <div className="space-y-1"><Label htmlFor="op-cv">CV{o.cvNeeded ? "" : " (optional)"}</Label>
                 {cvs.length > 0
                   ? <select id="op-cv" className="h-9 w-full rounded-md border border-input bg-white px-2 text-sm" value={cvId ?? ""} onChange={(e) => setCvId(Number(e.target.value) || null)}>{!o.cvNeeded && <option value="">Without a CV</option>}{cvs.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
                   : <p className="text-[#5D7086]">You have no CV yet. <Link href="/cv-maker" className="font-semibold text-[#106E5B] underline">Make one in the CV Builder</Link>.</p>}
-                <p className="text-xs text-[#5D7086]">The officials who decide see your name, contact details, membership and this CV.{council && " Your LC President or Coordinator sees your name, choices and answer, and says whether the council supports you."}</p></div>
+                <p className="text-xs text-[#5D7086]">The officials who decide see your name, contact details, membership and this CV. The official who interviews you sees the same without your contact details.{council && " Your LC President or Coordinator sees your name, choices and answer, and says whether the council supports you."}</p></div>
               <Button type="submit" className={primary} disabled={apply.isPending || (o.cvNeeded && !cvId)}>{apply.isPending ? "Sending…" : "Send application"}</Button>
             </form>
           )}

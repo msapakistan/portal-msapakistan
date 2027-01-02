@@ -197,7 +197,7 @@ export async function queueEmail(
 /** Alias for backward compatibility. */
 export const processPendingEmails = processEmailQueue;
 
-const AUTOMATIC_TYPES = ["MEMBERSHIP_SUSPEND", "MEMBERSHIP_TERMINATE", "MEMBERSHIP_REINSTATE"];
+const AUTOMATIC_TYPES = ["MEMBERSHIP_SUSPEND", "MEMBERSHIP_TERMINATE", "MEMBERSHIP_REINSTATE", "OFFICE_REMINDER"];
 
 export async function processEmailQueue(): Promise<void> {
   const db = getDb();
@@ -706,6 +706,18 @@ export async function queueMemberNoticeEmail(params: {
     emailType: "MEMBER_NOTICE",
     htmlBody: await wrapEmail("Member Notice", content),
   });
+}
+
+/** Queue a reminder to an official. "OFFICE_REMINDER" is sent by the portal itself; "VACANCY_REMINDER" was asked for by someone. */
+export async function queueOfficeEmail(m: { type: "OFFICE_REMINDER" | "VACANCY_REMINDER"; to: string; name: string; title: string; body: string; url: string }): Promise<number | null> {
+  const p = (text: string) => `<p style="margin:0 0 16px;color:#475569;font-size:14px;line-height:1.7;">${text}</p>`;
+  const content = `
+    <h2 style="margin:0 0 16px;color:#122840;font-size:20px;line-height:1.4;">${escapeHtml(m.title)}</h2>
+    ${p(`Dear ${escapeHtml(m.name)},`)}
+    ${p(escapeHtml(m.body).replace(/\r?\n/g, "<br>"))}
+    <a href="${safeLink(m.url)}" style="display:inline-block;background:#16a34a;color:#ffffff;text-decoration:none;font-size:15px;font-weight:600;padding:14px 28px;border-radius:10px;">Open the portal</a>
+  `;
+  return queueEmail({ recipientEmail: m.to, subject: `[${await getOrgName()}] ${m.title.replace(/[\r\n]+/g, " ")}`, emailType: m.type, htmlBody: await wrapEmail("Recruitment", content) });
 }
 
 /** Queue the email that carries a certificate's link. Returns null when it could not be queued. */

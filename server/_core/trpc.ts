@@ -137,6 +137,7 @@ const MODULE_PROCEDURE_PREFIXES: Record<string, string> = {
   "admin.analytics": "settings",
   "admin.institutions": "members",
   "admin.councilMembers": "members", // a council board sees only its own members
+  "admin.interviews": "recruitment", // a national official sees only the interviews given to them
   "admin.councilApplications": "recruitment", // an LC President or Coordinator sees only the own council's applicants
   "admin.editRequests": "members",
 };

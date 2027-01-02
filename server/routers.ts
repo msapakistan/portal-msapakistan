@@ -48,7 +48,7 @@ import { registryRouter } from "./registryRouter";
 import { certificateRouter } from "./activityCertificatesRouter";
 import { adminMemberRecordRouter, myRecordRouter } from "./memberRecordRouter";
 import { adminTrainingRouter, trainingRouter } from "./trainingRouter";
-import { adminOpportunityRouter, councilApplicationsRouter, opportunityRouter } from "./opportunityRouter";
+import { adminOpportunityRouter, councilApplicationsRouter, interviewsRouter, opportunityRouter } from "./opportunityRouter";
 import { cvRouter } from "./cvRouter";
 import { adminEditRequestsRouter, councilMembersRouter, memberEditRequestsRouter, mySeatRouter } from "./councilMembersRouter";
 import { adminActivitiesRouter } from "./adminActivitiesRouter";
@@ -2441,6 +2441,7 @@ export const appRouter = router({
     attention: attentionRouter,
     opportunities: adminOpportunityRouter,
     councilApplications: councilApplicationsRouter,
+    interviews: interviewsRouter,
 
     // Safeguarding reports: VPI and SupCo receive, COCC investigates, SupCo judges.
     safeguarding: safeguardingCasesRouter,

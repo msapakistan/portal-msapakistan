@@ -17,12 +17,13 @@ import { reportsWaiting } from "./reportRouter";
 import { workWaiting } from "./councilWorkRouter";
 import { fundingWaiting } from "./fundingRouter";
 import { waitingFor } from "./services/registryService";
-import { councilApplications, listOpportunities, waitingApplications } from "./services/opportunityService";
+import { councilRecruitment, interviewsToScore } from "./opportunityRouter";
+import { listOpportunities, waitingApplications } from "./services/opportunityService";
 import { isModuleEnabled } from "./config/modulePermissionService";
 import { canStartEdit, isCouncilBoard } from "@shared/councilAccess";
 import { isNationalOfficial } from "@shared/councilProfile";
 import { pakistanDay } from "@shared/letterTerms";
-import { acceptsApplications, isWaiting } from "@shared/opportunities";
+import { acceptsApplications } from "@shared/opportunities";
 import { letterTermFor } from "./services/letterDesignService";
 import { councilFor, councilTest, listCouncils } from "./services/localCouncilService";
 import { requestsWhere } from "./services/memberEditRequestService";
@@ -127,12 +128,14 @@ export const attentionRouter = router({
       const s = safeguarding.reportStats(sgActor);
       add({ key: "safeguarding", label: "COCC investigations", count: s.withCocc, detail: "Reports transferred to the committee", path: "/admin/safeguarding" });
     }
+    if (isModuleEnabled("recruitment")) add({ key: "interviews", label: "Interviews to score", count: interviewsToScore(user.id), detail: "Give your scores so that the decision can be made", path: "/admin/interviews" });
     if (isModuleEnabled("recruitment") && canStartEdit(user)) {
-      const own = councilFor(user.localCouncil);
-      add({ key: "endorsements", label: "Applicants to endorse", count: own ? councilApplications(own.institute).filter((a) => isWaiting(a.status) && !a.endorsement).length : 0, detail: "Members of your council who applied for a position", path: "/admin/council-members?tab=applicants" });
+      const own = councilFor(user.localCouncil), r = own ? councilRecruitment(own.institute, user) : { free: 0, endorse: 0 };
+      add({ key: "vacancies", label: "Free positions in your council", count: r.free, detail: "Ask members to apply under Opportunities", path: "/admin/council-members?tab=applicants" });
+      add({ key: "endorsements", label: "Applicants to endorse", count: r.endorse, detail: "Members of your council who applied for a position", path: "/admin/council-members?tab=applicants" });
     }
     if (isModuleEnabled("recruitment") && userCanUseModule(user, "recruitment")) {
-      add({ key: "opportunities", label: "Applications for opportunities", count: waitingApplications(), detail: "New applications to read", path: "/admin/opportunities" });
+      add({ key: "opportunities", label: "Applications for opportunities", count: waitingApplications(), detail: "New applications and answers to read", path: "/admin/opportunities" });
     }
     if (userCanUseModule(user, "finance")) {
       const t = assets.travelStats();

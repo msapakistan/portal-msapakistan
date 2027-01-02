@@ -69,6 +69,7 @@ export const OFFICIAL_MENU: MenuGroup[] = [
       { module: null, label: "Work and Toolkit", description: "What your council has to do and by when, your college's papers, and your work book, letters, forms, sheets and slides", path: "/admin/council-work", icon: ListChecks, show: isCouncilBoard },
       { module: null, label: "Council Work", description: "What each council still has to do, and the toolkits for LC Presidents and Coordinators", path: "/admin/council-work", icon: ListChecks, show: isNationalOfficial },
       { module: "recruitment", label: "Opportunities", description: "Open positions and opportunities, and their applications", path: "/admin/opportunities", icon: Briefcase },
+      { module: null, available: "recruitment", label: "My Interviews", description: "Applicants you were asked to interview, and your scores", path: "/admin/interviews", icon: MessageSquare, show: isNationalOfficial },
       { module: null, label: "Resignations and Removals", description: "Resign, ask for a removal, and decide the cases waiting for you", path: "/admin/departures", icon: UserMinus },
       { module: "officials", label: "Official Accounts", description: "Add officials and give them access", path: "/admin/officials", icon: UserCog },
     ],

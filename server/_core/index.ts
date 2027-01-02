@@ -48,6 +48,7 @@ import {
 } from "../services/emailService";
 import { sendNextInvitations } from "../services/memberInvitationService";
 import { settle } from "../departureRouter";
+import { sendRecruitmentMessages } from "../services/recruitmentMessages";
 import { sendNextNoticeEmails } from "../services/memberNoticeService";
 
 /**
@@ -62,6 +63,8 @@ function startEmailQueueProcessor() {
     running = true;
     try {
       settle();
+      // A problem here must not hold back the other emails.
+      try { sendRecruitmentMessages(); } catch (error) { log.error({ err: error }, "Recruitment messages error"); }
       await sendNextInvitations();
       await sendNextNoticeEmails();
       await processPendingEmails();
