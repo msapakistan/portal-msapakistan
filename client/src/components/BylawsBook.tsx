@@ -1,9 +1,9 @@
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { Download, History, PenLine, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { inferRouterOutputs } from "@trpc/server";
 import maze from "@/assets/msap/motion-and-debate-maze.png";
-import { BOOKS, carried, CLAUSE_PICTURES, compare, KIND_DONE, KINDS, maySuspend, nextPlace, PROPOSERS, proposalInput, under, type Book, type Kind } from "@shared/bylaws";
+import { BOOKS, carried, CLAUSE_PICTURES, compare, KIND_DONE, KINDS, levelsOf, maySuspend, nextPlace, PROPOSERS, proposalInput, readClause, readRow, TABLES, under, type Book, type Kind, type Level } from "@shared/bylaws";
 import { showPartialDate } from "@shared/councilProfile";
 import type { AppRouter } from "../../../server/routers";
 import { Field, primary, selectClass } from "@/components/registry/parts";
@@ -23,6 +23,26 @@ const STATE = { asked: ["Waiting for the other council", "bg-sky-100 text-sky-90
 const chapterOf = (c: Pick<Clause, "book" | "no">) => `${c.book}${c.no.split(".")[0]}`;
 const sentence = (s: string) => (s === s.toUpperCase() && !/^\W*$/.test(s) ? s.charAt(0) + s.slice(1).toLowerCase().replace(/\b(nga|ebtos)\b/g, (w) => w === "nga" ? "NGA" : "EBTOs") : s);
 
+/** Size and weight by level: number, then text. */
+const LOOK: Record<Level, [string, string]> = {
+  article: ["text-xl font-extrabold sm:text-2xl", "text-xl font-extrabold sm:text-2xl"],
+  section: ["text-base font-bold text-[#106E5B] sm:text-lg", "text-base font-bold sm:text-lg"],
+  subsection: ["text-[15px] font-semibold text-[#106E5B]", "text-[15px] font-semibold"],
+  text: ["pt-px text-sm font-semibold text-[#106E5B]", "text-[15px] leading-relaxed text-[#23344E]"],
+};
+function ClauseText({ c, level }: { c: Clause; level: Level }) {
+  const Title = level === "article" ? "h2" : level === "section" ? "h3" : "h4";
+  const row = readRow(c);
+  if (row) return <div className="grid gap-x-4 gap-y-1 text-[15px] leading-relaxed text-[#23344E] sm:grid-cols-[minmax(0,1fr)_9.75rem_9.75rem]">
+    <div className={`min-w-0 break-words ${!row.cells && !row.rest.length ? "sm:col-span-3" : "font-medium text-[#1B355E]"}`}>{row.title}{row.cells && row.rest.map((r, i) => <p key={i} className={`font-normal ${soft}`}>{r}</p>)}</div>
+    {row.cells ? row.cells.map((v, i) => <div key={i} className={v ? "" : "hidden sm:block"}><span className={`mr-1.5 sm:sr-only ${soft}`}>{TABLES[row.table].columns[i]}:</span>{v}</div>) : row.rest.length > 0 && <div className="sm:col-span-2">{row.rest.map((r, i) => <p key={i}>{r}</p>)}</div>}
+  </div>;
+  if (level !== "text") return <Title className={`break-words ${LOOK[level][1]}`}>{level === "article" ? sentence(c.text) : c.text.replace(/\s*:\s*$/, "")}</Title>;
+  return <div className={`space-y-1 break-words ${LOOK.text[1]}`}>{readClause(c.text).map((l, i) => l.label
+    ? <div key={i} className={`flex gap-2 ${l.depth ? "pl-7" : ""}`}><span className={`shrink-0 ${l.kind === "term" ? "w-20 font-semibold text-[#1B355E]" : "min-w-6 font-medium text-[#106E5B]"}`}>{l.label}</span><span className="min-w-0">{l.text}</span></div>
+    : <p key={i} className={l.kind === "lead" ? "font-semibold text-[#1B355E]" : ""}>{l.text}</p>)}</div>;
+}
+
 const useAct = () => {
   const utils = trpc.useUtils();
   return (words: string | ((r: never) => string), then?: () => void) => ({ onSuccess: (r: unknown) => { toast.success(typeof words === "string" ? words : words(r as never)); void utils.bylaws.invalidate(); then?.(); }, onError: (e: { message: string }) => { toast.error(e.message); } });
@@ -34,6 +54,7 @@ export function BylawsBook() {
   const [tab, setTab] = useState<Book | "changes">(() => (new URLSearchParams(window.location.search).get("tab") === "changes" ? "changes" : "B")), [chapter, setChapter] = useState("B1"), [text, setText] = useState(""), [edit, setEdit] = useState<{ clause: Clause; kind: Kind; no?: string } | null>(null), [past, setPast] = useState<Clause | null>(null), [busy, setBusy] = useState(false);
   const d = query.data;
   const chapters = useMemo(() => (d?.clauses ?? []).filter((c) => !c.no.includes(".")), [d]);
+  const levels = useMemo(() => levelsOf(d?.clauses ?? []), [d]);
   if (query.error) return <p role="alert" className="text-sm text-red-700">{query.error.message}</p>;
   if (!d) return <div className="h-96 animate-pulse rounded-xl bg-white" />;
   const find = text.trim().toLowerCase(), asNumber = /^§?\s*[\d.]+$/.test(find) ? find.replace(/[§\s]/g, "").replace(/\.$/, "") : null;
@@ -45,24 +66,27 @@ export function BylawsBook() {
   const pdf = async () => { setBusy(true); try { await openDataUrl(() => utils.bylaws.pdf.fetch({ on }, { staleTime: 0 })); } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); } };
   const at = tab === "changes" ? undefined : chapters.find((c) => c.id === chapter);
   const add = (parent: string | null) => { const place = tab === "changes" ? null : nextPlace(d.clauses, tab, parent); if (place) setEdit({ clause: place.after, kind: "add", no: place.no }); };
-  const line = (c: Clause) => {
-    const heading = !c.no.includes("."), changed = d.changes.filter((x) => x.clause === c.id && x.kind !== "add" && x.state === "passed" || (x.kind === "add" && c.id === `n${x.id}`)), paused = d.suspended.find((s) => s.clause === c.id);
-    return (
-      <li key={c.id} className="group flex flex-wrap gap-x-4 gap-y-1 px-4 py-3 sm:flex-nowrap sm:px-5">
-        <span className={`w-16 shrink-0 tabular-nums ${heading ? "text-lg font-extrabold" : "pt-px text-sm font-bold text-[#106E5B]"}`}>{c.no}</span>
+  const line = (c: Clause, i: number) => {
+    const row = readRow(c), before = i > 0 ? readRow(shown[i - 1]) : null, head = row && before?.table !== row.table ? TABLES[row.table] : null;
+    const level = levels.get(c.id) ?? "text", heading = level === "article", changed = d.changes.filter((x) => x.clause === c.id && x.kind !== "add" && x.state === "passed" || (x.kind === "add" && c.id === `n${x.id}`)), paused = d.suspended.find((s) => s.clause === c.id);
+    const actions = now && (proposes || d.may.council || d.may.correct);
+    return (<Fragment key={c.id}>
+      {head && <li aria-hidden className="hidden gap-x-4 bg-[#E7F4F0] px-5 py-2 font-semibold sm:flex"><span className="w-16 shrink-0">No.</span><div className="grid min-w-0 flex-1 gap-x-4 sm:grid-cols-[minmax(0,1fr)_9.75rem_9.75rem]"><span>{head.first}</span>{head.columns.map((name) => <span key={name}>{name}</span>)}</div>{actions && <span className={proposes ? "w-[8.9rem] shrink-0" : "w-[5.5rem] shrink-0"} />}</li>}
+      <li className={`group flex flex-wrap gap-x-4 gap-y-1 px-4 py-3 sm:flex-nowrap sm:px-5 ${level === "section" ? "bg-[#F3F8F6]" : ""}`}>
+        <span className={`w-16 shrink-0 tabular-nums ${LOOK[level][0]}`}>{c.no}</span>
         <div className="min-w-0 flex-1 basis-full sm:basis-0">
           {hits && <p className={`text-xs ${soft}`}>{BOOKS[c.book]}, {sentence(chapters.find((x) => x.id === chapterOf(c))?.text ?? "")}</p>}
-          <p className={`whitespace-pre-line break-words ${heading ? "text-lg font-extrabold" : "text-[15px] leading-relaxed text-[#23344E]"}`}>{heading ? sentence(c.text) : c.text}</p>
+          <ClauseText c={c} level={level} />
           {CLAUSE_PICTURES[c.id] && PICTURES[CLAUSE_PICTURES[c.id].file] && <a href={PICTURES[CLAUSE_PICTURES[c.id].file]} target="_blank" rel="noreferrer" className="mt-3 block"><img src={PICTURES[CLAUSE_PICTURES[c.id].file]} alt={CLAUSE_PICTURES[c.id].alt} className="h-auto w-full max-w-3xl rounded-lg border border-[#D9E4E1] bg-white" /></a>}
           {(paused || changed.length > 0) && <p className="mt-1.5 flex flex-wrap gap-2 text-xs font-semibold">
             {paused && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-amber-900">Suspended until {showPartialDate(paused.until)}</span>}
             {changed.length > 0 && <button type="button" onClick={() => setPast(c)} className="rounded-full bg-[#E7F4F0] px-2 py-0.5 text-[#106E5B] hover:underline">{changed[0].kind === "add" ? "Added" : "Changed"} {showPartialDate(changed[0].startsOn!)}, see history</button>}
           </p>}
         </div>
-        {now && (proposes || d.may.council || d.may.correct) && <Button size="sm" variant="ghost" className="h-8 shrink-0 text-[#106E5B]" aria-label={`Change ${BOOKS[c.book]} ${c.no}`} onClick={() => setEdit({ clause: c, kind: proposes ? "amend" : d.may.council ? "suspend" : "wording" })}><PenLine className="h-4 w-4" aria-hidden /> Change</Button>}
+        {actions && <Button size="sm" variant="ghost" className="h-8 shrink-0 text-[#106E5B]" aria-label={`Change ${BOOKS[c.book]} ${c.no}`} onClick={() => setEdit({ clause: c, kind: proposes ? "amend" : d.may.council ? "suspend" : "wording" })}><PenLine className="h-4 w-4" aria-hidden /> Change</Button>}
         {now && proposes && <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0 text-red-700" aria-label={`Remove ${BOOKS[c.book]} ${c.no}`} title={heading ? "Remove this article" : "Remove this paragraph"} onClick={() => setEdit({ clause: c, kind: "remove" })}><Trash2 className="h-4 w-4" aria-hidden /></Button>}
       </li>
-    );
+    </Fragment>);
   };
   return (
     <div className="space-y-4 text-sm text-[#1B355E]">

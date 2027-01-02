@@ -77,6 +77,52 @@ export function nextPlace(list: Clause[], book: Book, parent: string | null): { 
   return { after: inside[inside.length - 1], no: `${parent === null ? "" : `${parent}.`}${last + 1}` };
 }
 
+/** What a paragraph is, for its size and weight: an article, a heading over its own paragraphs, or a rule. */
+export type Level = "article" | "section" | "subsection" | "text";
+export function levelsOf(list: Array<Pick<Clause, "id" | "book" | "no" | "text">>): Map<string, Level> {
+  const parents = new Set(list.flatMap((c) => (c.no.includes(".") ? [`${c.book}${c.no.slice(0, c.no.lastIndexOf("."))}`] : [])));
+  return new Map(list.map((c) => {
+    const depth = c.no.split(".").length, title = parents.has(`${c.book}${c.no}`) && c.text.length <= 130 && !/\n|\.\s*$/.test(c.text);
+    return [c.id, depth === 1 ? "article" : !title ? "text" : depth === 2 ? "section" : "subsection"];
+  }));
+}
+/** One line of a paragraph: its title, a list item with its letter or number, or plain text. */
+export type TextLine = { kind: "lead" | "item" | "term" | "plain"; label: string; text: string; depth: 0 | 1 };
+const LABEL = /^(\(?(?:[a-z]|[ivxl]+|\d{1,2})[.)])\s+(?=\S)/, SENTENCE = /\b(will|shall|must|applying|in addition)\b/i, TERM = /^([A-Z][\w-]{1,9})\s*:\s+/;
+export function readClause(text: string): TextLine[] {
+  const lines = text.split("\n").filter((l) => l.trim()), glossary = lines.length > 5 && lines.every((l) => TERM.test(l.trim().replace(LABEL, "")));
+  // The first list of a paragraph is the outer one; a list of the other kind inside it stands further in.
+  let outer: "letter" | "roman" | "number" | null = null, count = 0, inner = false;
+  const mark = (kind: NonNullable<typeof outer>, n: number) => (kind === "letter" ? String.fromCharCode(96 + n) : kind === "number" ? String(n) : roman(n));
+  return lines.map((raw, i) => {
+    const line = raw.trim(), found = line.match(LABEL);
+    if (glossary) { const own = line.replace(LABEL, ""), m = own.match(TERM)!; return { kind: "term", label: m[1], text: own.slice(m[0].length), depth: 0 }; }
+    if (!found) return { kind: i === 0 && lines.length > 1 && line.length <= 110 && !/[.:;,]$/.test(line) && !SENTENCE.test(line) ? "lead" : "plain", label: "", text: line, depth: 0 };
+    const own = found[1].replace(/[().]/g, "");
+    outer ??= /^\d/.test(own) ? "number" : own === "i" ? "roman" : "letter";
+    if (own === mark(outer, count + 1)) { count++; inner = false; }
+    else if (own === (outer === "roman" ? "a" : "i")) inner = true;
+    return { kind: "item", label: found[1], text: line.slice(found[0].length), depth: inner ? 1 : 0 };
+  });
+}
+/** Annexes printed as tables: the first column, then the labels that stand before each value. */
+export const TABLES: Record<string, { first: string; columns: string[]; every: boolean }> = {
+  A1: { first: "Document or report", columns: ["Submission", "Shared"], every: true },
+  A2: { first: "Status", columns: ["Plenary", "Elections"], every: false },
+};
+/** A paragraph as a table row. `cells` is null when its text has none of the columns and runs across them. */
+export type TableRow = { table: string; title: string; cells: string[] | null; rest: string[] };
+export function readRow(c: Pick<Clause, "book" | "no" | "text">): TableRow | null {
+  const [article, ...deeper] = c.no.split("."), table = `${c.book}${article}`, t = TABLES[table];
+  if (!t || deeper.length !== 1) return null;
+  const [title, ...lines] = c.text.split("\n").map((l) => l.trim()).filter(Boolean), left = [...lines];
+  const cells = t.columns.map((name) => { const i = left.findIndex((l) => l.startsWith(`${name}:`)); return i < 0 ? "" : left.splice(i, 1)[0].slice(name.length + 1).trim().replace(/^[a-z]/, (l) => l.toUpperCase()); });
+  const found = cells.some(Boolean);
+  if (!found && !t.every) return null;
+  return { table, title: (title ?? "").replace(/\s*:$/, ""), cells: found ? cells : null, rest: left };
+}
+const roman = (n: number): string => { let out = ""; for (const [v, r] of [[40, "xl"], [10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"]] as const) while (n >= v) { out += r; n -= v; } return out; };
+
 const applies = (c: Change, on: string) => c.state === "passed" && c.kind !== "suspend" && c.adopted !== false && c.startsOn !== null && c.startsOn <= on;
 /** The text as it stands on a day. */
 export function textOn(seed: Clause[], changes: Change[], on: string): Clause[] {

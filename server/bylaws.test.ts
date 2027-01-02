@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { addWorkingDays, compare, nextPlace } from "../shared/bylaws";
+import { levelsOf, readClause, readRow, addWorkingDays, compare, nextPlace } from "../shared/bylaws";
 import { DEFAULT_COUNCILS } from "../shared/localCouncils";
 import type { TrpcContext } from "./_core/context";
 import * as access from "./config/modulePermissionService";
@@ -70,6 +70,23 @@ describe("the constitution and bylaws", () => {
     expect(latestBylaws().filter((c) => c.book === "B").slice(-3).map((c) => [c.no, c.text])).toEqual([["20", "TRAINING"], ["20.1", "First rule."], ["20.2", "Second rule."]]);
     expect(nextPlace(latestBylaws(), "B", "20")).toMatchObject({ no: "20.3", after: { no: "20.2" } });
     await expect(as(boss).propose({ ...base, kind: "add", clause: "B2.1", no: "2.9", paragraphs: ["No."] })).rejects.toThrow("Only a new article");
+  });
+  it("gives each paragraph a level, and list items their place", () => {
+    const levels = levelsOf(latestBylaws());
+    expect(["B8", "B8.1", "B7.7.7", "B8.1.1", "B17.1"].map((id) => levels.get(id))).toEqual(["article", "section", "subsection", "text", "text"]);
+    const read = (t: string) => readClause(t).map((l) => [l.kind, l.label, l.depth]);
+    expect(read("Temporary LC to Permanent LC\ni) One:\na) In\nb) In\nii) Two")).toEqual([["lead", "", 0], ["item", "i)", 0], ["item", "a)", 1], ["item", "b)", 1], ["item", "ii)", 0]]);
+    expect(read(["The list is:", ..."abcdefghij".split("").map((l) => `${l}. Item`)].join("\n")).slice(1).every(([, , depth]) => depth === 0)).toBe(true);
+    // No word may get lost between the text and its lines.
+    for (const c of latestBylaws()) expect((c.id === "A7.1" ? [{ label: "", text: c.text }] : readClause(c.text)).map((l) => l.label + l.text).join("").replace(/[\s:]/g, "")).toBe(c.text.replace(/[\s:]/g, ""));
+  });
+  it("reads the annexes that are tables", () => {
+    const row = (id: string) => readRow(latestBylaws().find((c) => c.id === id)!);
+    expect(row("A1.1")).toMatchObject({ table: "A1", cells: ["3 weeks before NGA", "2 weeks before NGA"], rest: [] });
+    expect(row("A1.3")!.cells).toEqual(["Until 4 weeks after NGA", ""]);
+    expect(row("A2.1")).toMatchObject({ title: "Permanent LC", cells: ["1", "10 (maximum)"] });
+    expect([row("A2.5"), row("B1.1")]).toEqual([null, null]);
+    expect(readRow({ book: "A", no: "1.26", text: "Fee transfer\nBy the 10th of each month" })).toMatchObject({ title: "Fee transfer", cells: null, rest: ["By the 10th of each month"] });
   });
   it("prints the motion and debate maze", async () => {
     expect((await bylawsPdf("2027-08-03")).toString("latin1")).toContain("/Width 2400");
