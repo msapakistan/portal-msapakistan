@@ -1,4 +1,5 @@
 /** Draws an activity certificate: A4 landscape. Coordinates are a 2000 x 1414 grid. The 2025-26 page is here, the committee designs in certificateArt.ts. */
+import { randomBytes } from "node:crypto";
 import fs from "fs";
 import path from "path";
 import PDFDocument from "pdfkit";
@@ -6,6 +7,7 @@ import QRCode from "qrcode";
 import { COMMITTEES } from "@shared/activities";
 import type { CertificateRole, CertificateWording } from "@shared/certificates";
 import { drawCommitteeDesign } from "./certificateArt";
+import { checkAt, microtext, rosette } from "./certificateSecurity";
 import { MSAP_ASSETS_DIR } from "./documentService";
 import { LOGO_BOX, LOGO_PATHS } from "@shared/letterArt";
 
@@ -44,7 +46,9 @@ export type Pen = {
 };
 
 export async function renderCertificatePdf(c: CertificateContent): Promise<Buffer> {
-  const doc = new PDFDocument({ size: PAGE, margin: 0, info: { Title: `Certificate - ${c.name}`, Author: "MSA-Pakistan", Subject: "Activity certificate" } });
+  // Editors refuse to change an issued certificate. Anyone can still open and print it.
+  const locked = c.number ? { pdfVersion: "1.7" as const, ownerPassword: randomBytes(24).toString("hex"), permissions: { printing: "highResolution" as const, modifying: false, copying: true, annotating: false, fillingForms: false, contentAccessibility: true, documentAssembly: false } } : {};
+  const doc = new PDFDocument({ ...locked, size: PAGE, margin: 0, info: { Title: `Certificate - ${c.name}`, Author: "MSA-Pakistan", Subject: "Activity certificate" } });
   const chunks: Buffer[] = [];
   const done = new Promise<Buffer>((resolve, reject) => {
     doc.on("data", (b: Buffer) => chunks.push(b));
@@ -129,13 +133,15 @@ export async function renderCertificatePdf(c: CertificateContent): Promise<Buffe
     });
   };
 
+  const pen: Pen = { doc, c, put, centred, fit, widthOf, fade, logo, qr, sentence, signatures };
   doc.scale(K);
   if (!c.background) {
-    drawCommitteeDesign({ doc, c, put, centred, fit, widthOf, fade, logo, qr, sentence, signatures });
+    drawCommitteeDesign(pen);
     doc.end();
     return done;
   }
   doc.image(c.background, 0, 0, { width: W, height: H });
+  rosette(pen, 1000, 760, 500, LINE);
 
   logo(835, 62, 330);
 
@@ -143,6 +149,7 @@ export async function renderCertificatePdf(c: CertificateContent): Promise<Buffe
   if (c.verifyUrl) {
     qr(40, 122, 150, NAVY);
     put("Scan to verify", 40, 300, "text", 22, NAVY);
+    put(checkAt(pen), 40, 330, "text", 19, NAVY);
   }
 
   centred("Certificate", 1000, 412, "title", 176, NAVY);
@@ -158,6 +165,7 @@ export async function renderCertificatePdf(c: CertificateContent): Promise<Buffe
   const nameSize = fit(c.name, "name", 158, 1240, 60);
   centred(c.name, 1000, 730, "name", nameSize, INK);
   doc.rect(382, 791, 1236, 7).fill(LINE);
+  microtext(pen, 382, 808, 1236, NAVY);
 
   sentence({ x: 1000, y: 852, width: 1690, height: 168, size: 41, centre: true, text: "text", bold: "bold", colour: NAVY });
   signatures({ places: { 1: [1000], 2: [581, 1419], 3: [500, 1000, 1500] }[c.signatories.length] ?? [], width: c.signatories.length === 3 ? 360 : 398, y: 1132, name: "capsBold", nameSize: 42, text: "text", colour: NAVY, nameColour: TEAL, line: LINE, thick: 7, last: 1310 });

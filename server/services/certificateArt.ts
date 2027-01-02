@@ -6,6 +6,7 @@
  */
 import { COMMITTEES } from "@shared/activities";
 import type { Pen } from "./certificatePdf";
+import { checkAt, microtext, rosette, seal } from "./certificateSecurity";
 import { EMBLEM_BOX, LOGO_PATHS } from "@shared/letterArt";
 
 const W = 2000, H = 1414;
@@ -62,6 +63,7 @@ function body(pen: Pen, x: number, top: number, k: Colours) {
   pen.put(c.name, x, top + 140, "name", size, k.deep);
   doc.rect(x, top + 176, 1230, 3).fill(RULE);
   doc.rect(x, top + 174, 170, 7).fill(k.strong);
+  microtext(pen, x, top + 190, 1230, k.strong);
   pen.sentence({ x, y: top + 238, width: 1230, height: 190, size: 36, centre: false, text: "sans", bold: "sansBold", colour: INK });
   const n = Math.min(3, c.signatories.length), width = n === 3 ? 350 : 400, step = n === 3 ? 440 : 560;
   pen.signatures({ places: [0, 1, 2].map((i) => x + width / 2 + i * step), width, y: 1168, name: "sansBold", nameSize: 30, text: "sans", colour: SOFT, nameColour: INK, line: RULE, thick: 3, last: 1340 });
@@ -74,6 +76,7 @@ function coordinator(pen: Pen, { k, short, field }: Look) {
   doc.rect(0, 0, W, H).fill("#FFFFFF");
   doc.rect(P, 0, W - P, H).fill(pen.fade(P, 0, W, H, [0, "#FFFFFF"], [1, "#EEF1F4"]));
   emblem(pen, 1290, 560, 980, 0.05, INK);
+  rosette(pen, 1280, 860, 520, k.bright);
 
   doc.rect(0, 0, P, H).fill(pen.fade(0, 0, P, H, [0, k.strong], [0.55, k.strong], [1, k.deep]));
   doc.save().rect(0, 0, P, H).clip();
@@ -87,6 +90,8 @@ function coordinator(pen: Pen, { k, short, field }: Look) {
   ["MEDICAL", "STUDENTS\u2019", "ASSOCIATION", "OF PAKISTAN"].forEach((t, i) => pen.put(t, 78, 112 + i * 44, "sansBold", 31, "#FFFFFF", 9));
   pen.put("REFERENCE NO.", 78, 334, "sansBold", 20, "#FFFFFF", 5);
   pen.put(number(pen), 78, 372, "sansBold", pen.fit(number(pen), "sansBold", 32, 400, 20), "#FFFFFF");
+  pen.put(checkAt(pen), 78, 406, "sans", 19, "#FFFFFF");
+  seal(pen, 395, 650, 120);
   const name = short ?? "MSAP";
   upright(pen, name, 186, 1330, "sansBold", 132, "#FFFFFF", 2);
   upright(pen, field || "Medical students nationwide", 238, 1330, "sans", 30, "#FFFFFF", 1);
@@ -108,6 +113,7 @@ function organizer(pen: Pen, { k, short, field }: Look) {
   const P = 560, split = 400, x = 690;
   doc.rect(0, 0, W, H).fill("#FFFFFF");
   emblem(pen, 1150, 330, 760, 0.045, INK);
+  rosette(pen, 1290, 760, 520, k.bright);
   doc.rect(0, 0, P, split).fill(pen.fade(0, 0, P, split, [0, k.strong], [1, k.deep]));
   doc.save().rect(0, 0, P, split).clip();
   emblem(pen, 250, 20, 480, 0.12, "#FFFFFF");
@@ -122,6 +128,8 @@ function organizer(pen: Pen, { k, short, field }: Look) {
   pen.put("REFERENCE NO.", 78, 302, "sansBold", 20, "#FFFFFF", 5);
   pen.put(number(pen), 78, 342, "sansBold", pen.fit(number(pen), "sansBold", 32, 410, 20), "#FFFFFF");
 
+  pen.put(checkAt(pen), 78, 374, "sans", 19, "#FFFFFF");
+  seal(pen, 445, 850, 98);
   upright(pen, "CERTIFICATE", 232, 1340, "head", 222, "#FFFFFF", 4);
   const long = pen.widthOf("CERTIFICATE", "head", 222, 4) - 4, line = pen.c.wording.line.toUpperCase();
   // Shorter than the word beside it, which leaves the corner for the code.
@@ -141,6 +149,7 @@ function participant(pen: Pen, { k, short }: Look) {
   // The sheet, its corners cut round where the frame is plain.
   doc.path(`M0 270C0 200 60 150 150 150H1700V600H${W}V1120C${W} 1210 1940 1262 1850 1262H300V964H0Z`).fill("#FFFFFF");
   emblem(pen, 660, 360, 680, 0.045, INK);
+  rosette(pen, 1000, 700, 530, k.bright);
   pattern(pen, k);
 
   pen.put("MEDICAL STUDENTS\u2019 ASSOCIATION OF PAKISTAN", 96, 86, "sansBold", 31, "#FFFFFF", 7);
@@ -148,6 +157,8 @@ function participant(pen: Pen, { k, short }: Look) {
   pen.put(motto, 1890 - pen.widthOf(motto, "sansBold", 36), 1352, "sansBold", 36, "#FFFFFF");
   pen.put("REFERENCE NO.", 150, 232, "sansBold", 20, k.strong, 5);
   pen.put(number(pen), 150, 270, "sansBold", 30, INK);
+  pen.put(checkAt(pen), 150, 300, "sans", 19, SOFT);
+  seal(pen, 300, 490, 128);
 
   pen.logo(840, 170, 320);
   pen.centred("CERTIFICATE", 1000, 476, "head", 172, k.strong, 4);
@@ -157,6 +168,7 @@ function participant(pen: Pen, { k, short }: Look) {
   pen.centred("This certificate is proudly presented to", 1000, 632, "sansBold", 30, INK);
   pen.centred(c.name, 1000, 742, "name", pen.fit(c.name, "name", 132, 1180, 56), k.deep);
   doc.rect(400, 772, 1200, 3).fill(RULE);
+  microtext(pen, 400, 785, 1200, k.strong);
   pen.sentence({ x: 1000, y: 820, width: 1190, height: 134, size: 32, centre: true, text: "sans", bold: "sansBold", colour: INK });
 
   const n = Math.min(3, c.signatories.length);
