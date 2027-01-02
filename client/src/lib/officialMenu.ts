@@ -1,7 +1,7 @@
 /** Every official page once: the side menu and the home page both read this list. Grouped by the work, everyday tasks first. */
 import {
   Accessibility, Award, BarChart3, BookOpen, Bell, Briefcase, Bug, Building, Building2, Calendar, ClipboardCheck, ClipboardList, Cloud, Contact, DollarSign, FilePlus2, FileText, FileTextIcon, Flag, Gavel, GitBranch,
-  GraduationCap, HandCoins, Handshake, IdCard, Languages, Layout, LayoutDashboard, LifeBuoy, ListChecks, Lock, MailCheck, Megaphone, MessageSquare, Package, Plane, Rocket, Scale, ScrollText, Server, Settings, Shield, ShieldCheck, Smartphone,
+  GraduationCap, HandCoins, Handshake, IdCard, Languages, Layout, LayoutDashboard, LifeBuoy, ListChecks, Lock, MailCheck, Megaphone, MessageSquare, Package, Plane, Presentation, Rocket, Scale, ScrollText, Server, Settings, Shield, ShieldCheck, Smartphone,
   Table2, ToggleRight, UserCog, UserMinus, UserPlus, Users, Vote, type LucideIcon,
 } from "lucide-react";
 import { canAccessModule } from "@/_core/access";
@@ -31,8 +31,10 @@ export type MenuGroup = { label: string; items: MenuItem[] };
 const seesElections = (u: MenuUser) => isCouncilBoard(u) || canAccessModule(u as Parameters<typeof canAccessModule>[0], "elections");
 const handlesCases = (u: MenuUser) => hasFullAccess(u) || u?.officialPosition === "supco";
 
+/** For the plenary team only; the server says who that is. */
+export const PLENARY_SLIDES_PAGE = "/admin/plenary-slides";
 /** An Organizing Committee works with the registrations of its assembly only. */
-export const outOfReach = (u: MenuUser, i: MenuItem) => u?.officialPosition === "nga-oc" && !["/official", "/admin/assembly"].includes(i.path);
+export const outOfReach = (u: MenuUser, i: MenuItem) => u?.officialPosition === "nga-oc" && !["/official", "/admin/assembly", PLENARY_SLIDES_PAGE].includes(i.path);
 
 export const OFFICIAL_MENU: MenuGroup[] = [
   {
@@ -106,6 +108,7 @@ export const OFFICIAL_MENU: MenuGroup[] = [
       { module: "nga", label: "CCC Review", path: "/admin/nga/ccc", icon: ShieldCheck },
       { module: "nga", label: "Decisions", path: "/admin/nga/decisions", icon: Gavel },
       { module: "nga", label: "Minutes", path: "/admin/nga/minutes", icon: FileText },
+      { module: null, label: "Plenary Presentation", description: "The slides of the assembly: play them here, change them, and set who in the plenary team has access", path: PLENARY_SLIDES_PAGE, icon: Presentation },
       { module: "plenary", label: "Plenary", description: "Plenary sessions, quorum and resolutions", path: "/admin/plenary", icon: Gavel },
       { module: null, label: "Reports", description: "The reports the bylaws ask for: write yours, read the others, see what is overdue", path: "/admin/reports", icon: FileText },
       { module: null, label: "Title Pages and Publications", description: "Title page, team, messages, disclaimer and back page of our documents", path: "/admin/publications", icon: BookOpen, show: mayEditPublications },

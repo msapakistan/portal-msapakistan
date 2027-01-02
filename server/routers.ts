@@ -1215,6 +1215,7 @@ export const appRouter = router({
   }),
 
   ccc: cccRouter,
+  plenarySlides: plenarySlidesRouter,
 
   plenary: router({
     list: protectedProcedure.input(z.object({ status: z.string().optional(), limit: z.number().optional() }).optional()).query(async ({ input }) => {
@@ -2258,7 +2259,6 @@ export const appRouter = router({
     }),
 
     plenary: router({
-      slides: plenarySlidesRouter,
       /** Whether plenary records can be saved here (they live only in the database). */
       availability: officialModuleProcedure("plenary").query(() => ({ database: Boolean(db.getDb()) })),
       listSessions: officialModuleProcedure("plenary").input(z.object({ status: z.string().optional(), limit: z.number().optional() }).optional()).query(async ({ input }) => {

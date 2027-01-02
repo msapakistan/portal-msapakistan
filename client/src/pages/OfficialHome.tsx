@@ -4,7 +4,7 @@ import { AssemblySeat } from "@/components/AssemblySeat";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { canAccessModule, isOfficialRole, positionLabelOf } from "@/_core/access";
 import { isCouncilBoard } from "@shared/councilAccess";
-import { OFFICIAL_MENU, outOfReach, type MenuItem } from "@/lib/officialMenu";
+import { OFFICIAL_MENU, outOfReach, PLENARY_SLIDES_PAGE, type MenuItem } from "@/lib/officialMenu";
 import { trpc } from "@/lib/trpc";
 import { useEffect } from "react";
 import { AlertTriangle, ChevronRight } from "lucide-react";
@@ -21,6 +21,7 @@ export default function OfficialHome() {
   const isOfficial = Boolean(user && isOfficialRole(user.role));
   const attention = trpc.admin.attention.list.useQuery(undefined, { enabled: isOfficial, retry: false });
   const numbers = trpc.admin.attention.numbers.useQuery(undefined, { enabled: isOfficial, retry: false });
+  const onPlenaryTeam = trpc.plenarySlides.mine.useQuery(undefined, { enabled: isOfficial, retry: false });
 
   useEffect(() => {
     if (!loading && !isOfficial) navigate("/official/login");
@@ -36,7 +37,7 @@ export default function OfficialHome() {
 
   // A module that is still closed leads nowhere, so it has no card.
   const canSee = (card: MenuItem) => Boolean(card.description) && !outOfReach(user, card) &&
-    (card.module === null || (modules.isModuleEnabled(card.module) && canAccessModule(user, card.module))) && (!card.available || modules.isModuleEnabled(card.available)) && (!card.show || card.show(user));
+    (card.module === null || (modules.isModuleEnabled(card.module) && canAccessModule(user, card.module))) && (!card.available || modules.isModuleEnabled(card.available)) && (!card.show || card.show(user)) && (card.path !== PLENARY_SLIDES_PAGE || Boolean(onPlenaryTeam.data));
   const board = isCouncilBoard(user);
   const groups = OFFICIAL_MENU.map((g) => ({ label: g.label, cards: g.items.filter(canSee).map((i) => ({ title: i.label, description: i.description!, path: i.path, icon: i.icon })) })).filter((g) => g.cards.length > 0);
   // Two or fewer cards don't need a heading of their own.

@@ -3,6 +3,7 @@ import { TOOL_GROUPS, TOOL_IDS, toolkitTitle, toolOf, type ToolId } from "@share
 import { COUNCIL_POST_IDS, termKey, type CouncilPost } from "@shared/councilPosts";
 import { COUNCIL_STATUS, showPartialDate } from "@shared/councilProfile";
 import type { Slide } from "@shared/slideDesign";
+import type { SceneShow } from "@shared/slideScene";
 import { putPlaces, toolWords, type Place, type ToolWords } from "@shared/toolkitWords";
 import QRCode from "qrcode";
 import { ENV } from "../_core/env";
@@ -11,7 +12,7 @@ import { deadlines, names, SHEETS, SLIDES, WORD, type ToolContext } from "../dat
 import { bylawsOn } from "./bylawsService";
 import { holdersOf } from "./councilVacancyService";
 import { councilName } from "./localCouncilService";
-import { slidesFile } from "./deckFile";
+import { slidesFile, slidesShow } from "./deckFile";
 import { calendarFile, excelFile, pack, wordFile } from "./officeFiles";
 import { slidePictures } from "./slidePictureService";
 import { filesFor, ownWords, savedWords, uploadedFile } from "./toolkitUploadService";
@@ -37,11 +38,14 @@ function placesOf(r: BookRequest): Record<Place, string> {
     status: c.council?.status ?? COUNCIL_STATUS[r.type], established: c.council?.established ?? "[date]", members: c.council?.members ? String(c.council.members) : "[number]",
   };
 }
-export async function deckOf(title: string, slides: Slide[], foot: string, council?: string): Promise<Buffer> {
+async function picturesFor(slides: Slide[], council?: string) {
   const pictures = new Map(await slidePictures(slides, council));
   if (slides.some((s) => s.picture === "qr")) pictures.set("qr", { type: "png", data: await QRCode.toBuffer(ENV.portalBaseUrl ? `${ENV.portalBaseUrl.replace(/\/+$/, "")}/join` : "https://msapakistan.org", { width: 720, margin: 1, color: { dark: "#14284A" } }) });
-  return slidesFile(title, slides, { pictures, foot });
+  return pictures;
 }
+export const deckOf = async (title: string, slides: Slide[], foot: string, council?: string): Promise<Buffer> => slidesFile(title, slides, { pictures: await picturesFor(slides, council), foot });
+/** The same slides, for the screen of the portal. */
+export const showOf = async (slides: Slide[], foot: string): Promise<SceneShow> => slidesShow(slides, { pictures: await picturesFor(slides), foot });
 /** Changes every text in a file, and nothing else. */
 export const everyText = <T>(v: T, change: (t: string) => string): T => (typeof v === "string" ? change(v) : Array.isArray(v) ? v.map((x) => everyText(x, change)) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, ["kind", "layout", "look", "picture"].includes(k) ? x : everyText(x, change)])) : v) as T;
 

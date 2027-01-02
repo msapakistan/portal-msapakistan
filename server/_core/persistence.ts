@@ -29,6 +29,8 @@ import "../services/bylawsService";
 import "../services/reportService";
 import "../services/councilWorkService";
 import "../services/toolkitUploadService";
+import "../services/slidePictureService";
+import "../services/plenarySlidesService";
 import "../services/fundingService";
 import "../services/activityReportService";
 import "../services/termStoryService";

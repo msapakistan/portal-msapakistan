@@ -64,6 +64,7 @@ const AdminCommunications = lazy(() => import("./pages/AdminCommunications"));
 const MemberActivities = lazy(() => import("./pages/MemberActivities"));
 const MemberEvents = lazy(() => import("./pages/MemberEvents"));
 const Elections = lazy(() => import("./pages/Elections"));
+const PlenaryPresentation = lazy(() => import("./pages/PlenaryPresentation"));
 const MemberFinance = lazy(() => import("./pages/MemberFinance"));
 const MemberCommunications = lazy(() => import("./pages/MemberCommunications"));
 const AdminPlenary = lazy(() => import("./pages/AdminPlenary"));
@@ -212,6 +213,11 @@ function Router() {
       <Route path={"/events"}>
         <MemberLayout>
           <MemberEvents />
+        </MemberLayout>
+      </Route>
+      <Route path={"/plenary-slides"}>
+        <MemberLayout>
+          <div className="px-4 py-6 sm:px-6"><PlenaryPresentation /></div>
         </MemberLayout>
       </Route>
       <Route path={"/elections"}><Redirect to="/nga/elections" replace /></Route>
@@ -472,6 +478,11 @@ function Router() {
       <Route path={"/admin/events"}>
         <OfficialLayout>
           <AdminEvents />
+        </OfficialLayout>
+      </Route>
+      <Route path={"/admin/plenary-slides"}>
+        <OfficialLayout>
+          <PlenaryPresentation />
         </OfficialLayout>
       </Route>
       <Route path={"/admin/elections"}><Redirect to="/admin/nga/elections" replace /></Route>

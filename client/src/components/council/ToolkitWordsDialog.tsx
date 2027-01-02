@@ -99,13 +99,33 @@ export function OwnWordsDialog({ tool, council, close }: { tool: ToolId; council
 
 /** The plenary presentation of an assembly. */
 export function PlenarySlidesDialog({ assembly, close }: { assembly: number; close: () => void }) {
-  const query = trpc.admin.plenary.slides.words.useQuery({ assembly }, still), d = query.data, utils = trpc.useUtils();
+  const query = trpc.plenarySlides.words.useQuery({ assembly }, still), d = query.data, utils = trpc.useUtils();
   const source = useMemo(() => d && { words: { slides: d.slides }, portal: { slides: d.portal }, pictures: d.pictures }, [d]);
-  const save = trpc.admin.plenary.slides.save.useMutation({ onSuccess: () => { void utils.admin.plenary.slides.list.invalidate(); toast.success("Saved. Everyone in the plenary team now gets this version."); close(); }, onError: failed });
-  const preview = trpc.admin.plenary.slides.preview.useMutation({ onSuccess: saveFile, onError: failed });
+  const save = trpc.plenarySlides.save.useMutation({ onSuccess: () => { void utils.plenarySlides.invalidate(); toast.success("Saved. Everyone in the plenary team now gets this version."); close(); }, onError: failed });
+  const preview = trpc.plenarySlides.preview.useMutation({ onSuccess: saveFile, onError: failed });
   const only = (w: ToolWords) => ("slides" in w ? w.slides : []);
   return <WordsWindow title="Edit the plenary slides" about={d?.title ?? "For this assembly"} places={false} source={source} error={query.error?.message} close={close} resetLabel="Start again from the portal's slides"
-    preview={{ busy: preview.isPending, run: (w) => preview.mutate({ assembly, slides: only(w) }) }} save={{ busy: save.isPending, run: (w) => save.mutate({ assembly, slides: only(w) }) }} />;
+    preview={{ busy: preview.isPending, run: (w) => preview.mutate({ assembly, slides: only(w) }) }} save={{ busy: save.isPending, run: (w) => d && save.mutate({ assembly, slides: only(w), version: d.version }) }} />;
+}
+
+/** One slide of the plenary presentation, such as the votes of a motion, while others work on other slides. */
+export function PlenarySlideDialog({ assembly, index, close }: { assembly: number; index: number; close: () => void }) {
+  const query = trpc.plenarySlides.words.useQuery({ assembly }, still), d = query.data, before = d?.slides[index], utils = trpc.useUtils(), [draft, setDraft] = useState<WordsSlide | null>(null), slide = draft ?? before;
+  const save = trpc.plenarySlides.saveSlide.useMutation({ onSuccess: () => { void utils.plenarySlides.invalidate(); toast.success("Saved. Open screens follow in a few seconds."); close(); }, onError: failed });
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o && (!draft || window.confirm("Leave without saving your changes?"))) close(); }}>
+      <DialogContent className="flex max-h-[92vh] flex-col sm:max-w-3xl">
+        <DialogHeader><DialogTitle>Edit slide {index + 1}</DialogTitle><DialogDescription>What stands in [brackets] is marked in yellow, for someone to fill in.</DialogDescription></DialogHeader>
+        <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 text-sm text-[#1B355E]">
+          {query.error && <p role="alert" className="text-red-700">{query.error.message}</p>}
+          {!d && !query.error && <div className="h-64 animate-pulse rounded-xl bg-[#F3F8F6]" />}
+          {d && !before && <p>This slide is no longer there.</p>}
+          {slide && <SlideForm s={slide} what={`slide ${index + 1}`} pictures={d!.pictures} put={(v) => setDraft({ ...slide, ...v })} />}
+        </div>
+        <DialogFooter><Button className={primary} disabled={!draft || !before || save.isPending} onClick={() => draft && before && save.mutate({ assembly, index, before, slide: draft })}>{save.isPending ? "Saving" : "Save"}</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 function Tools({ what, i, last, move, remove }: { what: string; i: number; last: number; move: (by: 1 | -1) => void; remove: () => void }) {

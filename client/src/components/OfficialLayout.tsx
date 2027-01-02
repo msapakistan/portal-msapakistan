@@ -17,9 +17,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { trpc } from "@/lib/trpc";
 import { useIsMobile } from "@/hooks/useMobile";
 import { ChevronDown, ChevronLeft, ChevronRight, LayoutDashboard, LogOut, ShieldCheck, Menu } from "lucide-react";
-import { OFFICIAL_MENU, outOfReach, type MenuGroup } from "@/lib/officialMenu";
+import { OFFICIAL_MENU, outOfReach, PLENARY_SLIDES_PAGE, type MenuGroup } from "@/lib/officialMenu";
 import { useCallback, useEffect, useState, Suspense } from "react";
 import { PageLoading } from "@/components/PageLoading";
 import { useLocation } from "wouter";
@@ -83,6 +84,7 @@ export default function OfficialLayout({
   const { user, loading, logout } = useAuth();
   const moduleAccess = useModuleAccess();
   const [location, setLocation] = useLocation();
+  const onPlenaryTeam = Boolean(trpc.plenarySlides.mine.useQuery(undefined, { enabled: Boolean(user), retry: false, staleTime: 60_000 }).data);
   const isMobile = useIsMobile();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -102,7 +104,7 @@ export default function OfficialLayout({
               (!item.module || moduleAccess.isModuleEnabled(item.module)) &&
               (!item.available || moduleAccess.isModuleEnabled(item.available)) &&
               (!item.module || canAccessModule(user, item.module)) &&
-              (!item.show || item.show(user)))
+              (!item.show || item.show(user)) && (item.path !== PLENARY_SLIDES_PAGE || onPlenaryTeam))
         ),
       })).filter((group) => group.items.length > 0)
     : [];

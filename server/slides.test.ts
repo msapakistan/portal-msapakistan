@@ -6,7 +6,7 @@ import type { ToolWords } from "../shared/toolkitWords";
 import type { TrpcContext } from "./_core/context";
 import * as access from "./config/modulePermissionService";
 import { appRouter } from "./routers";
-import { slidesFile } from "./services/deckFile";
+import { slidesFile, slidesShow } from "./services/deckFile";
 import { resetLocalCouncilsForTests, saveCouncilProfile } from "./services/localCouncilService";
 import * as accounts from "./services/memberAccountService";
 import { resetPlenarySlidesForTests } from "./services/plenarySlidesService";
@@ -15,7 +15,7 @@ import { resetToolkitForTests } from "./services/toolkitUploadService";
 
 type Account = ReturnType<typeof accounts.upsertUser>;
 const call = (u: Account) => appRouter.createCaller({ user: u as TrpcContext["user"], req: { protocol: "https", headers: {}, socket: { remoteAddress: "127.0.0.1" } } as TrpcContext["req"], res: {} as TrpcContext["res"] });
-const work = (u: Account) => call(u).councilWork, plenary = (u: Account) => call(u).admin.plenary.slides;
+const work = (u: Account) => call(u).councilWork, plenary = (u: Account) => call(u).plenarySlides;
 const [first, second] = DEFAULT_COUNCILS, lc = (c: typeof first) => `MSA-Pakistan ${c.short} LC`;
 const make = (name: string, officialPosition: string, localCouncil?: string, role = "official") => accounts.upsertUser({ openId: `t:${name}`, name, email: `${name}@example.com`, role, officialPosition, localCouncil, membershipStatus: "Active" } as never);
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
@@ -90,12 +90,47 @@ describe("plenary slides", () => {
   });
   it("keeps the team's changes until they are taken back, and is closed to councils", async () => {
     const { chosen } = await plenary(boss).list(), { slides } = await plenary(boss).words({ assembly: chosen });
-    await plenary(boss).save({ assembly: chosen, slides: [{ ...slides[0], title: "Changed" }] });
+    await plenary(boss).save({ assembly: chosen, slides: [{ ...slides[0], title: "Changed" }], version: 0 });
     expect((await plenary(boss).words({ assembly: chosen })).slides).toHaveLength(1);
     expect((await plenary(boss).file({ assembly: chosen })).name).toMatch(/^Plenary slides, .*\.pptx$/);
-    await plenary(boss).save({ assembly: chosen, slides: null });
+    expect(await plenary(boss).version({ assembly: chosen })).toBe(1);
+    await expect(plenary(boss).save({ assembly: chosen, slides: null, version: 0 })).rejects.toThrow("changed the slides");
+    await plenary(boss).save({ assembly: chosen, slides: null, version: 1 });
     expect((await plenary(boss).words({ assembly: chosen })).slides).toHaveLength(slides.length);
     await expect(plenary(chair).words({ assembly: chosen })).rejects.toThrow();
     await expect(plenary(boss).words({ assembly: 999_999 })).rejects.toThrow("removed");
+  });  it("lets the Chair and Vice Chair decide who opens and changes the slides, whatever modules are closed", async () => {
+    access.setModuleEnabled("governance", false);
+    const president = make("President", "president"), person = (name: string) => make(name, "", lc(first), "user"), [head, vice, clerk] = ["Head", "Vice", "Clerk"].map(person), at = { assembly: (await plenary(boss).list()).chosen };
+    expect(await plenary(clerk).mine()).toBe(false);
+    await expect(plenary(clerk).show(at)).rejects.toThrow("for the plenary team");
+    await expect(plenary(clerk).team(at)).rejects.toThrow("for the plenary team");
+    await expect(plenary(president).seat({ ...at, userId: clerk.id, role: "secretary", level: "view" })).rejects.toThrow("Only the Chair");
+    expect((await plenary(president).people({ ...at, text: "Head" })).map((p) => p.userId)).toEqual([head.id]);
+    await plenary(president).seat({ ...at, userId: head.id, role: "chair", level: "view" });
+    await expect(plenary(president).seat({ ...at, userId: vice.id, role: "chair", level: "edit" })).rejects.toThrow("already a Chairperson");
+    await plenary(president).seat({ ...at, userId: vice.id, role: "vice", level: "view" });
+    expect((await plenary(president).list()).assemblies[0].level).toBe("view");
+    await expect(plenary(head).seat({ ...at, userId: vice.id, role: null, level: "none" })).rejects.toThrow("enters the Chair");
+    await expect(plenary(head).seat({ ...at, userId: vice.id, role: "other", level: "none" })).rejects.toThrow("enters the Chair");
+
+    await plenary(vice).seat({ ...at, userId: clerk.id, role: "secretary", level: "view" });
+    expect(await plenary(clerk).mine()).toBe(true);
+    const { scenes } = await plenary(clerk).show(at), { slides } = await plenary(head).words(at);
+    expect(scenes).toHaveLength(slides.length);
+    await expect(plenary(clerk).words(at)).rejects.toThrow("not change them");
+    await expect(plenary(clerk).seat({ ...at, userId: clerk.id, role: "secretary", level: "edit" })).rejects.toThrow("Only the Chair");
+    await plenary(head).seat({ ...at, userId: clerk.id, role: "secretary", level: "edit" });
+    await plenary(clerk).saveSlide({ ...at, index: 1, before: slides[1], slide: { ...slides[1], title: "Ours" } });
+    await plenary(head).saveSlide({ ...at, index: 2, before: slides[2], slide: { ...slides[2], title: "Theirs" } });
+    expect((await plenary(head).words(at)).slides.slice(1, 3).map((s) => s.title)).toEqual(["Ours", "Theirs"]);
+    await expect(plenary(head).saveSlide({ ...at, index: 1, before: slides[1], slide: slides[1] })).rejects.toThrow("Someone else changed");
+    await plenary(head).seat({ ...at, userId: clerk.id, role: "secretary", level: "none" });
+    await expect(plenary(clerk).file(at)).rejects.toThrow("for the plenary team");
+  });
+  it("draws every layout for the screen with the pictures it names", () => {
+    const { scenes, pictures } = slidesShow(SLIDE_LAYOUT_IDS.map((layout): Slide => ({ title: layout, layout, lead: "Lead", cards: [["One", "first"], ["Two", "second"]], notes: "" })), { foot: "NGA" });
+    expect(scenes).toHaveLength(SLIDE_LAYOUT_IDS.length);
+    for (const s of scenes) { expect(s.items.length).toBeGreaterThan(0); for (const file of [s.back, ...s.items.flatMap((i) => (i.kind === "picture" ? [i.file] : []))]) expect(pictures[file]).toMatch(/^data:image\/(png|jpeg);base64,/); }
   });
 });

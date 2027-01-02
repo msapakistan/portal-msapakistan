@@ -254,3 +254,11 @@
     background: linear-gradient(90deg, transparent, rgba(19, 138, 115, 0.35), transparent);
   }
 }
+
+/* The slides that play in the portal. Without an end, an effect goes to how the thing stands. */
+@font-face { font-family: "Bebas Neue"; src: url("./assets/msap/certificate-fonts/BebasNeue-Regular.ttf") format("truetype"); font-display: swap; }
+@keyframes slide-fade { from { opacity: 0; } }
+@keyframes slide-wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes slide-rise { from { opacity: 0; transform: translateY(72px); } }
+@keyframes slide-zoom { from { opacity: 0; transform: scale(0); } }
+@media (prefers-reduced-motion: reduce) { @keyframes slide-fade { from { opacity: 1; } } @keyframes slide-wipe { from { opacity: 1; } } @keyframes slide-rise { from { opacity: 1; } } @keyframes slide-zoom { from { opacity: 1; } } }

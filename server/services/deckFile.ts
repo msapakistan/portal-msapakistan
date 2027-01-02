@@ -2,6 +2,7 @@
 import fs from "fs";
 import path from "path";
 import { BOX_PICTURES, pictureName, type Slide, type SlideLook } from "@shared/slideDesign";
+import type { SceneItem, SceneShow } from "@shared/slideScene";
 import { MSAP_ASSETS_DIR } from "./documentService";
 import { core, coreType, CORE, esc, HEAD, pack, REL, rels, types } from "./officeFiles";
 
@@ -85,6 +86,8 @@ class Media {
 /** One slide while it is drawn. */
 class Page {
   private parts: string[] = [];
+  /** The same drawing for the screen. */
+  readonly items: SceneItem[] = [];
   private moves: Array<{ id: number; effect: Effect; at: number; shape: boolean; filled: boolean }> = [];
   readonly rels: Array<[string, string, string]> = [];
   private ids = 1;
@@ -98,6 +101,7 @@ class Page {
   box(b: Box, o: ShapeOptions): void {
     const id = ++this.ids, [ix, iy] = typeof o.inset === "number" ? [o.inset, o.inset] : o.inset ?? [0, 0], [, , w, h] = b;
     const words = fitted((o.words ?? []).filter((p) => p.text.trim()), w - 2 * ix, h - 2 * iy), dark = !this.c.light;
+    this.items.push({ kind: "box", box: b, words, form: o.form, fill: o.fill, grad: o.grad, clear: o.clear, edge: o.edge, anchor: o.anchor, inset: [ix, iy], effect: o.effect, at: o.at });
     const fill = o.grad ? gradient(o.grad, 20) : o.fill ? solid(o.fill, o.clear) : "<a:noFill/>";
     const para = (p: Para) => { const urdu = /^[\s*]*[\u0600-\u06ff]/.test(p.text); return p.text.split("\n").map((l) => `<a:p><a:pPr algn="${urdu && (p.align ?? "l") === "l" ? "r" : p.align ?? "l"}"${urdu ? ` rtl="1"` : ""}${p.bullet ? ` marL="209550" indent="-209550"` : ""}><a:lnSpc><a:spcPct val="${Math.round((p.line ?? 1) * 100_000)}"/></a:lnSpc><a:spcAft><a:spcPts val="${Math.round((p.after ?? 4) * 100)}"/></a:spcAft>${p.bullet ? `<a:buFont typeface="Arial"/><a:buChar char="•"/>` : "<a:buNone/>"}</a:pPr>${runs({ ...p, text: l }, dark, this.link)}</a:p>`).join(""); };
     this.parts.push(`<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${esc(o.name)}"/><p:cNvSpPr${o.words && !o.fill && !o.grad && !o.holder ? ` txBox="1"` : ""}/><p:nvPr>${o.holder ? `<p:ph type="${o.holder}"/>` : ""}</p:nvPr></p:nvSpPr><p:spPr>${frame(b)}${FORM_OF(o.form ?? "rect", w, h)}${fill}<a:ln${o.edge ? ` w="15875"` : ""}>${o.edge ? solid(o.edge) : "<a:noFill/>"}</a:ln></p:spPr><p:txBody><a:bodyPr wrap="square" lIns="${ix * PX}" tIns="${iy * PX}" rIns="${ix * PX}" bIns="${iy * PX}" anchor="${o.anchor ?? "t"}"><a:normAutofit/></a:bodyPr><a:lstStyle/>${words.map(para).join("") || "<a:p/>"}</p:txBody></p:sp>`);
@@ -107,6 +111,7 @@ class Page {
   picture([x, y, w, h]: Box, file: string, p: SlidePicture, o: { name: string; cover?: boolean; form?: keyof typeof FORM; effect?: Effect; at?: number; clear?: number; soft?: number }): void {
     const [pw, ph] = pictureSize(p), id = ++this.ids, k = o.cover ? Math.max(w / pw, h / ph) : Math.min(w / pw, h / ph), ow = pw * k, oh = ph * k;
     const b: Box = o.cover ? [x, y, w, h] : [x + (w - ow) / 2, y + (h - oh) / 2, ow, oh], cut = (all: number, want: number) => (o.cover ? Math.max(0, Math.round(((all - want) / 2 / all) * 100_000)) : 0);
+    this.items.push({ kind: "picture", box: b, file, name: o.name, cover: o.cover, form: o.form, clear: o.clear, soft: o.soft, effect: o.effect, at: o.at });
     this.parts.push(`<p:pic><p:nvPicPr><p:cNvPr id="${id}" name="${esc(o.name)}" descr="${esc(o.name)}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="${this.rel("image", `../media/${file}`)}">${o.clear ? `<a:alphaModFix amt="${(100 - o.clear) * 1000}"/>` : ""}</a:blip>${o.cover ? `<a:srcRect l="${cut(ow, w)}" t="${cut(oh, h)}" r="${cut(ow, w)}" b="${cut(oh, h)}"/>` : ""}<a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>${frame(b)}${FORM_OF(o.form ?? "rect", b[2], b[3])}${o.soft ? `<a:effectLst><a:softEdge rad="${o.soft * PX}"/></a:effectLst>` : ""}</p:spPr></p:pic>`);
     this.move(id, o.effect, o.at, false, false);
   }
@@ -121,10 +126,11 @@ class Page {
   }
   /** An entry of the contents that jumps to its slide. */
   jump([x, y, w, h]: Box, text: string, page: number, at: number): void {
-    const before = this.parts.length, rid = this.rel("slide", `slide${page}.xml`);
+    const before = this.parts.length, drawn = this.items.length, rid = this.rel("slide", `slide${page}.xml`);
     this.box([x, y, w - 60, h], { name: `Go to ${text}`, anchor: "ctr", words: [{ text, size: 15, colour: this.c.ink }], effect: "fade", at });
     this.parts[before] = this.parts[before].replace(/(<p:cNvPr id="\d+" name="[^"]*")\/>/, `$1><a:hlinkClick r:id="${rid}" action="ppaction://hlinksldjump"/></p:cNvPr>`);
     this.box([x + w - 60, y, 60, h], { name: `Page of ${text}`, anchor: "ctr", words: [{ text: String(page), size: 15, colour: this.c.ink, bold: true, align: "r" }], effect: "fade", at });
+    this.items.slice(drawn).forEach((i) => { if (i.kind === "box") i.goTo = page; });
   }
   title(b: Box, o: Partial<Para> = {}, more: Partial<ShapeOptions> = {}): void {
     this.box(b, { name: "Title", holder: "title", anchor: "ctr", effect: "wipe", words: [{ text: this.s.title, size: 30, grad: this.c.grad, font: "head", italic: true, caps: true, line: 0.95, ...o }], ...more });
@@ -154,8 +160,10 @@ class Page {
     const builds = this.moves.filter((m) => m.shape).map((m) => `<p:bldP spid="${m.id}" grpId="0"${m.filled ? ` animBg="1"` : ""}/>`).join("");
     return `<p:timing><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst><p:seq concurrent="1" nextAc="seek"><p:cTn id="2" dur="indefinite" nodeType="mainSeq"><p:childTnLst><p:par><p:cTn id="3" fill="hold"><p:stCondLst><p:cond delay="indefinite"/><p:cond evt="onBegin" delay="0"><p:tn val="2"/></p:cond></p:stCondLst><p:childTnLst><p:par><p:cTn id="4" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>${this.moves.map(one).join("")}</p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn><p:prevCondLst><p:cond evt="onPrev" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst><p:nextCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst></p:seq></p:childTnLst></p:cTn></p:par></p:tnLst>${builds ? `<p:bldLst>${builds}</p:bldLst>` : ""}</p:timing>`;
   }
+  /** The file of the background. */
+  back(): string { return this.media.own(`slides/bg-${this.look === "plenary" ? "white" : this.look}.jpg`).file; }
   xml(): string {
-    const look = this.look === "plenary" ? "white" : this.look, back = this.rel("image", `../media/${this.media.own(`slides/bg-${look}.jpg`).file}`);
+    const back = this.rel("image", `../media/${this.back()}`);
     const change = { split: `<p:push dir="l"/>`, numbers: `<p:push dir="u"/>`, mascot: `<p:circle/>`, cover: "<p:fade/>", pillars: `<p:push dir="u"/>` }[this.s.layout as string] ?? "<p:fade/>";
     return `${HEAD}<p:sld ${DRAW}><p:cSld><p:bg><p:bgPr><a:blipFill dpi="0" rotWithShape="1"><a:blip r:embed="${back}"/><a:srcRect/><a:stretch><a:fillRect/></a:stretch></a:blipFill><a:effectLst/></p:bgPr></p:bg><p:spTree>${GROUP}${this.parts.join("")}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr><p:transition spd="med">${change}</p:transition>${this.timing()}</p:sld>`;
   }
@@ -391,14 +399,23 @@ const FONTS: Array<[family: string, kind: "regular" | "bold" | "italic" | "boldI
 ];
 let fonts: Buffer[] | null = null;
 
-export function slidesFile(title: string, slides: Slide[], { pictures = new Map(), foot = "" }: DeckOptions = {}): Promise<Buffer> {
-  const media = new Media(pictures);
-  const pages = slides.map((s, i) => {
+function drawn(slides: Slide[], media: Media, foot: string): Page[] {
+  return slides.map((s, i) => {
     const layout = s.layout ?? "cards", look = s.look ?? (["agenda", "motion", "results", "person", "maze"].includes(layout) ? "plenary" : layout === "cover" ? "navy" : "white"), p = new Page(s, i + 1, look, media);
     DRAWN[layout](p, s, slides);
     if (layout !== "cover") p.foot(foot);
     return p;
   });
+}
+/** The slides for the screen of the portal. */
+export function slidesShow(slides: Slide[], { pictures = new Map(), foot = "" }: DeckOptions = {}): SceneShow {
+  const media = new Media(pictures), scenes = drawn(slides, media, foot).map((p) => ({ title: p.s.title, back: p.back(), dark: !p.c.light, notes: p.s.notes, items: p.items }));
+  return { scenes, pictures: Object.fromEntries(Array.from(media.files, ([name, data]) => [name, `data:image/${name.endsWith("png") ? "png" : "jpeg"};base64,${data.toString("base64")}`])) };
+}
+
+export function slidesFile(title: string, slides: Slide[], { pictures = new Map(), foot = "" }: DeckOptions = {}): Promise<Buffer> {
+  const media = new Media(pictures);
+  const pages = drawn(slides, media, foot);
   const files = pages.map((p) => p.xml());
   fonts ??= FONTS.map(([family, , style, file]) => embedded(asset(file), family, style));
   const fontScheme = `<a:fontScheme name="MSA"><a:majorFont><a:latin typeface="Montserrat Black"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont><a:minorFont><a:latin typeface="Montserrat"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme>`;
