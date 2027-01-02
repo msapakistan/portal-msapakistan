@@ -21,7 +21,9 @@ const isProduction = ENV.isProduction;
 export function buildCsp(): string {
   const directives = [
     "default-src 'self'",
-    "script-src 'self'",
+    // YouTube's player for course videos: its two script paths and nothing else of the site.
+    "script-src 'self' https://www.youtube.com/iframe_api https://www.youtube.com/s/player/",
+    "frame-src 'self' https://www.youtube-nocookie.com",
     // React inline style props require 'unsafe-inline' for styles.
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' data: https://fonts.gstatic.com",
@@ -46,7 +48,7 @@ export function registerSecurityMiddleware(app: Express) {
     res.setHeader("X-XSS-Protection", "1; mode=block");
     res.setHeader(
       "Permissions-Policy",
-      "camera=(), microphone=(), geolocation=(), payment=(), usb=(), display-capture=(), fullscreen=()"
+      "camera=(), microphone=(), geolocation=(), payment=(), usb=(), display-capture=(), fullscreen=(self)"
     );
     res.setHeader("X-Permitted-Cross-Domain-Policies", "none");
     res.setHeader("Cross-Origin-Resource-Policy", "same-origin");

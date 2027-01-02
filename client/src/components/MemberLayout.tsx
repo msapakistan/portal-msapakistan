@@ -181,7 +181,8 @@ function MemberLayoutContent({ children, setSidebarWidth }: MemberLayoutContentP
   const [isResizing, setIsResizing] = useState(false);
   const sidebarRef = useRef<HTMLDivElement>(null);
 
-  const activeItem = navItems.find((item) => location.split("?")[0] === item.path);
+  const here = location.split("?")[0];
+  const activeItem = navItems.find((item) => here === item.path) ?? navItems.find((item) => here.startsWith(`${item.path}/`));
   // Notices only appear for a member who has one.
   const notices = trpc.member.notices.mine.useQuery(undefined, { retry: false, staleTime: 60_000 });
   const officeNotices = trpc.member.officeNotices.mine.useQuery(undefined, { retry: false, staleTime: 60_000 });
@@ -260,7 +261,7 @@ function MemberLayoutContent({ children, setSidebarWidth }: MemberLayoutContentP
           <SidebarContent className="gap-0">
             <SidebarMenu className="px-2 py-1">
               {visibleNavItems.map((item) => {
-                const isActive = location === item.path;
+                const isActive = item.path === (activeItem?.path ?? here);
                 return (
                   <SidebarMenuItem key={item.path}>
                     <SidebarMenuButton

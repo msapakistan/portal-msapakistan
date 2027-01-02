@@ -96,6 +96,9 @@ async function bytes(picture: string | null): Promise<Buffer | null> {
   }
   return buf;
 }
+/** Signatories with their pictures read, for a certificate drawn elsewhere. */
+export const signatoriesToDraw = (list: Signatory[]) => withPictures(list);
+export const backgroundToDraw = (design: CertificateDesign) => bytes(design.background);
 const withPictures = (list: Signatory[]) => Promise.all(list.map(async (s) => ({ ...s, signature: await bytes(s.signature), stamp: await bytes(s.stamp) })));
 
 const SAMPLE = {

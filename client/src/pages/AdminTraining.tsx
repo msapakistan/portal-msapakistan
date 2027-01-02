@@ -1,198 +1,52 @@
 import { useState } from "react";
-import { trpc } from "@/lib/trpc";
-import { toast } from "sonner";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { GraduationCap, Plus, Search } from "lucide-react";
+import { Link } from "wouter";
+import { COURSE_STATUS } from "@shared/training";
+import { canAccessModule, officialLevel } from "@/_core/access";
+import { useAuth } from "@/_core/hooks/useAuth";
+import { AccessDenied } from "@/components/AccessDenied";
+import { courseFacts, courseField, primary } from "@/components/training/CourseView";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
-import {
-  GraduationCap,
-  Loader2,
-  Plus,
-  Search,
-  BookOpen,
-  Users,
-  Award,
-  ChevronRight,
-} from "lucide-react";
+import { trpc } from "@/lib/trpc";
 
+export const STATUS_TONE = { draft: "bg-slate-200 text-slate-800", published: "bg-emerald-100 text-emerald-900", archived: "bg-amber-100 text-amber-900" } as const;
+
+/** Every course, with who is learning and what waits to be marked. */
 export default function AdminTraining() {
-  const [searchQuery, setSearchQuery] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState("");
-  const [createOpen, setCreateOpen] = useState(false);
-  const [newCourse, setNewCourse] = useState({
-    title: "",
-    description: "",
-    category: "general",
-    duration: "",
-    maxEnrollments: 0,
-  });
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const adminTrpc = trpc.admin as any;
-  const stats = adminTrpc.training.stats.useQuery();
-  const courses = adminTrpc.training.courses.useQuery({
-    category: categoryFilter || undefined,
-    limit: 50,
-  });
-
-  const filtered = (courses.data ?? []).filter(
-    (c: any) =>
-      !searchQuery ||
-      c.title?.toLowerCase().includes(searchQuery.toLowerCase())
-  );
-
+  const { user, loading } = useAuth();
+  const allowed = canAccessModule(user, "training"), mayEdit = officialLevel(user, "training") === "edit";
+  const list = trpc.admin.training.list.useQuery(undefined, { enabled: allowed, retry: false });
+  const [text, setText] = useState("");
+  if (loading) return null;
+  if (!allowed) return <AccessDenied />;
+  const all = list.data ?? [], shown = all.filter((c) => `${c.title} ${courseField(c)}`.toLowerCase().includes(text.trim().toLowerCase()));
+  const sum = (k: "learners" | "completed" | "waiting") => all.reduce((t, c) => t + c[k], 0);
   return (
-    <div className="py-6 space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-[#1B355E]">Training & LMS</h1>
-          <p className="text-sm text-[#5D7086]">
-            Courses, modules, enrollment, assessments, and certificates
-          </p>
-        </div>
-        <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-          <DialogTrigger asChild>
-            <Button className="bg-[#138A73] hover:bg-[#106E5B] text-white">
-              <Plus className="h-4 w-4 mr-2" /> New Course
-            </Button>
-          </DialogTrigger>
-          <DialogContent className="max-w-lg">
-            <DialogHeader>
-              <DialogTitle>Create Course</DialogTitle>
-            </DialogHeader>
-            <div className="grid grid-cols-1 gap-4 py-4">
-              <div>
-                <label className="text-sm font-medium text-[#1B355E]">Title *</label>
-                <Input value={newCourse.title} onChange={(e) => setNewCourse({ ...newCourse, title: e.target.value })} placeholder="Course title" />
-              </div>
-              <div>
-                <label className="text-sm font-medium text-[#1B355E]">Description</label>
-                <Textarea value={newCourse.description} onChange={(e) => setNewCourse({ ...newCourse, description: e.target.value })} rows={3} />
-              </div>
-              <div>
-                <label className="text-sm font-medium text-[#1B355E]">Category</label>
-                <Select value={newCourse.category} onValueChange={(v) => setNewCourse({ ...newCourse, category: v })}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="general">General</SelectItem>
-                    <SelectItem value="leadership">Leadership</SelectItem>
-                    <SelectItem value="medical">Medical Education</SelectItem>
-                    <SelectItem value="public_health">Public Health</SelectItem>
-                    <SelectItem value="research">Research</SelectItem>
-                    <SelectItem value="advocacy">Advocacy</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <label className="text-sm font-medium text-[#1B355E]">Duration</label>
-                <Input value={newCourse.duration} onChange={(e) => setNewCourse({ ...newCourse, duration: e.target.value })} placeholder="e.g. 4 weeks" />
-              </div>
-              <div className="flex justify-end gap-2">
-                <Button variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
-                <Button className="bg-[#138A73] hover:bg-[#106E5B] text-white" onClick={() => courses.refetch()} disabled={!newCourse.title}>
-                  Create Course
-                </Button>
-              </div>
-            </div>
-          </DialogContent>
-        </Dialog>
+    <div className="space-y-5 py-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div><h1 className="text-2xl font-bold text-[#1B355E]">Training</h1><p className="text-sm text-[#5D7086]">{all.length ? `${sum("learners")} enrolments, ${sum("completed")} finished, ${sum("waiting")} with assignments to mark` : "Courses with video lessons, quizzes, assignments and certificates."}</p></div>
+        {mayEdit && <Button asChild className={primary}><Link href="/admin/training/new"><Plus className="mr-1.5 h-4 w-4" aria-hidden /> New course</Link></Button>}
       </div>
-
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        {[
-          { label: "Total Courses", value: stats.data?.total ?? 0, icon: BookOpen, color: "text-[#138A73]" },
-          { label: "Active", value: stats.data?.active ?? 0, icon: GraduationCap, color: "text-green-600" },
-          { label: "Enrolled", value: stats.data?.enrolled ?? 0, icon: Users, color: "text-blue-600" },
-          { label: "Completed", value: stats.data?.completed ?? 0, icon: Award, color: "text-purple-600" },
-        ].map((stat) => (
-          <Card key={stat.label}>
-            <CardContent className="p-4">
-              <div className="flex items-center gap-3">
-                <div className={`rounded-lg bg-gray-50 p-2 ${stat.color}`}><stat.icon className="h-5 w-5" /></div>
-                <div>
-                  <p className="text-2xl font-bold text-[#1B355E]">{stat.value}</p>
-                  <p className="text-xs text-[#5D7086]">{stat.label}</p>
-                </div>
+      {list.error && <p role="alert" className="text-sm text-red-700">{list.error.message}</p>}
+      {list.isLoading && <div className="h-64 animate-pulse rounded-xl bg-white" />}
+      {all.length > 5 && <div className="relative max-w-sm"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5D7086]" aria-hidden /><Input aria-label="Search courses" placeholder="Search" className="bg-white pl-9" value={text} onChange={(e) => setText(e.target.value)} /></div>}
+      {list.data && !shown.length && <div className="rounded-xl border border-[#D9E4E1] bg-white p-10 text-center text-sm text-[#5D7086]"><GraduationCap className="mx-auto mb-3 h-8 w-8" aria-hidden />{all.length ? "No course matches your search." : "No courses yet. Make the first one: it stays a draft until you publish it."}</div>}
+      {shown.length > 0 && (
+        <ul className="divide-y divide-[#E7EFEC] rounded-xl border border-[#D9E4E1] bg-white">
+          {shown.map((c) => (
+            <li key={c.id} className="relative flex flex-wrap items-center gap-x-6 gap-y-2 p-4 hover:bg-[#F8FBFA]">
+              <div className="min-w-0 flex-1 basis-72">
+                <h2 className="break-words font-bold text-[#1B355E]"><Link href={`/admin/training/${c.id}`} className="after:absolute after:inset-0">{c.title}</Link></h2>
+                <p className="text-sm text-[#5D7086]">{[courseField(c), ...courseFacts(c)].join(", ")}</p>
               </div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#5D7086]" />
-          <Input className="pl-9" aria-label="Search courses" placeholder="Search courses..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
-        </div>
-        <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-          <SelectTrigger className="w-[160px]"><SelectValue placeholder="All Categories" /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All Categories</SelectItem>
-            <SelectItem value="general">General</SelectItem>
-            <SelectItem value="leadership">Leadership</SelectItem>
-            <SelectItem value="medical">Medical</SelectItem>
-            <SelectItem value="public_health">Public Health</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg text-[#1B355E]">Courses ({filtered.length})</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {courses.isLoading ? (
-            <div className="flex items-center justify-center py-12">
-              <Loader2 className="h-6 w-6 animate-spin text-[#138A73]" />
-            </div>
-          ) : filtered.length === 0 ? (
-            <div className="text-center py-12 text-[#5D7086]">
-              <GraduationCap className="h-12 w-12 mx-auto mb-3 opacity-30" />
-              <p className="font-medium">No courses found</p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {filtered.map((course: any) => (
-                <div key={course.id} className="flex items-center gap-4 rounded-lg border border-[#E7F4F0] p-4 hover:bg-[#F8FBFA] transition-colors">
-                  <div className="rounded-lg bg-blue-50 p-2.5">
-                    <BookOpen className="h-5 w-5 text-blue-600" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <h3 className="font-semibold text-[#1B355E] truncate">{course.title}</h3>
-                      <span className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase bg-gray-100 text-gray-600">
-                        {course.category}
-                      </span>
-                    </div>
-                    {course.description && (
-                      <p className="text-xs text-[#5D7086] mt-1 truncate">{course.description}</p>
-                    )}
-                  </div>
-                  {course.duration && (
-                    <span className="text-xs text-[#5D7086]">{course.duration}</span>
-                  )}
-                  <ChevronRight className="h-4 w-4 text-[#5D7086]" />
-                </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+              <p className="text-sm text-[#2B3F57]">{c.learners} {c.learners === 1 ? "learner" : "learners"}, {c.completed} finished{c.waiting > 0 && <strong className="block text-[#106E5B]">{c.waiting} to mark</strong>}</p>
+              <Badge className={STATUS_TONE[c.status]}>{COURSE_STATUS[c.status]}</Badge>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

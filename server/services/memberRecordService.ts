@@ -11,7 +11,7 @@ import { CERTIFICATE_ROLES, certificateRole, type CertificateRole } from "@share
 import type { PositionInput, PositionRef, RecordEntry, RecordInput } from "@shared/memberRecord";
 import { NATIONAL_GROUPS, type NationalGroup } from "@shared/nationalOfficials";
 import { activities, activityParticipants } from "../../drizzle/schema.modules";
-import { awardNominations, awards, trainingCourses, trainingEnrollments } from "../../drizzle/schema.platform";
+import { awardNominations, awards } from "../../drizzle/schema.platform";
 import { getDb } from "../db";
 import { certificateUrl, detailsOf, isIssued } from "./certificateService";
 import { memberCases } from "./disciplinaryService";
@@ -21,6 +21,7 @@ import * as accounts from "./memberAccountService";
 import { readEvidence } from "./memberEditRequestService";
 import { findNationalOfficial, hasNationalOfficial, listNationalOfficials, removeNationalOfficial, updateNationalOfficial } from "./nationalOfficialService";
 import { registerSnapshotStore } from "./snapshotStore";
+import { certificatesOfLearner, courseCertificateUrl } from "./trainingService";
 
 type State = { nextId: number; entries: RecordEntry[] };
 const initial = (): State => ({ nextId: 1, entries: [] });
@@ -115,19 +116,16 @@ export function changePosition(member: Member, ref: PositionRef, next: PositionI
 
 async function fromDatabase(userId: number) {
   const db = getDb();
-  if (!db) return { taken: [], courses: [], won: [] };
-  const [taken, courses, won] = await Promise.all([
+  if (!db) return { taken: [], won: [] };
+  const [taken, won] = await Promise.all([
     db.select({ title: activities.title, date: activities.startDate, role: activityParticipants.role, metadata: activityParticipants.metadata })
       .from(activityParticipants).innerJoin(activities, eq(activities.id, activityParticipants.activityId))
       .where(eq(activityParticipants.userId, userId)).orderBy(desc(activities.startDate)).limit(500),
-    db.select({ title: trainingCourses.title, date: trainingEnrollments.completedAt })
-      .from(trainingEnrollments).innerJoin(trainingCourses, eq(trainingCourses.id, trainingEnrollments.courseId))
-      .where(and(eq(trainingEnrollments.userId, userId), eq(trainingEnrollments.certificateIssued, true))).limit(200),
     db.select({ title: awards.title, date: awardNominations.decidedAt })
       .from(awardNominations).innerJoin(awards, eq(awards.id, awardNominations.awardId))
       .where(and(eq(awardNominations.nomineeId, userId), eq(awardNominations.status, "awarded"))).limit(200),
   ]);
-  return { taken, courses, won };
+  return { taken, won };
 }
 
 const day = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString().slice(0, 10) : null);
@@ -149,7 +147,7 @@ export function termOfPaper(c: { title: string; details: string; on: string | nu
 
 /** `mayOpen` decides which disciplinary cases this reader sees. */
 export async function memberRecord(member: Member, mayOpen: (caseId: number) => boolean) {
-  const { taken, courses, won } = await fromDatabase(member.id);
+  const [{ taken, won }, courses] = await Promise.all([fromDatabase(member.id), certificatesOfLearner(member.id)]);
   const added = entriesOf(member.id).map(({ userId: _id, file, addedBy: _by, addedAt: _at, ...e }) => ({ ...e, hasFile: Boolean(file) }));
   const cases = memberCases(member.id).filter((c) => mayOpen(c.id));
   // Cleared cases stay with the investigations; only a real measure is an action.
@@ -158,7 +156,7 @@ export async function memberRecord(member: Member, mayOpen: (caseId: number) => 
     certificates: [
       ...taken.filter(isIssued).map((a) => ({ title: a.title, issuer: `${CERTIFICATE_ROLES[certificateRole(a.role)]}, MSA-Pakistan`, on: day(a.date), details: `No. ${detailsOf(a).certificate!.number}`, url: certificateUrl(detailsOf(a).certificate!), entryId: null, group: certificateRole(a.role) as PaperGroup })),
       ...added.filter((e) => e.kind === "certificate").map((e) => ({ title: e.title, issuer: e.issuer, on: e.on, details: e.details, url: e.link, entryId: e.hasFile ? e.id : null, group: groupOf(`${e.title} ${e.details}`) })),
-      ...courses.map((c) => ({ title: c.title, issuer: "MSA-Pakistan training", on: day(c.date), details: "", url: null, entryId: null, group: "other" as PaperGroup })),
+      ...courses.map((c) => ({ title: c.title, issuer: "Course completed, MSA-Pakistan training", on: day(c.completedAt), details: `No. ${c.certificate.number}`, url: courseCertificateUrl(c.certificate), entryId: null, group: "other" as PaperGroup })),
       ...accounts.getMemberDocuments(member.id).filter((d) => d.type !== "Membership Letter" && d.type !== "Membership Card")
         .map((d) => ({ title: d.fileName, issuer: d.type, on: null, details: "", url: d.viewUrl, entryId: null, group: (d.type === "Appointment Letter" ? "appointment" : "other") as PaperGroup })),
     ].map((c) => ({ ...c, term: termOfPaper(c) })),

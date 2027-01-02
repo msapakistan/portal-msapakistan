@@ -20,6 +20,7 @@ import { queueCertificateEmail } from "./services/emailService";
 import { letterAssetUrl, letterDesignForEditing, savedLetterDesign } from "./services/letterDesignService";
 import { councilFor, councilName } from "./services/localCouncilService";
 import * as accounts from "./services/memberAccountService";
+import { courseCertificateUrl, findCourseCertificate } from "./services/trainingService";
 import { EXPORT_PART, issuedCertificates, withPdf } from "./certificateExport";
 import { parseTable } from "./services/memberImport";
 import { emailsInLastDay, getInvitationSettings } from "./services/memberInvitationService";
@@ -310,6 +311,15 @@ export const activityCertificatesRouter = router({
 /** Anyone can check a certificate by its number. The code in its QR also opens the PDF. */
 export const certificateRouter = router({
   verify: rateLimitedProcedure(40, 15 * 60 * 1000).input(z.object({ number: z.string().min(1).max(60), token: z.string().min(1).max(64).optional() })).query(async ({ input }) => {
+    const training = await findCourseCertificate(input.number, input.token);
+    if (training) {
+      const { certificate: c, record } = training;
+      return {
+        valid: true as const, cancelled: Boolean(c.cancelledAt), number: c.number, name: c.name, role: "Course completion",
+        activity: c.course, when: `on ${new Date(record.completedAt ?? c.issuedAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Karachi" })}`,
+        issuedAt: c.issuedAt, url: c.cancelledAt || !input.token ? null : courseCertificateUrl(c),
+      };
+    }
     const found = input.token ? await certs.findCertificate(input.number, input.token) : await certs.certificateByNumber(input.number);
     if (!found) return { valid: false as const };
     const { certificate: c, activity, row } = found;

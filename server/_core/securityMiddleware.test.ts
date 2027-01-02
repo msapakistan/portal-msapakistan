@@ -10,7 +10,12 @@ describe("content security policy", () => {
   });
 
   it("does not allow blob: or inline scripts", () => {
-    expect(buildCsp()).toContain("script-src 'self';");
+    const script = buildCsp().split("; ").find(d => d.startsWith("script-src"))!;
+    expect(script).toBe("script-src 'self' https://www.youtube.com/iframe_api https://www.youtube.com/s/player/");
+  });
+
+  it("only frames the portal and YouTube's player without cookies", () => {
+    expect(buildCsp()).toContain("frame-src 'self' https://www.youtube-nocookie.com;");
   });
 });
 

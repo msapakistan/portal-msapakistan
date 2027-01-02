@@ -43,6 +43,7 @@ import { fundingRouter } from "./fundingRouter";
 import { registryRouter } from "./registryRouter";
 import { certificateRouter } from "./activityCertificatesRouter";
 import { adminMemberRecordRouter, myRecordRouter } from "./memberRecordRouter";
+import { adminTrainingRouter, trainingRouter } from "./trainingRouter";
 import { adminOpportunityRouter, councilApplicationsRouter, opportunityRouter } from "./opportunityRouter";
 import { cvRouter } from "./cvRouter";
 import { adminEditRequestsRouter, councilMembersRouter, memberEditRequestsRouter, mySeatRouter } from "./councilMembersRouter";
@@ -1253,16 +1254,7 @@ export const appRouter = router({
     }),
   }),
 
-  training: router({
-    courses: protectedProcedure.input(z.object({ category: z.string().optional(), limit: z.number().optional() }).optional()).query(async ({ input }) => {
-      const { trainingEngine } = await import("./config/trainingEngine");
-      return trainingEngine.listCourses(input ?? {});
-    }),
-    get: protectedProcedure.input(z.object({ courseId: z.number() })).query(async ({ input }) => {
-      const { trainingEngine } = await import("./config/trainingEngine");
-      return trainingEngine.getCourse(input.courseId);
-    }),
-  }),
+  training: trainingRouter,
 
   meetings: router({
     list: protectedProcedure.input(z.object({ type: z.string().optional(), status: z.string().optional(), limit: z.number().optional() }).optional()).query(async ({ input }) => {
@@ -2460,16 +2452,7 @@ export const appRouter = router({
     }),
 
     // ── Training (§129) ──────────────────────────────────────────────
-    training: router({
-      courses: officialModuleProcedure("config").input(z.object({ organizationId: z.number().optional(), category: z.string().optional(), limit: z.number().optional() }).optional()).query(async ({ input }) => {
-        const { trainingEngine } = await import("./config/trainingEngine");
-        return trainingEngine.listCourses(input ?? {});
-      }),
-      stats: officialModuleProcedure("config").query(async () => {
-        const { trainingEngine } = await import("./config/trainingEngine");
-        return trainingEngine.getStats();
-      }),
-    }),
+    training: adminTrainingRouter,
 
     // ── Disciplinary (§95) ───────────────────────────────────────────
     disciplinary: adminDisciplinaryRouter,
@@ -3388,10 +3371,6 @@ export const appRouter = router({
 
     // ── Training/LMS (§129) + Skills (§128) ──────────────────────────
     training: router({
-      courses: officialModuleProcedure("config").input(z.object({ organizationId: z.number().optional(), category: z.string().optional(), limit: z.number().optional() }).optional()).query(async ({ input }) => {
-        const { trainingEngine } = await import("./config/trainingEngine");
-        return trainingEngine.listCourses(input ?? {});
-      }),
       stats: officialModuleProcedure("config").query(async () => {
         const { trainingEngine } = await import("./config/trainingEngine");
         return trainingEngine.getStats();

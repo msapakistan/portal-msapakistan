@@ -33,6 +33,9 @@ import {
 } from "../services/documentService";
 import { memberOfBoard } from "../councilMembersRouter";
 import { drawCertificate, findCertificate } from "../services/certificateService";
+import { drawCourseCertificate, findCourseCertificate } from "../services/trainingService";
+import { registerTrainingVideo } from "../services/trainingVideo";
+import { mayWatch } from "../trainingRouter";
 import { registerCertificateExport } from "../certificateExport";
 import { logAuditForUser } from "../config/auditService";
 import { generateMembershipLetterPdf } from "../services/letterPdf";
@@ -215,7 +218,9 @@ async function startServer() {
     }
     try {
       const { c, t } = req.query;
-      const found = typeof c === "string" && typeof t === "string" ? await findCertificate(c, t) : null;
+      const given = typeof c === "string" && typeof t === "string" ? { c, t } : null;
+      const course = given && (await findCourseCertificate(given.c, given.t));
+      const found = course ?? (given && (await findCertificate(given.c, given.t)));
       if (!found) {
         res.status(404).send("This certificate was not found. Check that the link is complete.");
         return;
@@ -224,7 +229,7 @@ async function startServer() {
         res.status(410).send("This certificate has been cancelled.");
         return;
       }
-      const pdf = await drawCertificate(found.activity, found.row);
+      const pdf = "activity" in found ? await drawCertificate(found.activity, found.row) : await drawCourseCertificate(found.course, found.record.completedAt ?? found.certificate.issuedAt, found.certificate);
       res.setHeader("Content-Type", "application/pdf");
       res.setHeader("Content-Disposition", `${req.query.inline ? "inline" : "attachment"}; filename="${found.certificate.number}.pdf"`);
       res.setHeader("Content-Length", String(pdf.length));
@@ -237,6 +242,7 @@ async function startServer() {
   });
 
   registerCertificateExport(app);
+  registerTrainingVideo(app, mayWatch);
 
   // tRPC API
   app.use(

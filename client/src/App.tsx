@@ -69,6 +69,7 @@ const AdminPartnerships = lazy(() => import("./pages/AdminPartnerships"));
 const AdminChapters = lazy(() => import("./pages/AdminChapters"));
 const AdminProjects = lazy(() => import("./pages/AdminProjects"));
 const AdminTraining = lazy(() => import("./pages/AdminTraining"));
+const AdminCourse = lazy(() => import("./pages/AdminCourse"));
 const AdminWorkflows = lazy(() => import("./pages/AdminWorkflows"));
 const AdminForms = lazy(() => import("./pages/AdminForms"));
 const AdminNotifications = lazy(() => import("./pages/AdminNotifications"));
@@ -113,6 +114,7 @@ const MemberPlenary = lazy(() => import("./pages/MemberPlenary"));
 const MemberChapters = lazy(() => import("./pages/MemberChapters"));
 const MemberProjects = lazy(() => import("./pages/MemberProjects"));
 const MemberTraining = lazy(() => import("./pages/MemberTraining"));
+const CoursePage = lazy(() => import("./pages/CoursePage"));
 const MemberMeetings = lazy(() => import("./pages/MemberMeetings"));
 const SetPassword = lazy(() => import("./pages/SetPassword"));
 const VerifyCard = lazy(() => import("./pages/VerifyCard"));
@@ -232,6 +234,11 @@ function Router() {
       <Route path={"/training"}>
         <MemberLayout>
           <MemberTraining />
+        </MemberLayout>
+      </Route>
+      <Route path={"/training/:id/:lesson?"}>
+        <MemberLayout>
+          <CoursePage />
         </MemberLayout>
       </Route>
       <Route path={"/meetings"}>
@@ -512,6 +519,11 @@ function Router() {
       <Route path={"/admin/training"}>
         <OfficialLayout>
           <AdminTraining />
+        </OfficialLayout>
+      </Route>
+      <Route path={"/admin/training/:id"}>
+        <OfficialLayout>
+          <AdminCourse />
         </OfficialLayout>
       </Route>
       <Route path={"/admin/workflows"}>
