@@ -229,13 +229,10 @@ export async function renderLetterPdf(design: LetterDesign, card: MemberCardData
 
   // ---------- Body ----------
   const showQr = parts.qr && Boolean(card.verificationToken && card.membershipId);
-  const programme =
-    [card.discipline, card.yearOfStudy].filter(Boolean).join(" – ") +
-    (card.graduationYear ? ` (graduating ${card.graduationYear})` : "");
   const values: Record<LetterField, string> = {
     membershipId,
     institution: card.institution || "—",
-    programme: programme || "—",
+    programme: card.discipline || "—",
     localCouncil: card.localCouncil || "—",
     validUntil: formatDatePdf(card.expiresAt),
     issued: formatDatePdf(letterDateFor(card.joinedAt)),

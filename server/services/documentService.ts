@@ -760,13 +760,10 @@ export async function generateTemplateMembershipLetterPdf(card: MemberCardData):
 
   // Credentials, in the template's body style: bold labels, regular values,
   // the same size and line spacing as the paragraph above.
-  const programme =
-    [card.discipline, card.yearOfStudy].filter(Boolean).join(" – ") +
-    (card.graduationYear ? ` (graduating ${card.graduationYear})` : "");
   const rows: Array<[string, string]> = [
     ["Membership ID:", card.membershipId || "—"],
     ["Institution:", card.institution || "—"],
-    ["Programme:", programme || "—"],
+    ["Programme:", card.discipline || "—"],
     ["Local council:", card.localCouncil || "—"],
     ["Valid until:", formatDatePdf(card.expiresAt)],
   ];

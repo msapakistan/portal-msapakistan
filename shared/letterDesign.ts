@@ -14,7 +14,7 @@ const line = (max: number) => z.string().trim().max(max);
 export const LETTER_FIELDS = {
   membershipId: "Membership ID",
   institution: "Institution",
-  programme: "Programme and year",
+  programme: "Programme",
   localCouncil: "Local council",
   validUntil: "Valid until",
   issued: "Date of issue",
