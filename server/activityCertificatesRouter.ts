@@ -294,8 +294,8 @@ export const activityCertificatesRouter = router({
       terms: terms.map(({ id: t, name }) => ({ id: t, name, ready: Boolean(certs.certificateDesign(t)) })),
       saved: certs.certificateDesign(termId),
       wording: certs.DEFAULT_WORDING,
-      /** Activity certificates are signed by the term's President and VPA, those of the NGA by the next VPM. */
-      signers: [signer(/^president/i, name, "President, MSA-Pakistan"), signer(/vice.president.*activit/i, name, "Vice President for Activities, MSA-Pakistan")],
+      /** Activity certificates are signed by the term's VPM and VPA (bylaws 16.10), those of the NGA by the next VPM. */
+      signers: [signer(/vice.president.*members/i, name, "Vice President for Members, MSA-Pakistan"), signer(/vice.president.*activit/i, name, "Vice President for Activities, MSA-Pakistan")],
       next, nextVpm: signer(/vice.president.*members/i, next, `Vice President for Members, MSA-Pakistan${next ? `, ${next}` : ""}`),
     };
   }),

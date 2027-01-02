@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { ArrowLeft, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { CERTIFICATE_ROLE_IDS, CERTIFICATE_ROLES, certificateDesignSchema, type CertificateDesign, type CertificateRole, type Signatory } from "@shared/certificates";
+import { CERTIFICATE_ROLE_IDS, CERTIFICATE_ROLES, certificateDesignSchema, signedByBylaws, type CertificateDesign, type CertificateRole, type Signatory } from "@shared/certificates";
 import { COMMITTEE_IDS } from "@shared/activities";
 import { canEditLetter } from "@shared/letterAccess";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -71,6 +71,7 @@ function Editor({ termId, term, saved, start, copied, next, nextVpm }: { next: s
         {copied && <p className="rounded-lg bg-[#E7F4F0] p-3 text-sm text-[#1B355E]">These names come from the list of national officials for {term}. Add their signatures, then save.</p>}
         <section className={box}>
           <h2 className="font-bold text-[#1B355E]">Signatories</h2>
+          {!signedByBylaws(draft.signatories) && <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"><p>The bylaws (16.10) ask for the Vice President for Members and the Vice President for Activities.</p><Button type="button" size="sm" variant="outline" onClick={() => setDraft((d) => ({ ...d, signatories: start.signatories.map((s) => d.signatories.find((x) => s.name && x.name.trim().toLowerCase() === s.name.trim().toLowerCase()) ?? s) }))}>Use these two</Button></div>}
           {draft.signatories.map((s, i) => (
             <div key={i} className="space-y-2 border-b border-[#E7EFEC] pb-4 last:border-0 last:pb-0">
               <div className="flex items-center justify-between"><h3 className="text-sm font-semibold text-[#106E5B]">Signatory {i + 1}</h3>
@@ -79,7 +80,7 @@ function Editor({ termId, term, saved, start, copied, next, nextVpm }: { next: s
             </div>
           ))}
           {draft.signatories.length < 3 && <Button type="button" size="sm" variant="outline" onClick={() => setDraft((d) => ({ ...d, signatories: [...d.signatories, EMPTY_SIGNATORY] }))}><Plus className="mr-1.5 h-4 w-4" aria-hidden /> Add a signatory</Button>}
-          <p className="text-xs text-[#5D7086]">Activity certificates are signed by the President and the Vice President for Activities.</p>
+          <p className="text-xs text-[#5D7086]">Activity certificates are signed by the Vice President for Members and the Vice President for Activities (bylaws 16.10).</p>
         </section>
         <section className={box}>
           <h2 className="font-bold text-[#1B355E]">National General Assembly</h2>

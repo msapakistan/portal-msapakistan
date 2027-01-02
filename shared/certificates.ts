@@ -36,8 +36,12 @@ export const certificateDesignSchema = z.object({
 });
 export type CertificateDesign = z.infer<typeof certificateDesignSchema>;
 
-/** Who signs an activity's certificates: the President and VPA, or the next VPM for the NGA. Empty until they are saved. */
+/** Who signs an activity's certificates: the VPM and VPA (bylaws 16.10), or the next VPM for the NGA. Empty until they are saved. */
 export const signersOf = (design: CertificateDesign | null, nga: boolean): Signatory[] => (!design ? [] : nga ? (design.nga ? [design.nga] : []) : design.signatories);
+
+/** Bylaws 16.10 and 16.13: the National VPM and VPA sign, and nobody in their place. */
+export const signedByBylaws = (list: Array<Pick<Signatory, "title">>): boolean =>
+  [/(vice.president.*members|\bvpm\b)/i, /(vice.president.*activit|\bvpa\b)/i].every((p) => list.some((s) => p.test(s.title))) && !list.some((s) => /^(national )?president\b/i.test(s.title.trim()));
 
 export const DEFAULT_WORDING: CertificateDesign["wording"] = {
   coordinator: { line: "of appreciation", opening: "For successfully coordinating" },

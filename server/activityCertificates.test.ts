@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { certificateList, zip, type ExportEntry } from "./certificateExport";
-import { certificateNumber, certificateRole, certificateRowId, certificateSentence, DEFAULT_WORDING, signersOf, type CertificateDesign } from "../shared/certificates";
+import { certificateNumber, certificateRole, certificateRowId, certificateSentence, DEFAULT_WORDING, signedByBylaws, signersOf, type CertificateDesign } from "../shared/certificates";
 import type { OfficialPosition } from "../shared/officialPositions";
 import type { TrpcContext } from "./_core/context";
 import { moduleForProcedurePath } from "./_core/trpc";
@@ -100,11 +100,18 @@ describe("certificate export", () => {
 });
 
 describe("who signs certificates", () => {
-  it("takes the President and VPA, and the next VPM for the NGA", () => {
+  it("takes the VPM and VPA of the bylaws, and the next VPM for the NGA", () => {
     const sign = (name: string) => ({ name, title: "", signature: null, stamp: null });
-    const design = { signatories: [sign("President"), sign("VPA")], nga: null } as unknown as CertificateDesign;
-    expect(signersOf(design, false).map((s) => s.name)).toEqual(["President", "VPA"]);
+    const design = { signatories: [sign("VPM"), sign("VPA")], nga: null } as unknown as CertificateDesign;
+    expect(signersOf(design, false).map((s) => s.name)).toEqual(["VPM", "VPA"]);
     expect(signersOf(design, true)).toEqual([]);
     expect(signersOf({ ...design, nga: sign("Next VPM") }, true).map((s) => s.name)).toEqual(["Next VPM"]);
+  });
+  it("starts a term with the offices of bylaws 16.10, and notices any other", async () => {
+    const { signers } = await as("superadmin").admin.activities.certificates.design({});
+    expect(signers.map((x) => x.title)).toEqual(["Vice President for Members, MSA-Pakistan", "Vice President for Activities, MSA-Pakistan"]);
+    expect(signedByBylaws(signers)).toBe(true);
+    expect(signedByBylaws([{ title: "President, MSA-Pakistan" }, signers[1]])).toBe(false);
+    expect(signedByBylaws([{ title: "National President" }, ...signers])).toBe(false);
   });
 });
