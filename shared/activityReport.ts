@@ -1,7 +1,7 @@
 /** Figures, charts and pictures of a term's activities. The page, the pictures and the PDF all draw from here, so they always agree. */
 import { ACTIVITY_LEVELS, COMMITTEE_IDS, COMMITTEES } from "./activities";
 
-export type ReportRow = { title: string; on: string | null; monthOnly: boolean; term: string | null; status: string; level: string; committee: string | null; councils: string[]; sdgs: number[]; participants: number | null };
+export type ReportRow = { id: number; title: string; on: string | null; monthOnly: boolean; term: string | null; status: string; level: string; committee: string | null; councils: string[]; sdgs: number[]; participants: number | null };
 export type Bar = { label: string; value: number; /** Smaller line under a column. */ under?: string; /** Drawn in grey beside the one the chart is about. */ quiet?: boolean };
 export type Chart = { id: string; title: string; note: string; kind: "bars" | "columns"; bars: Bar[] };
 export type Figures = { term: string; council: string; rows: ReportRow[]; tiles: Array<{ label: string; value: string }>; charts: Chart[]; councils: Array<{ name: string; activities: number; participants: number | null }>; left: string[] };

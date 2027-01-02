@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { activityFigures, councilShort, drawChart, POSTER, posterShapes, type Chart, type Shape } from "@shared/activityReport";
 import { LOGO_BOX, LOGO_PATHS } from "@shared/letterArt";
 import { PageHeader } from "@/components/PageHeader";
+import { TermStory } from "@/components/TermStory";
 import { Choose, CouncilSelect, councilsOf, termsOf } from "@/components/TermCouncil";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -77,6 +78,7 @@ export default function AdminActivityReport() {
           <div className="grid gap-4 lg:grid-cols-2">{f.charts.map((c) => <ChartCard key={c.id} chart={c} />)}</div>
           {f.left.length > 0 && <ul className="space-y-1 text-sm text-[#5D7086]">{f.left.map((l) => <li key={l}>{l}</li>)}</ul>}
           <Introduction key={`${term}|${council}`} term={term} council={council} />
+          <TermStory key={`story ${term}|${council}`} term={term} council={council} figures={f} />
           <section className="space-y-3">
             <div><h2 className="text-lg font-bold text-[#1B355E]">Pictures to share</h2><p className="text-sm text-[#5D7086]">Made from the same numbers, sized for Instagram and Facebook posts.</p></div>
             <ul className="grid grid-cols-2 gap-4 md:grid-cols-3">

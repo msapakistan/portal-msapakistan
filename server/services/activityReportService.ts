@@ -3,6 +3,8 @@ import { activityFigures, councilShort, drawChart, type Figures, type ReportRow,
 import { showPartialDate } from "@shared/councilProfile";
 import { closeLetterhead, GREEN, INK, NAVY, openLetterhead, reportWriter, SOFT, WIDTH, X } from "./letterhead";
 import { registerSnapshotStore } from "./snapshotStore";
+import { storyPictures, termStory } from "./termStoryService";
+import { MESSAGE_POST_IDS, MESSAGE_POSTS } from "@shared/termStory";
 
 type Note = { text: string; by: string; at: string };
 let notes: Record<string, Note> = {};
@@ -32,8 +34,19 @@ function draw(doc: Doc, shapes: Shape[], x: number, y: number): void {
   }
 }
 
+/** A photo cut to fill its frame. A file that can't be read leaves no gap. */
+function photo(doc: Doc, data: Buffer, x: number, y: number, w: number, h: number): void {
+  doc.save();
+  doc.roundedRect(x, y, w, h, 5).clip();
+  doc.image(data, x, y, { cover: [w, h], align: "center", valign: "center" });
+  doc.restore();
+}
+function readable(doc: Doc, data: Buffer | undefined): data is Buffer {
+  try { return Boolean(data && (doc as unknown as { openImage(b: Buffer): { width: number } }).openImage(data).width); } catch { return false; }
+}
+
 export async function renderActivityReport(all: ReportRow[], term: string, council: string, withList: boolean, on: string): Promise<Buffer> {
-  const f: Figures = activityFigures(all, term, council), note = reportNote(term, council);
+  const f: Figures = activityFigures(all, term, council), note = reportNote(term, council), story = termStory(term, council), pictures = await storyPictures(story);
   const { doc, finished, room } = openLetterhead(`Activity report ${term}`, "Activity report");
   const { head, words, table } = reportWriter(doc, room);
   doc.font("text").fontSize(9.5).fillColor(INK).text(`Prepared: ${on}`, X, 124, { width: WIDTH, align: "right" });
@@ -47,6 +60,46 @@ export async function renderActivityReport(all: ReportRow[], term: string, counc
   doc.x = X;
   doc.y = top + 62;
   if (note) { head("Introduction"); words(note.text); }
+  for (const post of MESSAGE_POST_IDS) {
+    const m = story.messages[post], face = m?.photo ? pictures.get(m.photo.key) : undefined;
+    if (!m?.text || !m.agreed) continue;
+    room(190);
+    head(`Message from the ${MESSAGE_POSTS[post]}`);
+    const y = doc.y + 2, seen = readable(doc, face), x = X + (seen ? 76 : 0), w = WIDTH - (seen ? 76 : 0);
+    if (seen) photo(doc, face, X, y, 62, 62);
+    doc.font("bold").fontSize(11.5).fillColor(NAVY).text(m.name, x, y + (seen ? 14 : 0), { width: w });
+    doc.font("text").fontSize(9.2).fillColor(SOFT).text(m.position, x, doc.y + 1, { width: w });
+    doc.x = X;
+    doc.y = Math.max(doc.y, seen ? y + 62 : 0) + 9;
+    words(m.text);
+  }
+  if (story.highlights.length) {
+    head(council ? "Our activities" : "Activities from across Pakistan");
+    for (const h of story.highlights) {
+      const shown = h.photos.flatMap((p) => { const data = pictures.get(p.key); return readable(doc, data) ? [{ data, caption: p.caption }] : []; });
+      const beside = shown.length === 1, side = 196, gap = 16, x = X + (beside ? side + gap : 0), w = WIDTH - (beside ? side + gap : 0), tall = beside ? 132 : 148, half = (WIDTH - 12) / 2;
+      const text = () => doc.font("text").fontSize(9.8).fillColor(INK), caption = () => doc.font("italic").fontSize(8).fillColor(SOFT);
+      const title = doc.font("bold").fontSize(11.5).heightOfString(h.title, { width: w }) + (h.line ? doc.font("text").fontSize(8.8).heightOfString(h.line, { width: w }) + 2 : 0);
+      const lines = h.text ? text().heightOfString(h.text, { width: w, lineGap: 2.4 }) + 5 : 0;
+      const under = Math.max(0, ...shown.map((p) => (p.caption ? caption().heightOfString(p.caption, { width: beside ? side : half }) + 4 : 0)));
+      const pictured = shown.length ? tall + under : 0;
+      room(beside ? Math.max(title + lines, pictured) : title + lines + (pictured ? pictured + 8 : 0));
+      const y = doc.y;
+      doc.font("bold").fontSize(11.5).fillColor(NAVY).text(h.title, x, y, { width: w });
+      if (h.line) doc.font("text").fontSize(8.8).fillColor(GREEN).text(h.line, x, doc.y + 2, { width: w });
+      if (h.text) text().text(h.text, x, doc.y + 5, { width: w, lineGap: 2.4 });
+      let end = doc.y;
+      const at = beside ? y : end + 8;
+      shown.slice(0, 2).forEach((p, i) => {
+        const px = X + i * (half + 12), pw = beside ? side : half;
+        photo(doc, p.data, px, at, pw, tall);
+        if (p.caption) caption().text(p.caption, px, at + tall + 4, { width: pw });
+      });
+      if (pictured) end = Math.max(end, at + pictured);
+      doc.x = X;
+      doc.y = end + 17;
+    }
+  }
   for (const c of f.charts) {
     const { shapes, h } = drawChart(c, WIDTH, 9.5, 170);
     room(h + 64);

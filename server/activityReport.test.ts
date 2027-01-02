@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { activityFigures, drawChart, posterShapes, type ReportRow } from "../shared/activityReport";
 import { moduleForProcedurePath } from "./_core/trpc";
+import { draftMessage, highlightInput, termStoryPart } from "../shared/termStory";
+import { saveEvidence } from "./services/memberEditRequestService";
+import { addStory, moveHighlight, removeHighlight, resetStoriesForTests, saveHighlight, saveMessage, storyPicture, termStory } from "./services/termStoryService";
 import { renderActivityReport, saveReportNote } from "./services/activityReportService";
 
-const row = (over: Partial<ReportRow>): ReportRow => ({ title: "Sample", on: "2025-11-04", monthOnly: false, term: "2025-26", status: "completed", level: "local", committee: null, councils: ["MSA-Pakistan AAA LC"], sdgs: [], participants: null, ...over });
+const row = (over: Partial<ReportRow>): ReportRow => ({ id: 1, title: "Sample", on: "2025-11-04", monthOnly: false, term: "2025-26", status: "completed", level: "local", committee: null, councils: ["MSA-Pakistan AAA LC"], sdgs: [], participants: null, ...over });
 const ROWS = [
   row({ title: "Camp", committee: "SCOPH", sdgs: [3, 4], participants: 40 }),
   row({ title: "Talk", on: "2026-02-10", level: "national", councils: ["MSA-Pakistan AAA LC", "MSA-Pakistan BBB LC"], sdgs: [3] }),
@@ -37,5 +40,47 @@ describe("the activity report of a term", () => {
     saveReportNote("2025-26", "", "A good term.", "Someone");
     expect((await renderActivityReport(ROWS, "2025-26", "", true, "2 January 2027")).subarray(0, 5).toString()).toBe("%PDF-");
     expect(moduleForProcedurePath("admin.activities.report.rows")).toBe("activities");
+  });
+});
+
+describe("messages and activities with photos", () => {
+  const dot = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+  const message = { name: "Sample Person", position: "President", text: "Thank you all.", photo: { data: dot, name: "a.png", caption: "" }, agreed: false };
+  const pages = async () => (await renderActivityReport(ROWS, "2025-26", "", false, "2 January 2027")).length;
+  it("prints a message only after the person agreed to its words", async () => {
+    resetStoriesForTests();
+    const before = await pages();
+    await saveMessage("2025-26", "", "president", message, "Someone");
+    expect(termStory("2025-26", "").messages.president).toMatchObject({ agreed: null });
+    expect(Math.abs((await pages()) - before)).toBeLessThan(20);
+    const { key } = termStory("2025-26", "").messages.president!.photo!, photo = { key, name: "a.png", caption: "" };
+    await saveMessage("2025-26", "", "president", { ...message, photo, agreed: true }, "Someone");
+    expect(termStory("2025-26", "").messages.president).toMatchObject({ agreed: { by: "Someone" }, photo: { key } });
+    expect(await pages()).toBeGreaterThan(before + 200);
+    expect(await storyPicture(key)).toBe(dot);
+    await saveMessage("2025-26", "", "president", { ...message, photo: null }, "Someone");
+    expect(await storyPicture(key)).toBeNull();
+  });
+  it("serves no other saved file as a picture of a report", async () => {
+    const [other] = await saveEvidence([{ name: "private.png", data: dot }]);
+    expect(await storyPicture(other.key)).toBeNull();
+    await saveHighlight("2025-26", "", null, { title: "Camp", line: "", text: "", photos: [{ key: other.key, name: "x", caption: "" }] });
+    expect(termStory("2025-26", "").highlights.at(-1)!.photos).toEqual([]);
+  });
+  it("adds a content file once, as drafts, and never over what is written", async () => {
+    resetStoriesForTests();
+    const part = termStoryPart.parse({ term: "2024-25", council: "", messages: { vpa: { ...message, agreed: true } }, highlights: [{ title: "Camp", line: "May 2025", text: "Lines", photos: [{ data: dot, name: "b", caption: "Team" }] }, { title: "Talk", line: "", text: "", photos: [] }] });
+    expect(await addStory(part, "Someone")).toEqual({ messages: 1, highlights: 2 });
+    expect(termStory("2024-25", "").messages.vpa!.agreed).toBeNull();
+    expect(await addStory(part, "Someone")).toEqual({ messages: 0, highlights: 0 });
+    const [first, second] = termStory("2024-25", "").highlights;
+    moveHighlight("2024-25", "", second.id, -1);
+    expect(termStory("2024-25", "").highlights.map((h) => h.title)).toEqual(["Talk", "Camp"]);
+    await removeHighlight("2024-25", "", first.id);
+    expect(await storyPicture(first.photos[0].key)).toBeNull();
+  });
+  it("starts a draft from the term's own figures, and refuses files that are not pictures", () => {
+    expect(draftMessage("president", activityFigures(ROWS, "2025-26", ""))).toContain("held 2 activities with 2 local councils");
+    expect(highlightInput.safeParse({ title: "Camp", line: "", text: "", photos: [{ data: "data:image/svg+xml;base64,AAAA", name: "x", caption: "" }] }).success).toBe(false);
   });
 });
