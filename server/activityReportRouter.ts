@@ -49,7 +49,7 @@ function holder(term: string, council: string, post: MessagePost): { name: strin
 const attempt = async <T,>(work: () => Promise<T>) => { try { return await work(); } catch (e) { throw e instanceof TRPCError ? e : new TRPCError({ code: "BAD_REQUEST", message: (e as Error).message }); } };
 
 export const activityReportRouter = router({
-  rows: procedure.query(async () => ({ rows: await activityRows(), now: termKey(letterTermFor(new Date()).name) })),
+  rows: procedure.query(async () => ({ rows: await activityRows(), now: termKey(letterTermFor(new Date()).name), written: stories.storyTerms() })),
   note: procedure.input(of).query(({ input }) => reportNote(input.term, input.council)),
   saveNote: procedure.input(of.extend({ text: z.string().trim().max(6_000) })).mutation(({ ctx, input }) => saveReportNote(input.term, input.council, input.text, ctx.user!.name ?? "An official")),
   story: procedure.input(of).query(({ input }) => ({ ...stories.termStory(input.term, input.council), holders: { president: holder(input.term, input.council, "president"), vpa: holder(input.term, input.council, "vpa") } })),

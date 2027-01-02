@@ -7,6 +7,8 @@ import { registerSnapshotStore } from "./snapshotStore";
 
 let stories: Record<string, TermStory> = {};
 const save = registerSnapshotStore("activity-report-stories", () => stories, (saved: Record<string, TermStory>) => { stories = { ...saved }; });
+/** Terms whose national report has messages or activities, also before its activities are imported. */
+export const storyTerms = (): string[] => Object.entries(stories).filter(([k, s]) => k.endsWith("|") && (s.highlights.length || Object.keys(s.messages).length)).map(([k]) => k.slice(0, -1));
 const keyOf = (term: string, council: string) => `${term}|${council}`;
 const empty = (): TermStory => ({ messages: {}, highlights: [] });
 export const termStory = (term: string, council: string): TermStory => stories[keyOf(term, council)] ?? empty();

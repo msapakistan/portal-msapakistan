@@ -18,7 +18,8 @@ export const KINDS = { amend: "Change a paragraph", add: "Add a paragraph", remo
 export type Kind = keyof typeof KINDS;
 export const KIND_DONE: Record<Kind, string> = { amend: "Changed", add: "Added", remove: "Removed", suspend: "Suspended", wording: "Wording corrected" };
 export const PROPOSERS = { supco: "Supervising Council", ebto: "Executive Board and Team of Officials", councils: "Two Local Councils" } as const;
-export type ProposalState = "proposed" | "passed" | "failed" | "withdrawn";
+/** A proposal of two councils waits ("asked") until the second one accepts; only then it is before the officials. */
+export type ProposalState = "asked" | "declined" | "proposed" | "passed" | "failed" | "withdrawn";
 export type Change = {
   id: number; kind: Kind;
   /** The paragraph it is about; for a new one, the paragraph it comes after. */
@@ -32,8 +33,12 @@ export type Change = {
   startsOn: string | null; until: string | null;
   /** Wording corrections: sent to SupCo, EBTO, LCs and CIs, and what the NGA said of them (17.2.9). */
   sentOn: string | null; adopted: boolean | null; adoptedOn: string | null;
+  /** The councils that stand behind it so far, and the day it came before the officials. */
+  accepted?: string[]; submittedOn?: string | null;
   log: Array<{ at: string; by: string; what: string }>;
 };
+/** Constitution, Bylaw or Bylaws Suspension Proposal, with its number. */
+export const proposalName = (c: Pick<Change, "id" | "kind" | "book">) => (c.kind === "wording" ? `Correction ${c.id}` : `${c.kind === "suspend" ? "BSP" : c.book === "C" ? "CCP" : "BCP"} ${c.id}`);
 
 const day = z.string().regex(/^(19|20)\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, "Choose a date");
 const clause = z.string().trim().min(1).max(60), no = z.string().trim().regex(/^\d+(\.\d+){0,5}$/, "Write the number like 7.2.1"), text = z.string().trim().max(12_000);
@@ -53,6 +58,8 @@ export const proposalInput = z.object({
 });
 export type ProposalInput = z.infer<typeof proposalInput>;
 export const wordingInput = z.object({ clause, no, text: text.min(2, "Write the text"), reason: z.string().trim().min(3, "Say what was corrected").max(1_000) });
+export const answerInput = z.object({ id: z.number().int().positive(), council: z.string().trim().min(1).max(255), yes: z.boolean(), note: z.string().trim().max(2_000).default("") })
+  .refine((a) => a.yes || a.note.length >= 5, { path: ["note"], message: "Write why your council does not accept" });
 const count = z.number().int().min(0).max(1_000);
 export const voteInput = z.object({ id: z.number().int().positive(), for: count, against: count, abstain: count, quorum: z.literal(true, "A vote counts only with a quorum (17.1.2)"), decidedOn: day, startsOn: day, until: day.nullable() });
 
@@ -92,6 +99,7 @@ export function addWorkingDays(from: string, n: number): string {
   while (n > 0) { d.setUTCDate(d.getUTCDate() + 1); if (d.getUTCDay() % 6) n--; }
   return d.toISOString().slice(0, 10);
 }
+export const daysBefore = (day: string, n: number) => new Date(Date.parse(day) - n * 86_400_000).toISOString().slice(0, 10);
 /** Proposals are due three weeks before the meeting (17.2.2, Annex 1.6); a suspension may come up during it. */
 export const isLate = (c: { kind: Kind; meetingOn: string }, today: string) => c.kind !== "suspend" && Date.parse(c.meetingOn) - Date.parse(today) < 21 * 86_400_000;
 

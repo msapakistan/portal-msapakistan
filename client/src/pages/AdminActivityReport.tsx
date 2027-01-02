@@ -52,7 +52,7 @@ async function savePicture(shapes: Shape[], name: string) {
 export default function AdminActivityReport() {
   const query = trpc.admin.activities.report.rows.useQuery(), utils = trpc.useUtils();
   const [picked, setPicked] = useState(""), [council, setCouncil] = useState(""), [list, setList] = useState(true), [busy, setBusy] = useState(false);
-  const rows = query.data?.rows ?? [], terms = useMemo(() => termsOf(rows.map((r) => r.term)), [rows]), councils = useMemo(() => councilsOf(rows.flatMap((r) => r.councils)), [rows]);
+  const rows = query.data?.rows ?? [], terms = useMemo(() => termsOf([...rows.map((r) => r.term), ...(query.data?.written ?? [])]), [rows, query.data]), councils = useMemo(() => councilsOf(rows.flatMap((r) => r.councils)), [rows]);
   // The running term, or the newest one that has activities.
   const term = picked || (query.data && terms.includes(query.data.now) ? query.data.now : terms[0]) || "";
   const f = useMemo(() => activityFigures(rows, term, council), [rows, term, council]);
@@ -61,7 +61,7 @@ export default function AdminActivityReport() {
 
   return (
     <div className="space-y-6 py-6">
-      <PageHeader title="Activity report" description="What a term achieved, in numbers, charts and pictures ready to share." action={<Button disabled={!f.rows.length || busy} className="bg-[#138A73] text-white hover:bg-[#106E5B]" onClick={() => void pdf()}><FileText className="mr-1 h-4 w-4" aria-hidden /> {busy ? "Preparing" : "Open PDF report"}</Button>} />
+      <PageHeader title="Activity report" description="What a term achieved, in numbers, charts and pictures ready to share." action={<Button disabled={(!f.rows.length && !query.data?.written.includes(term)) || busy} className="bg-[#138A73] text-white hover:bg-[#106E5B]" onClick={() => void pdf()}><FileText className="mr-1 h-4 w-4" aria-hidden /> {busy ? "Preparing" : "Open PDF report"}</Button>} />
       <div className="flex flex-wrap items-center gap-2">
         <Choose label="Term" all={null} value={term} onChange={setPicked} options={terms.map((t) => [t, t])} />
         <CouncilSelect councils={councils} value={council} onChange={setCouncil} />
@@ -77,8 +77,14 @@ export default function AdminActivityReport() {
           </dl>
           <div className="grid gap-4 lg:grid-cols-2">{f.charts.map((c) => <ChartCard key={c.id} chart={c} />)}</div>
           {f.left.length > 0 && <ul className="space-y-1 text-sm text-[#5D7086]">{f.left.map((l) => <li key={l}>{l}</li>)}</ul>}
+        </>
+      )}
+      {query.data && term && <>
           <Introduction key={`${term}|${council}`} term={term} council={council} />
           <TermStory key={`story ${term}|${council}`} term={term} council={council} figures={f} />
+      </>}
+      {f.rows.length > 0 && (
+        <>
           <section className="space-y-3">
             <div><h2 className="text-lg font-bold text-[#1B355E]">Pictures to share</h2><p className="text-sm text-[#5D7086]">Made from the same numbers, sized for Instagram and Facebook posts.</p></div>
             <ul className="grid grid-cols-2 gap-4 md:grid-cols-3">

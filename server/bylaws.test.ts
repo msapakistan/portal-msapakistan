@@ -7,6 +7,7 @@ import { appRouter } from "./routers";
 import { bylawsOn, bylawsPdf, latestBylaws, resetBylawsForTests } from "./services/bylawsService";
 import { councilProfile, resetLocalCouncilsForTests, saveCouncilProfile } from "./services/localCouncilService";
 import * as accounts from "./services/memberAccountService";
+import { setTestPeriod } from "./services/registryService";
 
 type Account = ReturnType<typeof accounts.upsertUser>;
 const as = (u: Account | null) => appRouter.createCaller({ user: u as TrpcContext["user"], req: { protocol: "https", headers: {}, socket: { remoteAddress: "127.0.0.1" } } as TrpcContext["req"], res: {} as TrpcContext["res"] }).bylaws;
@@ -30,7 +31,7 @@ describe("the constitution and bylaws", () => {
     expect(new Set(all.map((c) => c.id)).size).toBe(all.length);
     expect([all.filter((c) => c.book === "C" && !c.no.includes(".")).length, all.filter((c) => c.book === "B" && !c.no.includes(".")).length, all.filter((c) => c.book === "A" && !c.no.includes(".")).length]).toEqual([11, 19, 7]);
     expect(text("B17.2.6", "2027-01-01")).toBe("All bylaw change proposals require a two-thirds (⅔) majority to be accepted.");
-    expect((await as(null).book({ on: null })).may).toEqual({ work: false, correct: false });
+    expect((await as(null).book({ on: null })).may).toEqual({ work: false, correct: false, council: null, permanent: false });
   });
   it("changes the text from the first day, once two thirds voted for it", async () => {
     const { id } = await as(boss).propose(base);
@@ -90,6 +91,38 @@ describe("the constitution and bylaws", () => {
     expect((await as(null).book({ on: null })).suspended).toEqual([]);
     saveCouncilProfile(A.institute, { ...councilProfile(A.institute), status: "candidate" });
     await expect(as(boss).propose({ ...base, from: "councils", councils: [lc(A), lc(B)] })).rejects.toThrow("not a Permanent Local Council");
+  });
+  it("sends a proposal of one council to the other, and to the officials only once it accepts", async () => {
+    vi.setSystemTime(new Date("2027-07-01T08:00:00Z"));
+    const [C] = DEFAULT_COUNCILS.slice(2), head = (c: typeof A) => make(`head ${c.short}`, { role: "official", officialPosition: "lc-president", localCouncil: c.institute });
+    const [one, two, three] = [head(A), head(B), head(C)], ours = { ...base, from: "councils" as const, councils: [lc(A), lc(B)] };
+    await expect(as(one).propose(base)).rejects.toThrow("for your own council");
+    await expect(as(one).propose({ ...ours, councils: [lc(B), lc(C)] })).rejects.toThrow("for your own council");
+    const sent = await as(one).propose(ours), seen = async (u: Account) => (await as(u).book({ on: null })).changes.find((c) => c.id === sent.id);
+    expect(sent).toMatchObject({ name: `BCP ${sent.id}`, waitsFor: [lc(B)], unreached: [] });
+    expect([(await seen(two))?.answersFor, (await seen(one))?.answersFor, await seen(three), (await seen(boss))?.state]).toEqual([[lc(B)], [], undefined, "asked"]);
+    await expect(as(boss).vote(vote(sent.id))).rejects.toThrow("has not accepted");
+    await expect(as(three).answer({ id: sent.id, council: lc(B), yes: true, note: "" })).rejects.toThrow("that was asked");
+    await expect(as(three).withdraw({ id: sent.id })).rejects.toThrow("Only the councils");
+    await expect(as(two).answer({ id: sent.id, council: lc(B), yes: false, note: "" })).rejects.toThrow("Write why");
+    await as(two).answer({ id: sent.id, council: lc(B), yes: false, note: "We see it differently." });
+    expect([(await seen(one))?.state, (await seen(one))?.mayAskOther, (await seen(two))?.mayAskOther]).toEqual(["declined", true, false]);
+    await as(one).askOther({ id: sent.id, council: lc(C) });
+    vi.setSystemTime(new Date("2027-07-20T08:00:00Z"));
+    expect(await as(three).answer({ id: sent.id, council: lc(C), yes: true, note: "" })).toEqual({ submitted: true, late: true });
+    expect(await seen(three)).toMatchObject({ state: "proposed", submittedOn: "2027-07-20", dueOn: "2027-07-11", shareOn: "2027-07-18", late: true, councils: [lc(A), lc(C)] });
+    vi.setSystemTime(new Date("2027-08-03T08:00:00Z"));
+    expect(await as(boss).vote(vote(sent.id))).toEqual({ ok: true });
+  });
+  it("asks both councils when officials write it down, and lets the super admin answer only in the test period", async () => {
+    const { id, unreached } = await as(boss).propose({ ...base, from: "councils", councils: [lc(A), lc(B)] });
+    expect(unreached).toEqual([lc(A), lc(B)]);
+    await as(boss).answer({ id, council: lc(A), yes: true, note: "" });
+    setTestPeriod(false);
+    await expect(as(boss).answer({ id, council: lc(B), yes: true, note: "" })).rejects.toThrow("that was asked");
+    setTestPeriod(true);
+    expect(await as(boss).answer({ id, council: lc(B), yes: true, note: "" })).toMatchObject({ submitted: true });
+    expect((await as(boss).book({ on: null })).changes.find((c) => c.id === id)?.log.at(-1)?.what).toContain("by the super admin in its place");
   });
   it("lets only the VPM correct wording, until the NGA decides", async () => {
     const fix = { clause: "B1.2", no: "1.2", text: "The official abbreviation shall be ‘MSA-Pakistan’.", reason: "Closing quotation mark" };

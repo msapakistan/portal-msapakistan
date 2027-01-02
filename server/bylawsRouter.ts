@@ -1,8 +1,9 @@
 /** The Constitution and Bylaws: everyone reads them, officials of the NGA record motions and their result. */
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { addWorkingDays, BOOKS, carried, EARLIER_EDITIONS, EDITION, isLate, maySuspend, proposalInput, suspensionsOn, under, voteInput, wordingInput, type Book, type Change, type Clause } from "@shared/bylaws";
+import { addWorkingDays, answerInput, BOOKS, carried, daysBefore, EARLIER_EDITIONS, EDITION, isLate, maySuspend, proposalInput, proposalName, suspensionsOn, under, voteInput, wordingInput, type Book, type Change, type Clause } from "@shared/bylaws";
 import { showPartialDate } from "@shared/councilProfile";
+import { accountTypeOf } from "@shared/officialPositions";
 import { inOffice } from "@shared/registry";
 import { officialModuleProcedure, officialProcedure, publicProcedure, router, userCanUseModule } from "./_core/trpc";
 import { logAuditForUser } from "./config/auditService";
@@ -10,6 +11,9 @@ import { nameOf, positionOf, today } from "./registryRouter";
 import { addChange, bylawsOn, latestBylaws, listChanges, bylawsPdf, updateChange, whoProposed } from "./services/bylawsService";
 import { councilFor, councilName, councilProfile, listCouncils } from "./services/localCouncilService";
 import * as accounts from "./services/memberAccountService";
+import { sendNotice } from "./services/memberNoticeService";
+import { openAssembly } from "./services/ngaDelegationService";
+import { testPeriod } from "./services/registryService";
 
 type User = NonNullable<ReturnType<typeof accounts.findUserById>>;
 const fail = (code: "BAD_REQUEST" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT", message: string) => new TRPCError({ code, message });
@@ -29,46 +33,115 @@ const inside = (list: Clause[], about: Clause) => list.filter((c) => under(c, ab
 /** Changes of one paragraph follow each other in time. */
 const inTurn = (clause: string, startsOn: string) => { const last = listChanges().filter((c) => (c.clause === clause || (c.kind === "add" && clause.split("-")[0] === `n${c.id}`)) && c.state === "passed" && c.kind !== "suspend" && c.adopted !== false).map((c) => c.startsOn!).sort().pop(); if (last && startsOn < last) throw fail("BAD_REQUEST", `This paragraph already has a change that starts on ${showPartialDate(last)}. Choose that day or a later one.`); };
 
-const row = (c: Change) => ({ ...c, log: undefined, by: whoProposed(c), late: c.meetingOn && c.log[0] ? isLate(c, c.log[0].at.slice(0, 10)) : false, sendBy: c.kind === "wording" && !c.sentOn && c.startsOn ? addWorkingDays(c.startsOn, 5) : null });
+/** Records motions and votes; LC Presidents only propose for their own council. */
+const office = (u: User) => (u.role === "superadmin" || inOffice(u)) && userCanUseModule(u as never, "nga");
+const councilOf = (u: User | null | undefined) => (u && inOffice(u) && u.officialPosition === "lc-president" ? councilFor(u.localCouncil) : null);
+const standsIn = (u: User) => u.role === "superadmin" && testPeriod();
+const waitsFor = (c: Change) => (c.state === "asked" ? c.councils.filter((n) => !(c.accepted ?? []).includes(n)) : []);
+/** The council a person can answer for. In the test period the super admin can step in, and the record says so. */
+const answersFor = (c: Change, u: User) => { const own = councilOf(u), name = own && councilName(own); return waitsFor(c).filter((n) => n === name || standsIn(u)); };
+const isOurs = (c: Change, u: User) => { const own = councilOf(u); return Boolean(own && c.councils.includes(councilName(own))); };
+/** A council that stands behind the proposal; one that is only asked declines instead. */
+const joined = (c: Change, u: User) => isOurs(c, u) && (c.accepted ?? c.councils).includes(councilName(councilOf(u)!));
+const officials = () => accounts.listOfficials().map((o) => accounts.findUserById(o.id)!).filter(inOffice);
+const tell = (from: User, to: User[], title: string, body: string) => { const userIds = Array.from(new Set(to.map((u) => u.id))).filter((n) => n !== from.id); if (userIds.length) sendNotice({ name: nameOf(from) }, { title, body, userIds, email: false }); };
+const presidentsOf = (names: string[]) => officials().filter((u) => { const own = councilOf(u); return own && names.includes(councilName(own)); });
+const about = (c: Change) => `${BOOKS[c.book]} ${c.no}`;
+const ask = (from: User, c: Change) => tell(from, presidentsOf(waitsFor(c)), `${proposalName(c)}: your council is asked to join`, `${c.councils.find((n) => (c.accepted ?? []).includes(n)) ?? "The National Office"} asks your council to propose a change to ${about(c)} together, for ${c.meeting}. Open Constitution and Bylaws, then Changes, to accept or decline.`);
+/** Before the Executive Board, the Supervising Council and whoever runs the assembly (17.2.2, 17.2.5). */
+const submit = (from: User, c: Change) => tell(from, officials().filter((u) => ["national-eb", "supco"].includes(accountTypeOf(u.officialPosition)?.id ?? "") || office(u)), `${proposalName(c)} submitted for ${c.meeting}`.slice(0, 200), `${whoProposed(c)} proposed a change to ${about(c)}. Read it under Constitution and Bylaws, then Changes.`);
+/** Two Permanent councils change the text (17.2.1); any two can ask for a suspension (17.3.1). */
+const mayPropose = (kind: Change["kind"], council: NonNullable<ReturnType<typeof councilFor>>) => {
+  const s = councilProfile(council.institute).status;
+  if (s === "suspended" || s === "closed") throw fail("BAD_REQUEST", `${councilName(council)} is ${s}, so it can't propose anything.`);
+  if (kind !== "suspend" && s && s !== "permanent") throw fail("BAD_REQUEST", `${councilName(council)} is not a Permanent Local Council, so it can't propose a change (17.2.1).`);
+};
+
+const row = (c: Change, u: User | null | undefined) => ({ ...c, log: undefined, by: whoProposed(c), name: proposalName(c), waitsFor: waitsFor(c), answersFor: u ? answersFor(c, u) : [],
+  dueOn: c.meetingOn && c.kind !== "suspend" ? daysBefore(c.meetingOn, 21) : null, shareOn: c.meetingOn && c.kind !== "suspend" ? daysBefore(c.meetingOn, 14) : null,
+  mayWithdraw: Boolean(u && ["asked", "proposed"].includes(c.state) && (office(u) || joined(c, u))),
+  mayAskOther: Boolean(u && ["asked", "declined"].includes(c.state) && (c.accepted ?? []).length === 1 && (office(u) || (councilOf(u) && c.accepted![0] === councilName(councilOf(u)!)))),
+  late: c.meetingOn && c.log[0] ? isLate(c, c.submittedOn ?? c.log[0].at.slice(0, 10)) : false, sendBy: c.kind === "wording" && !c.sentOn && c.startsOn ? addWorkingDays(c.startsOn, 5) : null });
+
+/** Proposals that wait for the council of this LC President. */
+export const proposalsWaiting = (userId: number): number => { const u = accounts.findUserById(userId); return u && councilOf(u) ? listChanges().filter((c) => answersFor(c, u).length).length : 0; };
 
 export const bylawsRouter = router({
   /** The text of a day. Proposals that are still open are for officials only. */
   book: publicProcedure.input(z.object({ on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable() })).query(({ ctx, input }) => {
     const now = today(), on = input.on && input.on < now ? input.on : now;
     const u = ctx.user ? accounts.findUserById(ctx.user.id) : null, official = Boolean(u && inOffice(u)) || u?.role === "superadmin";
-    const work = Boolean(ctx.user && official && userCanUseModule(ctx.user, "nga"));
+    const work = Boolean(u && office(u)), own = councilOf(u), next = openAssembly();
+    const sees = (c: Change) => c.state === "passed" || (official && (!["asked", "declined"].includes(c.state) || work || Boolean(u && isOurs(c, u))));
     return {
       edition: EDITION, editions: EARLIER_EDITIONS, today: now, on,
       clauses: bylawsOn(on), suspended: suspensionsOn(listChanges(), on).map((c) => ({ id: c.id, clause: c.clause, until: c.until!, no: c.no, book: c.book })),
-      changes: listChanges().filter((c) => official || c.state === "passed").map((c) => ({ ...row(c), log: official ? c.log : [] })).reverse(),
-      may: { work, correct: corrects(u) },
-      councils: work ? listCouncils().map((c) => ({ name: councilName(c), status: councilProfile(c.institute).status })) : [],
+      changes: listChanges().filter(sees).map((c) => ({ ...row(c, u), log: official ? c.log : [] })).reverse(),
+      may: { work, correct: corrects(u), council: own ? councilName(own) : null, permanent: own ? [null, undefined, "permanent"].includes(councilProfile(own.institute).status as never) : false },
+      meeting: next && (work || own) ? { title: next.title, on: /^\d{4}-\d{2}-\d{2}/.test(next.scheduledFor) ? next.scheduledFor.slice(0, 10) : "" } : null,
+      councils: work || own ? listCouncils().map((c) => ({ name: councilName(c), status: councilProfile(c.institute).status })) : [],
     };
   }),
   pdf: publicProcedure.input(z.object({ on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable() })).query(async ({ input }) => `data:application/pdf;base64,${(await bylawsPdf(input.on && input.on < today() ? input.on : today())).toString("base64")}`),
 
-  propose: assembly.input(proposalInput).mutation(({ ctx, input }) => {
-    const { u, by } = who(ctx.user!.id), list = latestBylaws(), about = clauseOf(list, input.clause);
+  /** Officials of the NGA record a motion; an LC President proposes with a second council, which has to accept first. */
+  propose: officialProcedure.input(proposalInput).mutation(({ ctx, input }) => {
+    const { u, by } = who(ctx.user!.id), list = latestBylaws(), about = clauseOf(list, input.clause), own = councilOf(u), works = office(u);
+    if (!works && !own) throw fail("FORBIDDEN", "Only LC Presidents and the officials of the assembly can propose a change.");
+    if (!works && (input.from !== "councils" || !input.councils.some((n) => councilFor(n)?.institute === own!.institute))) throw fail("FORBIDDEN", "You can propose a change for your own council, together with another one.");
     const councils = input.from === "councils" ? input.councils.map((n) => { const c = councilFor(n); if (!c) throw fail("BAD_REQUEST", `${n} is not on the list of councils.`); return c; }) : [];
-    if (input.kind !== "suspend") for (const c of councils) { const s = councilProfile(c.institute).status; if (s && s !== "permanent") throw fail("BAD_REQUEST", `${councilName(c)} is not a Permanent Local Council, so it can't propose a change (17.2.1).`); }
+    if (councils.length && new Set(councils.map((c) => c.institute)).size !== 2) throw fail("BAD_REQUEST", "Choose two different councils");
+    for (const c of councils) mayPropose(input.kind, c);
     if (input.kind === "suspend" && !maySuspend(about)) throw fail("BAD_REQUEST", "The rules on suspension can't be suspended (17.3.3 d).");
     if (input.kind === "amend" && input.text === about.text && input.no === about.no) throw fail("BAD_REQUEST", "Nothing was changed in the text.");
     const keeps = input.kind === "remove" || input.kind === "suspend";
     if (!keeps) freeNumber(list, about.book, input.no, input.kind === "amend" ? about.id : undefined);
     const also = input.kind === "remove" ? inside(list, about) : input.kind === "add" ? input.paragraphs.map((text, i) => ({ no: `${input.no}.${i + 1}`, text })) : [];
     if (input.kind === "add") for (const p of also) freeNumber(list, about.book, p.no);
+    // A suspension that officials record was moved in the plenary by both councils, so nobody is asked again.
+    const accepted = own ? councils.filter((c) => c.institute === own.institute).map(councilName) : works && input.kind === "suspend" ? councils.map(councilName) : [];
+    const waits = councils.length > accepted.length;
     const c = addChange({
+      ...(councils.length ? { accepted } : {}), submittedOn: waits ? null : today(),
       ...(also.length ? { also } : {}), kind: input.kind, clause: about.id, book: about.book, no: keeps ? about.no : input.no, text: keeps ? "" : input.text, before: input.kind === "add" ? null : { no: about.no, text: about.text },
       reason: input.reason, from: input.from, councils: councils.map(councilName), meeting: input.meeting, meetingOn: input.meetingOn,
-      state: "proposed", votes: null, decidedOn: null, startsOn: null, until: null, sentOn: null, adopted: null, adoptedOn: null, log: [{ at: new Date().toISOString(), by, what: "Proposal recorded" }],
+      state: waits ? "asked" : "proposed", votes: null, decidedOn: null, startsOn: null, until: null, sentOn: null, adopted: null, adoptedOn: null, log: [{ at: new Date().toISOString(), by, what: waits ? `Proposal written, waiting for ${councils.map(councilName).filter((n) => !accepted.includes(n)).join(" and ")}` : "Proposal recorded" }],
     });
     log(u, "proposed", c);
-    return { id: c.id, late: isLate(c, today()) };
+    if (waits) ask(u, c); else submit(u, c);
+    return { id: c.id, name: proposalName(c), late: isLate(c, today()), waitsFor: waitsFor(c), unreached: waitsFor(c).filter((n) => !presidentsOf([n]).length) };
+  }),
+
+  /** The other council accepts, and the proposal goes to the officials; or it declines with a reason. */
+  answer: officialProcedure.input(answerInput).mutation(({ ctx, input }) => {
+    const { u, by } = who(ctx.user!.id), c = find(input.id);
+    if (c.state !== "asked") throw fail("CONFLICT", "This proposal is not waiting for an answer any more.");
+    if (!answersFor(c, u).includes(input.council)) throw fail("FORBIDDEN", "Only the President of the council that was asked can answer.");
+    const own = councilOf(u), for_ = own && councilName(own) === input.council ? "" : ` (answered by the super admin in its place, test period)`, note = input.note ? `: ${input.note}` : "";
+    const accepted = input.yes ? [...(c.accepted ?? []), input.council] : c.accepted ?? [], all = input.yes && accepted.length === c.councils.length;
+    const next = updateChange(c.id, input.yes ? { accepted, ...(all ? { state: "proposed" as const, submittedOn: today() } : {}) } : { state: "declined" }, by, `${input.council} ${input.yes ? "accepted" : "declined"}${for_}${note}`);
+    log(u, input.yes ? "accepted" : "declined", next);
+    tell(u, presidentsOf(c.councils.filter((n) => n !== input.council)), `${input.council} ${input.yes ? "accepted" : "declined"} ${proposalName(c)}`.slice(0, 200), `${about(c)}, for ${c.meeting}.${input.note ? ` ${input.note}` : ""}${all ? " The proposal is now before the Executive Board and the Supervising Council." : ""}${input.yes ? "" : " You can ask another council under Constitution and Bylaws, then Changes."}`);
+    if (all) submit(u, next);
+    return { submitted: all, late: all && isLate(c, today()) };
+  }),
+  /** The proposing council asks another one instead. */
+  askOther: officialProcedure.input(z.object({ id, council: z.string().trim().min(1).max(255) })).mutation(({ ctx, input }) => {
+    const { u, by } = who(ctx.user!.id), c = find(input.id), council = councilFor(input.council);
+    if (!row(c, u).mayAskOther) throw fail("FORBIDDEN", "Another council can't be asked for this proposal.");
+    if (!council) throw fail("BAD_REQUEST", "Choose a council from the list.");
+    const name = councilName(council);
+    if (c.accepted!.includes(name) || (c.state === "asked" && c.councils.includes(name))) throw fail("BAD_REQUEST", "Choose another council.");
+    mayPropose(c.kind, council);
+    const next = updateChange(c.id, { state: "asked", councils: [c.accepted![0], name] }, by, `Asked ${name}`);
+    log(u, "asked", next); ask(u, next);
+    return { waitsFor: [name], unreached: presidentsOf([name]).length ? [] : [name] };
   }),
 
   /** Records the vote. With two thirds in favour the text changes by itself from the first day. */
   vote: assembly.input(voteInput).mutation(({ ctx, input }) => {
     const { u, by } = who(ctx.user!.id), c = find(input.id);
+    if (c.state === "asked") throw fail("CONFLICT", `${waitsFor(c).join(" and ")} has not accepted this proposal yet.`);
     if (c.state !== "proposed") throw fail("CONFLICT", "This proposal was already decided.");
     if (input.decidedOn > today()) throw fail("BAD_REQUEST", "The day of the vote can't be in the future.");
     if (input.startsOn < input.decidedOn) throw fail("BAD_REQUEST", "A change can't start before it was decided.");
@@ -89,10 +162,14 @@ export const bylawsRouter = router({
     log(u, ok ? "passed" : "failed", next);
     return { ok };
   }),
-  withdraw: assembly.input(z.object({ id })).mutation(({ ctx, input }) => {
+  /** The officials, or either of the two councils: a proposal needs both of them. */
+  withdraw: officialProcedure.input(z.object({ id })).mutation(({ ctx, input }) => {
     const { u, by } = who(ctx.user!.id);
-    if (find(input.id).state !== "proposed") throw fail("CONFLICT", "Only an open proposal can be withdrawn.");
-    log(u, "withdrawn", updateChange(input.id, { state: "withdrawn" }, by, "Withdrawn"));
+    const c = find(input.id);
+    if (!["asked", "proposed"].includes(c.state)) throw fail("CONFLICT", "Only an open proposal can be withdrawn.");
+    if (!office(u) && !joined(c, u)) throw fail("FORBIDDEN", "Only the councils that propose it and the officials of the assembly can withdraw it.");
+    log(u, "withdrawn", updateChange(c.id, { state: "withdrawn" }, by, "Withdrawn"));
+    if (c.councils.length) tell(u, presidentsOf(c.councils), `${proposalName(c)} was withdrawn`, `${about(c)}, for ${c.meeting}.`);
   }),
   /** The meeting takes a suspended paragraph up again before its end. */
   resume: assembly.input(z.object({ id })).mutation(({ ctx, input }) => {

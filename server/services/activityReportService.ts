@@ -53,12 +53,12 @@ export async function renderActivityReport(all: ReportRow[], term: string, counc
   doc.font("head").fontSize(21).fillColor(NAVY).text("Activity report", X, 152, { width: WIDTH });
   doc.font("bold").fontSize(12.5).fillColor(GREEN).text(`Term ${term}${council ? `, ${councilShort(council)}` : ""}`, { width: WIDTH });
   const top = doc.y + 16, step = WIDTH / f.tiles.length;
-  f.tiles.forEach((t, i) => {
+  if (f.rows.length) f.tiles.forEach((t, i) => {
     doc.font("head").fontSize(24).fillColor(NAVY).text(t.value, X + i * step, top, { width: step - 12, lineBreak: false });
     doc.font("text").fontSize(8.8).fillColor(SOFT).text(t.label, X + i * step, top + 31, { width: step - 12 });
   });
   doc.x = X;
-  doc.y = top + 62;
+  doc.y = f.rows.length ? top + 62 : top;
   if (note) { head("Introduction"); words(note.text); }
   for (const post of MESSAGE_POST_IDS) {
     const m = story.messages[post], face = m?.photo ? pictures.get(m.photo.key) : undefined;
@@ -74,6 +74,7 @@ export async function renderActivityReport(all: ReportRow[], term: string, counc
     words(m.text);
   }
   if (story.highlights.length) {
+    room(story.highlights[0].photos.length ? 290 : 130);
     head(council ? "Our activities" : "Activities from across Pakistan");
     for (const h of story.highlights) {
       const shown = h.photos.flatMap((p) => { const data = pictures.get(p.key); return readable(doc, data) ? [{ data, caption: p.caption }] : []; });
