@@ -73,7 +73,7 @@ export const addMonths = (day: string, n: number): string => { const first = mon
 const monthName = (day: string) => new Date(day).toLocaleDateString("en-GB", { month: "long", timeZone: "UTC" });
 const fullDay = (day: string | null) => (day && day.length === 10 ? day : day ? `${day}-01` : null);
 /** The portal asks for nothing that was due before this day. */
-const FIRST_DAY = "2027-01-01";
+export const FIRST_DAY = "2027-01-01";
 
 /** Fees by the 10th for the month before (Annex 1.14, 2.11.21); the calendar by the 14th for the two months ahead (7.8.4). */
 export function regularWork(type: WorkType, term: string): Array<{ id: string; title: string; how: string; rule: string; due: string }> {

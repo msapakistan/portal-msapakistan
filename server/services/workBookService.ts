@@ -5,6 +5,7 @@ import { showPartialDate } from "@shared/councilProfile";
 import { EDITION } from "@shared/bylaws";
 import type { LocalCouncilEntry } from "@shared/localCouncils";
 import { workBook, type Block, type Column } from "../data/workBook";
+import { BYLAWS_2026 } from "../data/bylaws2026";
 import { bylawsOn, listChanges } from "./bylawsService";
 import { holdersOf } from "./councilVacancyService";
 import { BOTTOM, closeLetterhead, GREEN, INK, NAVY, openLetterhead, RULE, SOFT, TOP, WIDTH, X } from "./letterhead";
@@ -192,7 +193,7 @@ export async function renderWorkBook(r: BookRequest): Promise<Buffer> {
   const pages = bookPages("other", { title, subtitle: name || kind, kindLabel: name ? kind : "For every " + kind, term: r.term, on: r.on, council: name || undefined, preparedBy: "MSA-Pakistan National Office", set: "short" });
   const { doc, finished, room } = openLetterhead(`${title}, ${name || kind}, ${r.term}`, title, pages);
   const seed = new Map(bylawsOn(r.on).map((c) => [c.id, c]));
-  const { draw, next, words } = writer(doc, room, (id) => (seed.get(id)?.text ?? "This text is no longer in the bylaws. Ask the national VPM for the present one.").split("\n").filter((l) => !/^\(NOC\)$|^SAMPLE /.test(l.trim())).join("\n"));
+  const { draw, next, words } = writer(doc, room, (id) => (seed.get(id)?.text ?? BYLAWS_2026.find(([book, no]) => book + no === id)?.[2] ?? "").split("\n").filter((l) => !/^\(NOC\)$|^SAMPLE /.test(l.trim())).join("\n"));
   const chapters = workBook({
     type: r.type, term: r.term, nga: r.nga,
     council: r.council && { name, institute: r.council.entry.institute, code: r.council.entry.code, head: r.council.head, facts: r.council.facts, holders: Object.fromEntries(holdersOf(r.council.entry, termKey(r.term))) },

@@ -2,7 +2,8 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { canStartEdit, isCouncilBoard } from "@shared/councilAccess";
-import { councilWork, conditionsOf, isWorkType, mayTick, tickInput, WORK_TYPES, workBookTitle, type WorkFacts, type WorkType } from "@shared/councilWork";
+import { councilWork, conditionsOf, isWorkType, mayTick, tickInput, WORK_TYPES, type WorkFacts, type WorkType } from "@shared/councilWork";
+import { TOOL_IDS, toolkitOf } from "@shared/councilToolkit";
 import { COUNCIL_POST_IDS, termKey } from "@shared/councilPosts";
 import { COUNCIL_STATUS, isNationalOfficial } from "@shared/councilProfile";
 import { pakistanDay } from "@shared/letterTerms";
@@ -17,7 +18,8 @@ import { tick, ticksOf } from "./services/councilWorkService";
 import { councilDocuments, councilFor, councilName, councilProfile, councilTest, listCouncils } from "./services/localCouncilService";
 import * as accounts from "./services/memberAccountService";
 import { delegationOf } from "./services/ngaDelegationService";
-import { renderWorkBook } from "./services/workBookService";
+import { toolFile, toolkitZip } from "./services/toolkitService";
+import type { BookRequest } from "./services/workBookService";
 
 type User = NonNullable<ReturnType<typeof accounts.findUserById>>;
 type Council = ReturnType<typeof listCouncils>[number];
@@ -91,15 +93,20 @@ export const councilWorkRouter = router({
     tick(c.institute, input.id, input.done ? { on: today(), by: nameOf(ctx.me) } : null);
     void logAuditForUser(ctx.me, input.done ? "council_work.done" : "council_work.reopened", { category: "governance", entityType: "council_work", after: { council: councilName(c), work: input.id } });
   }),
-  /** A council's own book, with its names and dates, or the general one of a kind for national officials. */
-  book: signedIn.input(z.object({ council, type: z.enum(WORK_TYPES).nullable() })).mutation(async ({ ctx, input }) => {
+  /** One file of the toolkit, or all of them as a ZIP: with the council's own names and dates, or the general ones of a kind for national officials. */
+  file: signedIn.input(z.object({ council, type: z.enum(WORK_TYPES).nullable(), tool: z.enum(["all", ...TOOL_IDS]) })).mutation(async ({ ctx, input }) => {
+    let request: BookRequest, title: string;
     if (input.type) {
-      if (!ctx.national) throw fail("FORBIDDEN", "You can open the work book of your own council.");
-      return { name: `${workBookTitle(input.type)} (${COUNCIL_STATUS[input.type]}).pdf`, data: `data:application/pdf;base64,${(await renderWorkBook({ type: input.type, term: termKey(currentTerm()), on: today(), nga: ngaDay(), council: null })).toString("base64")}` };
+      if (!ctx.national) throw fail("FORBIDDEN", "You can open the toolkit of your own council.");
+      request = { type: input.type, term: termKey(currentTerm()), on: today(), nga: ngaDay(), council: null }; title = COUNCIL_STATUS[input.type];
+    } else {
+      const c = chosen(ctx, input.council), head = c ? headOfCouncil(c) : undefined, type = c && typeOf(c, head);
+      if (!c || !type) throw fail("BAD_REQUEST", "The National Office has not recorded the status of this council yet.");
+      const facts = factsOf(c, type, input.tool === "all" || input.tool === "book" ? await heldBy(c) : null);
+      request = { type, term: facts.term, on: facts.today, nga: facts.nga, council: { entry: c, head: head?.name?.trim() ?? "", facts } }; title = councilName(c);
     }
-    const c = chosen(ctx, input.council), type = c && typeOf(c, headOfCouncil(c));
-    if (!c || !type) throw fail("BAD_REQUEST", "The National Office has not recorded the status of this council yet.");
-    const facts = factsOf(c, type, await heldBy(c));
-    return { name: `${workBookTitle(type)}, ${councilName(c)}.pdf`, data: `data:application/pdf;base64,${(await renderWorkBook({ type, term: facts.term, on: facts.today, nga: facts.nga, council: { entry: c, head: headOfCouncil(c)?.name?.trim() ?? "", facts } })).toString("base64")}` };
+    if (input.tool !== "all" && !toolkitOf(request.type).includes(input.tool)) throw fail("BAD_REQUEST", "This file is not part of the toolkit of this kind of council.");
+    const { name, mime, data } = input.tool === "all" ? await toolkitZip(request) : await toolFile(input.tool, request), dot = name.lastIndexOf(".");
+    return { name: input.tool === "all" ? name.replace(/(, .*)?\.zip$/, `, ${title}.zip`) : `${name.slice(0, dot)}, ${title}${name.slice(dot)}`, mime, data: data.toString("base64") };
   }),
 });

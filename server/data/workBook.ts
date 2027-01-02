@@ -60,7 +60,7 @@ export function workBook(c: BookContext): Chapter[] {
       coordinator: "You are the most important person for MSA-Pakistan in your college. Your task is to introduce it, gather members, and lead your institute to become a Local Council.",
     }[type]),
     head("How to use this book"),
-    list("Print it, or type in the boxes and save the file. Pass the filled book to your successor.", `Tick work on the "Work to Do" page of the portal too, so that your whole board sees it.`, "If this book and the bylaws in brackets ever differ, the bylaws count."),
+    list("Print it, or type in the boxes and save the file. Pass the filled book to your successor.", `Tick work on the "Work and Toolkit" page of the portal too, so that your whole board sees it.`, "If this book and the bylaws in brackets ever differ, the bylaws count."),
   ]);
 
   add("Your first 30 days", "Start with these. Tick each one when it is done.", ci ? [
@@ -283,7 +283,7 @@ export function workBook(c: BookContext): Chapter[] {
 
   add("Your pages in the portal", "portal.msapakistan.org. Sign in on the page for officials.", [
     table([["Page", 3], ["What you do there", 6.4]], [
-      ["Work to Do", "See what is due and overdue, tick what is done, and open this book."],
+      ["Work and Toolkit", "See what is due and overdue, tick what is done, and download this book with letters, forms, sheets and slides."],
       ["Our Members", "Members of your " + unit + ", with their records, cards and letters. Ask for corrections, and endorse applicants."],
       ["Reports", "Write and hand in the membership report and the annual report."],
       ["NEF and NRF", "Propose an activity, and report it afterwards."],
@@ -300,7 +300,7 @@ export function workBook(c: BookContext): Chapter[] {
   ]);
 
   const today = "[Date]";
-  add("Texts to copy", "Change what is in brackets.", [
+  add("Texts to copy", "Change what is in brackets. The toolkit on the portal has these and more as Word files.", [
     !votes && head("No Objection Certificate (NOC)"), !votes && text("The sample of the bylaws, for the letterhead of your college:"), !votes && { kind: "clause", id: "A2.12" },
     votes && head("Letter of Support"), !votes && !ci && page, !votes && !ci && head("Letter of Support"),
     !ci && text("The sample of the bylaws:"), !ci && { kind: "clause", id: "A2.13" },

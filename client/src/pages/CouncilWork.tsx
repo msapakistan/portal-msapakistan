@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { ArrowRight, BookOpen, Check, CircleHelp, X } from "lucide-react";
+import { ArrowRight, BookOpen, Check, CircleHelp, Download, FolderDown, X } from "lucide-react";
 import { toast } from "sonner";
-import { Link } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import type { inferRouterOutputs } from "@trpc/server";
-import { KIND_FACTS, WORK_GROUPS, WORK_STATE, WORK_TYPES, workBookTitle, type WorkGroup, type WorkState, type WorkType } from "@shared/councilWork";
+import { KIND_FACTS, WORK_GROUPS, WORK_STATE, WORK_TYPES, type WorkGroup, type WorkState, type WorkType } from "@shared/councilWork";
+import { TOOL_FORMATS, TOOL_GROUPS, toolkitOf, toolkitTitle, toolOf, type ToolGroup, type ToolId } from "@shared/councilToolkit";
 import { showPartialDate } from "@shared/councilProfile";
 import type { AppRouter } from "../../../server/routers";
 import { PageHeader } from "@/components/PageHeader";
@@ -18,16 +19,16 @@ type Task = Home["work"][number];
 const soft = "text-[#5D7086]", card = "rounded-xl border border-[#D9E4E1] bg-white p-5";
 const TONE: Record<WorkState, string> = { done: "bg-emerald-100 text-emerald-900", late: "bg-red-100 text-red-900", soon: "bg-amber-100 text-amber-900", open: "bg-sky-100 text-sky-900" };
 
-/** A council's work to do, its way to the next status and its work book. National officials look at any council. */
+/** A council's work to do, its way to the next status, and its toolkit. National officials look at any council. */
 export default function CouncilWork() {
   const [council, setCouncil] = useState<string | null>(null);
   const query = trpc.councilWork.home.useQuery({ council }, { retry: false }), d = query.data;
   return (
     <div className="mx-auto max-w-5xl space-y-5 px-4 py-8 text-sm text-[#1B355E] sm:px-6">
-      <PageHeader title={d?.national ? "Council work" : "Work to do"} description={d?.national ? "What each council still has to do under the bylaws, and the work books for their Presidents and Coordinators." : "What your council has to do under the bylaws, and by when."} />
+      <PageHeader title={d?.national ? "Council work" : "Work and toolkit"} description={d?.national ? "What each council still has to do under the bylaws, and the toolkits for their Presidents and Coordinators." : "What your council has to do under the bylaws, and by when, with the files that help you do it."} />
       {query.error && <p role="alert" className="text-red-700">{query.error.message}</p>}
       {query.isLoading && <div className="h-64 animate-pulse rounded-xl bg-white" />}
-      {d?.national && <Books />}
+      {d?.national && <Toolkits />}
       {d?.national && (
         <section className={card}>
           <label htmlFor="work-council" className="block font-semibold">Council</label>
@@ -42,30 +43,48 @@ export default function CouncilWork() {
   );
 }
 
-function useBook() {
-  const open = trpc.councilWork.book.useMutation({
-    onSuccess: ({ name, data }) => download(Uint8Array.from(atob(data.slice(data.indexOf(",") + 1)), (c) => c.charCodeAt(0)), "application/pdf", name),
+function useFile() {
+  const open = trpc.councilWork.file.useMutation({
+    onSuccess: ({ name, mime, data }) => download(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)), mime, name),
     onError: (e) => toast.error(e.message),
   });
-  return { get: (v: { council: string | null; type: WorkType | null }) => open.mutate(v), busy: open.isPending ? open.variables : null };
+  return { get: (v: { council: string | null; type: WorkType | null; tool: ToolId | "all" }) => open.mutate(v), busy: open.isPending ? open.variables : null };
 }
 
-function Books() {
-  const { get, busy } = useBook();
+function Toolkits() {
+  const { get, busy } = useFile();
   return (
     <section className={card}>
-      <h2 className="text-base font-bold">Work books</h2>
-      <p className={soft}>One for each kind of council. Choose a council below to get its own book, with its name, officials and numbers.</p>
+      <h2 className="text-base font-bold">Toolkits</h2>
+      <p className={soft}>One for each kind of council: the work book, letters, forms, sheets and slides in one ZIP. Choose a council below to get its own, with its name and dates filled in.</p>
       <ul className="mt-3 grid gap-2 sm:grid-cols-2">{WORK_TYPES.map((t) => (
-        <li key={t} className="flex items-center justify-between gap-3 rounded-lg bg-[#F3F8F6] px-3 py-2"><span className="min-w-0"><strong className="block">{KIND_FACTS[t].name}</strong><span className={soft}>{workBookTitle(t)}</span></span><Button size="sm" variant="outline" disabled={Boolean(busy)} aria-label={`Download the ${workBookTitle(t)} for a ${KIND_FACTS[t].name}`} onClick={() => get({ council: null, type: t })}>{busy?.type === t ? "Preparing" : "Download"}</Button></li>
+        <li key={t} className="flex items-center justify-between gap-3 rounded-lg bg-[#F3F8F6] px-3 py-2"><span className="min-w-0"><strong className="block">{KIND_FACTS[t].name}</strong><span className={soft}>{toolkitTitle(t)}, {toolkitOf(t).length} files</span></span>
+          <span className="flex shrink-0 flex-wrap justify-end gap-2"><Button size="sm" variant="outline" disabled={Boolean(busy)} aria-label={`Download the work book for a ${KIND_FACTS[t].name}`} onClick={() => get({ council: null, type: t, tool: "book" })}>{busy?.type === t && busy.tool === "book" ? "Preparing" : "Work book"}</Button>
+          <Button size="sm" className={primary} disabled={Boolean(busy)} aria-label={`Download the whole toolkit for a ${KIND_FACTS[t].name}`} onClick={() => get({ council: null, type: t, tool: "all" })}>{busy?.type === t && busy.tool === "all" ? "Preparing" : "All files"}</Button></span></li>
       ))}</ul>
     </section>
   );
 }
 
+function Toolkit({ type, council }: { type: WorkType; council: string }) {
+  const { get, busy } = useFile(), tools = toolkitOf(type);
+  return (
+    <>
+      <section className={`${card} flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between`}>
+        <div className="min-w-0"><h2 className="text-base font-bold">{toolkitTitle(type)}</h2><p className={soft}>{tools.length} files for a {KIND_FACTS[type].name}, with the name of your council filled in. What you still have to write is marked in yellow. You can change every Word, Excel and PowerPoint file.</p></div>
+        <Button className={`shrink-0 ${primary}`} disabled={Boolean(busy)} onClick={() => get({ council, type: null, tool: "all" })}><FolderDown aria-hidden />{busy?.tool === "all" ? "Preparing the files" : "Download all"}</Button>
+      </section>
+      {(Object.keys(TOOL_GROUPS) as ToolGroup[]).map((g) => { const list = tools.filter((id) => toolOf(id).group === g); return list.length > 0 && (
+        <section key={g} className={card}><h2 className="text-base font-bold">{TOOL_GROUPS[g]}</h2><ul className="divide-y divide-[#E7EFEC]">{list.map((id) => { const t = toolOf(id); return (
+          <li key={id} className="flex items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="break-words font-semibold">{t.title}</p><p className={`break-words ${soft}`}>{t.text}</p></div>
+            <Button size="sm" variant="outline" className="shrink-0" disabled={Boolean(busy)} aria-label={`Download ${t.title} (${TOOL_FORMATS[t.format]})`} onClick={() => get({ council, type: null, tool: id })}><Download aria-hidden />{busy?.tool === id ? "Preparing" : TOOL_FORMATS[t.format]}</Button></li>); })}</ul></section>); })}
+    </>
+  );
+}
+
 function Council({ d }: { d: Home }) {
-  const c = d.council!, { get, busy } = useBook();
-  if (!c.type) return <section className={card}><h2 className="text-base font-bold">{c.name}</h2><p className={soft}>{c.status ? `This council is recorded as ${c.status.toLowerCase()}, so it has no work here.` : "The National Office has not recorded the status of this council yet. The work and the work book depend on it."}</p></section>;
+  const c = d.council!, { get, busy } = useFile(), [, go] = useLocation(), tab = new URLSearchParams(useSearch()).get("tab") === "toolkit" ? "toolkit" : "work";
+  if (!c.type) return <section className={card}><h2 className="text-base font-bold">{c.name}</h2><p className={soft}>{c.status ? `This council is recorded as ${c.status.toLowerCase()}, so it has no work here.` : "The National Office has not recorded the status of this council yet. The work and the toolkit depend on it."}</p></section>;
   const open = d.work.filter((t) => t.state !== "done"), count = (s: WorkState) => d.work.filter((t) => t.state === s).length;
   return (
     <>
@@ -73,13 +92,16 @@ function Council({ d }: { d: Home }) {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0"><h2 className="break-words text-lg font-bold">{c.name}</h2><p className="text-white/85">{KIND_FACTS[c.type].name}, term {d.term}. {d.nga ? `NGA on ${showPartialDate(d.nga)}.` : "The date of the NGA is not set yet."}</p>
             <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-semibold"><span>{count("late")} overdue</span><span>{count("soon")} due soon</span><span>{count("open")} to do</span><span>{count("done")} done</span></p></div>
-          <Button className="shrink-0 bg-white text-[#1B355E] hover:bg-emerald-50" disabled={Boolean(busy)} onClick={() => get({ council: c.short, type: null })}><BookOpen aria-hidden />{busy ? "Preparing the book" : "Download the work book"}</Button>
+          <Button className="shrink-0 bg-white text-[#1B355E] hover:bg-emerald-50" disabled={Boolean(busy)} onClick={() => get({ council: c.short, type: null, tool: "book" })}><BookOpen aria-hidden />{busy?.tool === "book" ? "Preparing the book" : "Download the work book"}</Button>
         </div>
       </section>
+      <div role="group" aria-label="Show" className="flex gap-2">{([["work", "Work to do"], ["toolkit", "Toolkit"]] as const).map(([id, label]) => <Button key={id} aria-pressed={tab === id} variant={tab === id ? "default" : "outline"} className={tab === id ? primary : ""} onClick={() => go(`/admin/council-work${id === "toolkit" ? "?tab=toolkit" : ""}`, { replace: true })}>{label}</Button>)}</div>
+      {tab === "toolkit" ? <Toolkit type={c.type} council={c.short} /> : <>
       {d.conditions && <Conditions c={d.conditions} />}
       {!d.mayTick && !d.national && <p className={soft}>The council's President or Coordinator marks work as done.</p>}
       {(Object.keys(WORK_GROUPS) as WorkGroup[]).map((g) => { const list = open.filter((t) => t.group === g); return list.length > 0 && <section key={g} className={card}><h2 className="text-base font-bold">{WORK_GROUPS[g]}</h2><ul className="divide-y divide-[#E7EFEC]">{list.map((t) => <Row key={t.id} t={t} mayTick={d.mayTick} />)}</ul></section>; })}
       <Done list={d.work.filter((t) => t.state === "done")} mayTick={d.mayTick} />
+      </>}
     </>
   );
 }

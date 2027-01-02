@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addMonths, councilWork, KIND_FACTS, MIN_POSTS, ONCE, regularWork, WORK_TYPES, workBookTitle } from "../shared/councilWork";
+import { TOOL_IDS, toolkitOf, toolOf } from "../shared/councilToolkit";
 import { EMPTY_PROFILE, type CouncilStatus } from "../shared/councilProfile";
 import { DEFAULT_COUNCILS } from "../shared/localCouncils";
 import type { TrpcContext } from "./_core/context";
 import * as access from "./config/modulePermissionService";
 import { workWaiting } from "./councilWorkRouter";
+import { deadlines, SHEETS, SLIDES, WORD, type ToolContext } from "./data/toolkit";
 import { workBook } from "./data/workBook";
+import { calendarFile } from "./services/officeFiles";
+import { toolFile, toolkitZip } from "./services/toolkitService";
 import { appRouter } from "./routers";
 import { bylawsOn } from "./services/bylawsService";
 import { resetCouncilWorkForTests } from "./services/councilWorkService";
@@ -69,8 +73,8 @@ describe("work to do of a council", () => {
   });
   it("shows a board its own council only, and national officials every council", async () => {
     await expect(as(chair).home({ council: second.short })).rejects.toThrow("not open to you");
-    await expect(as(chair).book({ council: second.short, type: null })).rejects.toThrow("not open to you");
-    await expect(as(chair).book({ council: null, type: "permanent" })).rejects.toThrow("own council");
+    await expect(as(chair).file({ council: second.short, type: null, tool: "book" })).rejects.toThrow("not open to you");
+    await expect(as(chair).file({ council: null, type: "permanent", tool: "all" })).rejects.toThrow("own council");
     await expect(as(member).home({ council: null })).rejects.toThrow();
     expect(await as(vpi).home({ council: first.short })).toMatchObject({ mayTick: false, council: { type: "temporary" } });
     expect((await as(vpi).home({ council: second.short })).council).toMatchObject({ type: null, status: null });
@@ -83,18 +87,54 @@ describe("work to do of a council", () => {
   });
 });
 
+const general = (type: (typeof WORK_TYPES)[number], nga: string | null = null) => ({ type, term: "2026-27", on: "2027-01-02", nga, council: null });
+const toolkitWords = (type: (typeof WORK_TYPES)[number]) => { const c: ToolContext = { ...general(type), clause: () => "" }; return toolkitOf(type).map((id) => (WORD[id] ?? SHEETS[id] ?? SLIDES[id])?.(c) ?? ""); };
+describe("toolkit", () => {
+  it("has every file, and its own set for each kind of council", async () => {
+    for (const id of TOOL_IDS) expect(id === "book" || id === "calendar" || id in WORD || id in SHEETS || id in SLIDES, id).toBe(true);
+    const has = (id: (typeof TOOL_IDS)[number]) => WORK_TYPES.filter((t) => toolkitOf(t).includes(id));
+    expect([has("proxy"), has("answers"), has("status"), has("warning")]).toEqual([["permanent"], ["coordinator"], ["temporary", "candidate", "coordinator"], ["permanent", "temporary", "candidate"]]);
+    for (const t of WORK_TYPES) for (const id of toolkitOf(t)) if (id !== "book") expect((await toolFile(id, general(t))).data.length, `${t} ${id}`).toBeGreaterThan(500);
+  });
+  it("puts the council's name in, escapes it, and packs everything", async () => {
+    const own = await as(chair).file({ council: null, type: null, tool: "permission" }), xml = Buffer.from(own.data, "base64").toString("utf8");
+    expect(own.name).toBe(`Request to hold an activity, ${lc}.docx`);
+    expect(xml).toContain(lc);
+    expect(xml).toContain("chair");
+    const marks = await toolFile("permission", { ...general("temporary"), council: { entry: first, head: "A & B <x>", facts: {} } } as never);
+    expect(marks.data.toString("utf8")).toContain("A &amp; B &lt;x&gt;");
+    const zip = (await toolkitZip(general("coordinator"))).data.toString("latin1");
+    for (const id of toolkitOf("coordinator")) expect(zip).toContain(`${toolOf(id).title}.${toolOf(id).format}`);
+  }, 20_000);
+  it("gives a council only the files of its own kind", async () => {
+    await expect(as(chair).file({ council: null, type: null, tool: "proxy" })).rejects.toThrow("not part of the toolkit");
+    await expect(as(member).file({ council: null, type: null, tool: "noc" })).rejects.toThrow();
+    expect((await as(vpi).file({ council: null, type: "permanent", tool: "proxy" })).name).toContain("Permanent LC.docx");
+  });
+  it("lists deadlines from January 2027, with those before the NGA once its date is known", () => {
+    const of = (nga: string | null) => deadlines({ ...general("temporary", nga), clause: () => "" });
+    expect(of(null)[0]).toMatchObject({ day: "2027-01-10" });
+    expect(of(null).some((d) => d.id.startsWith("annual"))).toBe(false);
+    expect(of("2027-08-10").find((d) => d.id.startsWith("annual"))).toMatchObject({ day: "2027-07-27" });
+    const ics = calendarFile("A, B", "2027-01-02", of(null).map((d) => ({ ...d, text: d.how }))).toString();
+    expect(ics).toContain("X-WR-CALNAME:A\\, B\r\n");
+    expect(ics).toContain("DTSTART;VALUE=DATE:20270110\r\nDTEND;VALUE=DATE:20270111");
+    expect(ics.split("\r\n").every((l) => Buffer.byteLength(l) <= 75)).toBe(true);
+  });
+});
+
 describe("work books", () => {
   it("makes the council's own book as a PDF", async () => {
-    const book = await as(chair).book({ council: null, type: null });
-    expect(book.name).toBe(`LC President Work Book, ${lc}.pdf`);
-    expect(Buffer.from(book.data.split(",")[1], "base64").subarray(0, 4).toString()).toBe("%PDF");
+    const book = await as(chair).file({ council: null, type: null, tool: "book" });
+    expect(book.name).toBe(`Work book, ${lc}.pdf`);
+    expect(Buffer.from(book.data, "base64").subarray(0, 4).toString()).toBe("%PDF");
   }, 20_000);
   it("differs by kind, and cites only paragraphs that the bylaws have", () => {
     const clauses = bylawsOn("2027-01-02"), known = new Set(clauses.map((c) => `${c.book}${c.no}`));
     const books = WORK_TYPES.map((type) => JSON.stringify(workBook({ type, term: "2026-27", nga: null, council: null })));
     expect(new Set(books).size).toBe(4);
     expect(WORK_TYPES.map(workBookTitle)).toEqual(["LC President Work Book", "LC President Work Book", "LC President Work Book", "Coordinator Work Book"]);
-    const cited = [...books, JSON.stringify(ONCE), ...WORK_TYPES.map((t) => JSON.stringify(regularWork(t, "2026-27")))].join(" ");
+    const cited = [...books, JSON.stringify(ONCE), ...WORK_TYPES.map((t) => JSON.stringify(toolkitWords(t))), ...WORK_TYPES.map((t) => JSON.stringify(regularWork(t, "2026-27")))].join(" ");
     const list = (word: RegExp, book: string) => Array.from(cited.matchAll(word)).flatMap((m) => m[1].match(/\d+(\.\d+)+/g) ?? []).map((no) => book + no);
     const all = [...list(/[Bb]ylaws ((?:\d+(?:\.\d+)*(?:, | and | to )?)+)/g, "B"), ...list(/Annex(?:es)? ((?:\d+(?:\.\d+)*(?:, | and | to )?)+)/g, "A")];
     expect(all.length).toBeGreaterThan(100);
