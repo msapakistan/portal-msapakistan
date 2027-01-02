@@ -14,14 +14,6 @@ export async function renderRegistryPdf({ doc: d, partner, verifyUrl, pictures, 
   const mou = d.type === "mou";
   const { doc, finished, room } = openLetterhead(d.title, d.number ?? "Draft");
 
-  // The code sits in the middle of the letterhead, between the logo and the Bismillah.
-  if (verifyUrl) {
-    const qr = QRCode.create(verifyUrl, { errorCorrectionLevel: "M" }).modules, side = 52, m = side / qr.size, left = (W - side) / 2, y = 38;
-    for (let r = 0; r < qr.size; r++) for (let c = 0; c < qr.size; c++) if (qr.get(r, c)) doc.rect(left + c * m, y + r * m, m * 1.03, m * 1.03);
-    doc.fill(NAVY);
-    doc.font("text").fontSize(7).fillColor(SOFT).text("Scan to verify", X, y + side + 5, { width: WIDTH, align: "center", lineBreak: false });
-  }
-
   const office = mou ? null : officeLine(d.signers.find((s) => s.as === "signer")?.position ?? signing), top = office ? 155 : 141;
   if (office) {
     let size = 11.5;
@@ -33,19 +25,35 @@ export async function renderRegistryPdf({ doc: d, partner, verifyUrl, pictures, 
 
   doc.y = top + 32;
   doc.x = X;
+  // The code stands at the right, under the date. Its place is kept free in drafts too, so that signing moves nothing.
+  const SIDE = 58, under = (y: number) => {
+    const text = doc.y;
+    if (verifyUrl) {
+      const qr = QRCode.create(verifyUrl, { errorCorrectionLevel: "M" }).modules, m = SIDE / qr.size, left = W - X - SIDE;
+      for (let r = 0; r < qr.size; r++) for (let c = 0; c < qr.size; c++) if (qr.get(r, c)) doc.rect(left + c * m, y + r * m, m * 1.03, m * 1.03);
+      doc.fill(NAVY);
+      doc.font("text").fontSize(7).fillColor(SOFT).text("Scan to verify", left, y + SIDE + 4, { width: SIDE + 1, align: "center", lineBreak: false });
+    }
+    doc.x = X;
+    doc.y = text;
+    return y + SIDE + 24;
+  };
   if (mou) {
     doc.font("head").fontSize(20).fillColor(NAVY).text("MEMORANDUM OF UNDERSTANDING", X, doc.y, { width: WIDTH, align: "center" }).moveDown(0.4);
-    doc.font("text").fontSize(10.5).fillColor(SOFT).text("between", { width: WIDTH, align: "center" });
-    doc.font("bold").fontSize(12).fillColor(INK).text("Medical Students' Association of Pakistan (MSA-Pakistan)", { width: WIDTH, align: "center" });
-    doc.font("text").fontSize(10.5).fillColor(SOFT).text("and", { width: WIDTH, align: "center" });
-    doc.font("bold").fontSize(12).fillColor(INK).text(partner ?? d.recipient.name, { width: WIDTH, align: "center" }).moveDown(0.8);
-    doc.font("bold").fontSize(11).fillColor(GREEN).text(d.title, { width: WIDTH, align: "center" });
+    const y = doc.y, from = under(y + 4), middle = { width: WIDTH - 2 * (SIDE + 6), align: "center" as const };
+    doc.font("text").fontSize(10.5).fillColor(SOFT).text("between", X + SIDE + 6, y, middle);
+    doc.font("bold").fontSize(11.2).fillColor(INK).text("Medical Students' Association of Pakistan (MSA-Pakistan)", middle);
+    doc.font("text").fontSize(10.5).fillColor(SOFT).text("and", middle);
+    doc.font("bold").fontSize(11.2).fillColor(INK).text(partner ?? d.recipient.name, middle);
+    doc.font("bold").fontSize(11).fillColor(GREEN).text(d.title, X, Math.max(doc.y + 10, from), { width: WIDTH, align: "center" });
     if (d.from) doc.font("text").fontSize(10).fillColor(INK).text(`In force from ${showDay(d.from)}${d.until ? ` to ${showDay(d.until)}` : ""}`, { width: WIDTH, align: "center" });
     doc.moveDown(1.2);
   } else {
-    doc.font("bold").fontSize(11).fillColor(INK).text(d.recipient.name, X, doc.y, { width: WIDTH });
-    if (d.recipient.detail) doc.font("text").fontSize(10.5).fillColor(SOFT).text(d.recipient.detail, { width: WIDTH });
-    doc.moveDown(1.1).font("head").fontSize(15).fillColor(NAVY).text(d.title, { width: WIDTH }).moveDown(0.7);
+    const beside = WIDTH - SIDE - 20, from = under(top + 30);
+    doc.font("bold").fontSize(11).fillColor(INK).text(d.recipient.name, X, doc.y, { width: beside });
+    if (d.recipient.detail) doc.font("text").fontSize(10.5).fillColor(SOFT).text(d.recipient.detail, { width: beside });
+    doc.moveDown(1.1).font("head").fontSize(15).fillColor(NAVY).text(d.title, { width: beside }).moveDown(0.7);
+    doc.y = Math.max(doc.y, from);
   }
 
   drawLetterText(doc, d.body, room);
