@@ -11,11 +11,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   Loader2, Plus, FileText, Users, Gavel, CheckCircle2, Clock, Play, Pause, StopCircle,
-  ListOrdered, ScrollText, ArrowUp, ArrowDown, Minus, Download,
+  ListOrdered, ScrollText, Download,
 } from "lucide-react";
 import { toast } from "sonner";
+import { PlenaryMotions } from "@/components/council/PlenaryMotions";
 import { PlenarySlides } from "@/components/council/PlenarySlides";
-import { MAJORITIES, plenaryCheck } from "@shared/ccc/voteRules";
 
 // ─── Constants ──────────────────────────────────────────────────────────
 const SESSION_TYPES = [
@@ -23,15 +23,6 @@ const SESSION_TYPES = [
   { value: "special", label: "Special plenary" },
   { value: "emergency", label: "Emergency plenary" },
   { value: "annual", label: "NGA — annual general assembly (§8.1)" },
-] as const;
-
-const MOTION_TYPES = [
-  { value: "main", label: "Main motion" },
-  { value: "amendment", label: "Amendment" },
-  { value: "procedural", label: "Procedural motion (§8.4.11)" },
-  { value: "closure", label: "Closure of debate (§8.4.11(b))" },
-  { value: "adjournment", label: "Adjournment (§8.4.11(d))" },
-  { value: "point_of_order", label: "Point of order (§8.5)" },
 ] as const;
 
 const SESSION_STATUS_COLORS: Record<string, string> = {
@@ -53,9 +44,6 @@ const MOTION_STATUS_COLORS: Record<string, string> = {
   withdrawn: "bg-gray-100 text-gray-500",
 };
 
-type Majority = "simple" | "absolute" | "relative" | "two_thirds";
-type RollVote = "yes" | "no" | "abstain";
-
 const label = (s?: string | null) => (s ?? "").replace(/_/g, " ");
 const onError = (e: { message: string }) => toast.error(e.message);
 const when = (v?: string | Date | null) =>
@@ -67,17 +55,12 @@ export default function AdminPlenary() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [createSessionOpen, setCreateSessionOpen] = useState(false);
-  const [createMotionOpen, setCreateMotionOpen] = useState(false);
-  const [voteMotion, setVoteMotion] = useState<any>(null);
   const [resolutionFor, setResolutionFor] = useState<any>(null);
 
   const [newSession, setNewSession] = useState({
     title: "", description: "", type: "regular" as (typeof SESSION_TYPES)[number]["value"],
     scheduledStart: "", scheduledEnd: "", quorumRequired: 33,
   });
-  const [newMotion, setNewMotion] = useState({ text: "", type: "main" as (typeof MOTION_TYPES)[number]["value"] });
-  const [vote, setVote] = useState({ majority: "simple" as Majority, mode: "roll" as "roll" | "count", totalRights: 0, present: 0, yes: 0, no: 0, abstain: 0 });
-  const [roll, setRoll] = useState<Record<string, RollVote>>({});
   const [resolution, setResolution] = useState({ number: "", title: "", text: "" });
   const [speakerName, setSpeakerName] = useState("");
   const [speakerPriority, setSpeakerPriority] = useState("normal");
@@ -104,15 +87,6 @@ export default function AdminPlenary() {
     onError,
   });
   const setSessionStatus = trpc.admin.plenary.setSessionStatus.useMutation({ onSuccess: () => { toast.success("Session updated"); void refresh(); }, onError });
-  const proposeMotion = trpc.admin.plenary.proposeMotion.useMutation({
-    onSuccess: () => { toast.success("Motion proposed"); setCreateMotionOpen(false); setNewMotion({ text: "", type: "main" }); void refresh(); },
-    onError,
-  });
-  const motionAction = trpc.admin.plenary.motionAction.useMutation({ onSuccess: () => void refresh(), onError });
-  const recordVote = trpc.admin.plenary.recordVote.useMutation({
-    onSuccess: (r) => { toast.success(r.adopted ? "Motion adopted" : "Motion not adopted"); setVoteMotion(null); setRoll({}); void refresh(); },
-    onError,
-  });
   const createResolution = trpc.admin.plenary.createResolution.useMutation({
     onSuccess: () => { toast.success("Resolution recorded"); setResolutionFor(null); void refresh(); },
     onError,
@@ -124,43 +98,6 @@ export default function AdminPlenary() {
   const motions = (session?.motions ?? []) as any[];
   const votes = (session?.votes ?? []) as any[];
   const councilNames = councils.data?.councils ?? [];
-
-  // ─── Vote counting (shared bylaws rules, same as CCC Review) ───────
-  const counted =
-    vote.mode === "roll"
-      ? {
-          totalRights: councilNames.length,
-          present: Object.keys(roll).length,
-          yes: Object.values(roll).filter((v) => v === "yes").length,
-          no: Object.values(roll).filter((v) => v === "no").length,
-          abstain: Object.values(roll).filter((v) => v === "abstain").length,
-        }
-      : { totalRights: vote.totalRights, present: vote.present, yes: vote.yes, no: vote.no, abstain: vote.abstain };
-  const check = plenaryCheck({
-    totalRights: counted.totalRights,
-    present: counted.present,
-    votesFor: counted.yes,
-    votesAgainst: counted.no,
-    abstentions: counted.abstain,
-    majority: vote.majority,
-  });
-
-  const openVote = (motion: any) => {
-    setVote((v) => ({ ...v, mode: councilNames.length ? "roll" : "count", totalRights: councilNames.length || v.totalRights }));
-    setRoll({});
-    setVoteMotion(motion);
-  };
-
-  const submitVote = () => {
-    if (!session || !voteMotion) return;
-    recordVote.mutate({
-      sessionId: session.id,
-      motionId: voteMotion.id,
-      majority: vote.majority,
-      ...counted,
-      roll: vote.mode === "roll" ? Object.entries(roll).map(([council, v]) => ({ council, vote: v })) : undefined,
-    });
-  };
 
   const minutesMarkdown = () => {
     if (!session) return "";
@@ -266,9 +203,9 @@ export default function AdminPlenary() {
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <TabsList className="border border-[#D9E4E1] bg-[#E9F0EE]">
             <TabsTrigger value="sessions">Sessions</TabsTrigger>
-            <TabsTrigger value="motions">Motions</TabsTrigger>
+            <TabsTrigger value="motions">Motions and votes</TabsTrigger>
             <TabsTrigger value="speaker_queue">Speakers</TabsTrigger>
-            <TabsTrigger value="votes">Voting Record</TabsTrigger>
+            {votes.length > 0 && <TabsTrigger value="votes">Earlier votes</TabsTrigger>}
             <TabsTrigger value="minutes">Minutes</TabsTrigger>
             <TabsTrigger value="slides">Slides</TabsTrigger>
           </TabsList>
@@ -344,26 +281,15 @@ export default function AdminPlenary() {
 
         {/* ─── Motions ─── */}
         <TabsContent value="motions" className="space-y-4">
-          {!session ? needsSession : (
+          <PlenaryMotions toSlides={() => setSelectedTab("slides")} />
+          {session && motions.length > 0 && (
             <>
-              <div className="flex justify-between items-center">
-                <h3 className="text-lg font-semibold text-[#1B355E]">Motions</h3>
-                <Button
-                  size="sm"
-                  className="bg-[#138A73] text-white"
-                  disabled={session.status !== "in_progress"}
-                  title={session.status === "in_progress" ? undefined : "Start the session to take motions"}
-                  onClick={() => setCreateMotionOpen(true)}
-                >
-                  <Plus className="h-3 w-3 mr-1" aria-hidden /> Move a motion
-                </Button>
-              </div>
+              <h3 className="text-lg font-semibold text-[#1B355E]">Motions of the session "{session.title}"</h3>
               {motions.length === 0 ? (
                 <Card className="py-12 text-center"><CardContent><FileText className="mx-auto mb-4 h-12 w-12 text-[#8A9BAE]" aria-hidden /><p className="text-[#5D7086]">No motions yet.</p></CardContent></Card>
               ) : (
                 <div className="space-y-3">
                   {motions.map((m) => {
-                    const done = ["adopted", "rejected", "withdrawn"].includes(m.status);
                     const hasResolution = (session.resolutions ?? []).some((r: any) => r.motionId === m.id);
                     return (
                       <Card key={m.id}>
@@ -378,14 +304,6 @@ export default function AdminPlenary() {
                             </div>
                             <Badge className={MOTION_STATUS_COLORS[m.status] ?? ""}>{label(m.status)}</Badge>
                           </div>
-                          {!done && session.status === "in_progress" && (
-                            <div className="mt-3 flex flex-wrap gap-2 border-t border-[#E7F4F0] pt-3">
-                              {m.status === "proposed" && <Button size="sm" variant="outline" disabled={motionAction.isPending} onClick={() => motionAction.mutate({ motionId: m.id, action: "second" })}>Second</Button>}
-                              {m.status === "seconded" && <Button size="sm" className="bg-blue-600 text-white" disabled={motionAction.isPending} onClick={() => motionAction.mutate({ motionId: m.id, action: "debate" })}>Open debate</Button>}
-                              {["seconded", "under_debate"].includes(m.status) && <Button size="sm" className="bg-orange-600 text-white" onClick={() => openVote(m)}>Take the vote</Button>}
-                              <Button size="sm" variant="outline" disabled={motionAction.isPending} onClick={() => window.confirm("Withdraw this motion?") && motionAction.mutate({ motionId: m.id, action: "withdraw" })}>Withdraw</Button>
-                            </div>
-                          )}
                           {m.status === "adopted" && !hasResolution && (
                             <div className="mt-3 border-t border-[#E7F4F0] pt-3">
                               <Button
@@ -556,124 +474,6 @@ export default function AdminPlenary() {
               </Button>
             </div>
           </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* ─── Move a motion ─── */}
-      <Dialog open={createMotionOpen} onOpenChange={setCreateMotionOpen}>
-        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
-          <DialogHeader><DialogTitle>Move a motion</DialogTitle></DialogHeader>
-          <div className="space-y-4 py-4">
-            <div className="space-y-1">
-              <Label htmlFor="pm-type">Kind of motion</Label>
-              <Select value={newMotion.type} onValueChange={(v) => setNewMotion({ ...newMotion, type: v as typeof newMotion.type })}>
-                <SelectTrigger id="pm-type"><SelectValue /></SelectTrigger>
-                <SelectContent>{MOTION_TYPES.map((t) => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}</SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1"><Label htmlFor="pm-text">Text of the motion *</Label><Textarea id="pm-text" value={newMotion.text} onChange={(e) => setNewMotion({ ...newMotion, text: e.target.value })} rows={5} /></div>
-            <div className="flex justify-end gap-2">
-              <Button variant="outline" onClick={() => setCreateMotionOpen(false)}>Cancel</Button>
-              <Button className="bg-[#138A73] text-white" disabled={!session || newMotion.text.trim().length < 5 || proposeMotion.isPending} onClick={() => session && proposeMotion.mutate({ sessionId: session.id, text: newMotion.text.trim(), type: newMotion.type })}>
-                Move motion
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* ─── Take the vote ─── */}
-      <Dialog open={!!voteMotion} onOpenChange={(o) => !o && setVoteMotion(null)}>
-        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
-          <DialogHeader><DialogTitle>Take the vote — §8.4.5, §8.7.1</DialogTitle></DialogHeader>
-          {voteMotion && (
-            <div className="space-y-4 py-2">
-              <p className="text-sm text-[#33475B] line-clamp-3">{voteMotion.text}</p>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1">
-                  <Label htmlFor="pv-majority">Majority required</Label>
-                  <Select value={vote.majority} onValueChange={(v) => setVote({ ...vote, majority: v as Majority })}>
-                    <SelectTrigger id="pv-majority"><SelectValue /></SelectTrigger>
-                    <SelectContent>{MAJORITIES.map((m) => <SelectItem key={m.value} value={m.value}>{m.label} ({m.clause})</SelectItem>)}</SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="pv-mode">How</Label>
-                  <Select value={vote.mode} onValueChange={(v) => setVote({ ...vote, mode: v as "roll" | "count" })}>
-                    <SelectTrigger id="pv-mode"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="roll" disabled={!councilNames.length}>Roll call by council</SelectItem>
-                      <SelectItem value="count">Enter the counts</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              {vote.mode === "roll" ? (
-                <div className="space-y-1">
-                  <p className="text-xs text-[#5D7086]">
-                    Councils with voting rights in {councils.data?.sessionTitle ?? "the current NGA session"} (one vote each, §8.7.1). Leave a council blank if it's absent.
-                  </p>
-                  {councilNames.map((name) => (
-                    <div key={name} className="flex items-center gap-3 rounded-lg border border-[#E7F4F0] p-2">
-                      <span className="flex-1 font-medium text-[#1B355E]">{name}</span>
-                      {([["yes", "For", ArrowUp, "bg-emerald-600"], ["no", "Against", ArrowDown, "bg-red-600"], ["abstain", "Abstain", Minus, "bg-gray-600"]] as const).map(([v, text, Icon, on]) => (
-                        <Button
-                          key={v}
-                          size="sm"
-                          variant={roll[name] === v ? "default" : "outline"}
-                          className={roll[name] === v ? `${on} text-white` : ""}
-                          aria-pressed={roll[name] === v}
-                          onClick={() => setRoll((r) => {
-                            const next = { ...r };
-                            if (next[name] === v) delete next[name];
-                            else next[name] = v;
-                            return next;
-                          })}
-                        >
-                          <Icon className="h-3 w-3 mr-1" aria-hidden /> {text}
-                        </Button>
-                      ))}
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-                  {([["totalRights", "Voting rights"], ["present", "Present"], ["yes", "For"], ["no", "Against"], ["abstain", "Abstaining"]] as const).map(([k, text]) => (
-                    <div key={k} className="space-y-1">
-                      <Label htmlFor={`pv-${k}`}>{text}</Label>
-                      <Input id={`pv-${k}`} type="number" min={0} value={vote[k]} onChange={(e) => setVote({ ...vote, [k]: Math.max(0, Number(e.target.value)) })} />
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <div className="rounded-lg bg-[#F4F8F7] p-4 text-sm">
-                <p className="font-semibold text-[#1B355E]">
-                  {counted.yes} for · {counted.no} against · {counted.abstain} abstaining · {counted.present} of {counted.totalRights} present
-                </p>
-                <ul className="mt-2 space-y-1">
-                  {check.checks.map((c) => (
-                    <li key={c.clause + c.requirement} className={c.status === "pass" ? "text-emerald-700" : c.status === "fail" ? "text-red-700" : "text-[#5D7086]"}>
-                      {c.status === "pass" ? "✓" : c.status === "fail" ? "✗" : "•"} {c.clause}: {c.finding}
-                    </li>
-                  ))}
-                </ul>
-                <p className="mt-2 font-semibold text-[#1B355E]">Result if recorded now: {check.outcome === "passed" ? "adopted" : check.outcome === "no_quorum" ? "not adopted (no quorum)" : "not adopted"}</p>
-              </div>
-
-              <div className="flex justify-end gap-2">
-                <Button variant="outline" onClick={() => setVoteMotion(null)}>Cancel</Button>
-                <Button
-                  className="bg-[#138A73] text-white"
-                  disabled={counted.totalRights < 1 || counted.yes + counted.no + counted.abstain === 0 || counted.yes + counted.no + counted.abstain > counted.present || counted.present > counted.totalRights || recordVote.isPending}
-                  onClick={() => window.confirm("Record this vote? The result is final.") && submitVote()}
-                >
-                  {recordVote.isPending && <Loader2 className="h-4 w-4 animate-spin mr-2" aria-hidden />} Record vote
-                </Button>
-              </div>
-            </div>
-          )}
         </DialogContent>
       </Dialog>
 

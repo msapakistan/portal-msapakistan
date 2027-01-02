@@ -217,6 +217,7 @@ function Agenda({ session }: { session: Session | null }) {
   const add = trpc.ccc.agenda.add.useMutation({ onSuccess: () => { setTitle(""); void refresh(); }, onError });
   const setStatus = trpc.ccc.agenda.setStatus.useMutation({ onSuccess: () => void refresh(), onError });
   const move = trpc.ccc.agenda.move.useMutation({ onSuccess: () => void refresh(), onError });
+  const standard = trpc.ccc.agenda.standard.useMutation({ onSuccess: () => void refresh(), onError });
   const remove = trpc.ccc.agenda.remove.useMutation({ onSuccess: () => void refresh(), onError });
   const [title, setTitle] = useState("");
   const [kind, setKind] = useState("plenary");
@@ -231,8 +232,9 @@ function Agenda({ session }: { session: Session | null }) {
       <CardHeader>
         <CardTitle className="text-base text-[#1B355E]">Agenda</CardTitle>
         <CardDescription>
-          {items.length} item(s), {Math.floor(totalMinutes / 60)}h {totalMinutes % 60}m planned. Taking an item up marks it as under discussion.
+          {items.length} item(s), {Math.floor(totalMinutes / 60)}h {totalMinutes % 60}m planned. Taking an item up marks it as under discussion. The items are also the agenda points of the plenary presentation.
         </CardDescription>
+        {agenda.data && !items.some((i) => i.point) && <div><Button size="sm" variant="outline" disabled={standard.isPending} onClick={() => standard.mutate({ sessionId: session.id })}>Put in the standard plenary agenda</Button></div>}
       </CardHeader>
       <CardContent className="space-y-4">
         <form

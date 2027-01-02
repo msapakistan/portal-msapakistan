@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Copy, Eye, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { toolOf, type ToolId } from "@shared/councilToolkit";
@@ -40,7 +40,7 @@ type Source = { words: ToolWords; portal: ToolWords; pictures: string[] };
 const saveFile = ({ name, mime, data }: { name: string; mime: string; data: string }) => download(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)), mime, name);
 const failed = (e: { message: string }) => { toast.error(e.message); };
 
-/** The window in which words are changed: for the toolkit, for one council's own copy, and for the plenary slides. */
+/** The window in which words are changed: for the toolkit, and for one council's own copy. */
 function WordsWindow({ title, about, places = true, source, error, top, note, below, ready = true, resetLabel, preview, save, close }: {
   title: string; about: string; places?: boolean; source: Source | undefined; error?: string; top?: (leave: (then: () => void) => void) => ReactNode; note?: ReactNode; below?: ReactNode; ready?: boolean; resetLabel: string;
   preview: { busy: boolean; run: (w: ToolWords) => void }; save: { busy: boolean; run: (w: ToolWords) => void }; close: () => void;
@@ -95,37 +95,6 @@ export function OwnWordsDialog({ tool, council, close }: { tool: ToolId; council
   const preview = trpc.councilWork.own.preview.useMutation({ onSuccess: saveFile, onError: failed });
   return <WordsWindow title={`Edit "${toolOf(tool).title}"`} about={d ? `Only for ${d.council}, for the term ${d.term}. Other councils keep their files.` : "Only for this council."} source={d} error={query.error?.message} close={close} resetLabel="Start again from the national version"
     preview={{ busy: preview.isPending, run: (words) => preview.mutate({ council, tool, words }) }} save={{ busy: save.isPending, run: (words) => save.mutate({ council, tool, words }) }} />;
-}
-
-/** The plenary presentation of an assembly. */
-export function PlenarySlidesDialog({ assembly, close }: { assembly: number; close: () => void }) {
-  const query = trpc.plenarySlides.words.useQuery({ assembly }, still), d = query.data, utils = trpc.useUtils();
-  const source = useMemo(() => d && { words: { slides: d.slides }, portal: { slides: d.portal }, pictures: d.pictures }, [d]);
-  const save = trpc.plenarySlides.save.useMutation({ onSuccess: () => { void utils.plenarySlides.invalidate(); toast.success("Saved. Everyone in the plenary team now gets this version."); close(); }, onError: failed });
-  const preview = trpc.plenarySlides.preview.useMutation({ onSuccess: saveFile, onError: failed });
-  const only = (w: ToolWords) => ("slides" in w ? w.slides : []);
-  return <WordsWindow title="Edit the plenary slides" about={d?.title ?? "For this assembly"} places={false} source={source} error={query.error?.message} close={close} resetLabel="Start again from the portal's slides"
-    preview={{ busy: preview.isPending, run: (w) => preview.mutate({ assembly, slides: only(w) }) }} save={{ busy: save.isPending, run: (w) => d && save.mutate({ assembly, slides: only(w), version: d.version }) }} />;
-}
-
-/** One slide of the plenary presentation, such as the votes of a motion, while others work on other slides. */
-export function PlenarySlideDialog({ assembly, index, close }: { assembly: number; index: number; close: () => void }) {
-  const query = trpc.plenarySlides.words.useQuery({ assembly }, still), d = query.data, before = d?.slides[index], utils = trpc.useUtils(), [draft, setDraft] = useState<WordsSlide | null>(null), slide = draft ?? before;
-  const save = trpc.plenarySlides.saveSlide.useMutation({ onSuccess: () => { void utils.plenarySlides.invalidate(); toast.success("Saved. Open screens follow in a few seconds."); close(); }, onError: failed });
-  return (
-    <Dialog open onOpenChange={(o) => { if (!o && (!draft || window.confirm("Leave without saving your changes?"))) close(); }}>
-      <DialogContent className="flex max-h-[92vh] flex-col sm:max-w-3xl">
-        <DialogHeader><DialogTitle>Edit slide {index + 1}</DialogTitle><DialogDescription>What stands in [brackets] is marked in yellow, for someone to fill in.</DialogDescription></DialogHeader>
-        <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 text-sm text-[#1B355E]">
-          {query.error && <p role="alert" className="text-red-700">{query.error.message}</p>}
-          {!d && !query.error && <div className="h-64 animate-pulse rounded-xl bg-[#F3F8F6]" />}
-          {d && !before && <p>This slide is no longer there.</p>}
-          {slide && <SlideForm s={slide} what={`slide ${index + 1}`} pictures={d!.pictures} put={(v) => setDraft({ ...slide, ...v })} />}
-        </div>
-        <DialogFooter><Button className={primary} disabled={!draft || !before || save.isPending} onClick={() => draft && before && save.mutate({ assembly, index, before, slide: draft })}>{save.isPending ? "Saving" : "Save"}</Button></DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
 }
 
 function Tools({ what, i, last, move, remove }: { what: string; i: number; last: number; move: (by: 1 | -1) => void; remove: () => void }) {
@@ -198,7 +167,7 @@ function Slides({ list, pictures, set }: { list: WordsSlide[]; pictures: string[
   );
 }
 
-function SlideForm({ s, what, pictures, put }: { s: WordsSlide; what: string; pictures: string[]; put: (v: Partial<WordsSlide>) => void }) {
+export function SlideForm({ s, what, pictures, put }: { s: WordsSlide; what: string; pictures: string[]; put: (v: Partial<WordsSlide>) => void }) {
   const layout = layoutOf(s), { boxes, hint } = SLIDE_LAYOUTS[layout], cards = s.cards ?? [], id = useId(), names = ["qr", "map-pakistan", ...pictures], starts = BOX_PICTURES[layout];
   return (
     <div className="mt-2 space-y-3 border-t border-[#E7EFEC] pt-3">

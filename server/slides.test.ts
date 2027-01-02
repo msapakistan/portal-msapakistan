@@ -4,11 +4,14 @@ import { DEFAULT_COUNCILS } from "../shared/localCouncils";
 import { SLIDE_LAYOUT_IDS, type Slide } from "../shared/slideDesign";
 import type { ToolWords } from "../shared/toolkitWords";
 import type { TrpcContext } from "./_core/context";
+import * as ccc from "./config/cccEngine";
 import * as access from "./config/modulePermissionService";
 import { appRouter } from "./routers";
 import { slidesFile, slidesShow } from "./services/deckFile";
 import { resetLocalCouncilsForTests, saveCouncilProfile } from "./services/localCouncilService";
 import * as accounts from "./services/memberAccountService";
+import * as elections from "./services/electionService";
+import type { Election, Round, VoteItem } from "./services/electionService";
 import { resetPlenarySlidesForTests } from "./services/plenarySlidesService";
 import { resetPicturesForTests, slidePictures } from "./services/slidePictureService";
 import { resetToolkitForTests } from "./services/toolkitUploadService";
@@ -22,7 +25,7 @@ const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwA
 const slidesOf = (w: ToolWords) => { if (!("slides" in w)) throw new Error("not slides"); return w.slides; };
 let chair: Account, other: Account, lvpm: Account, vpi: Account, boss: Account;
 beforeEach(() => {
-  accounts.resetMemberStoreForTests(); access.resetAllPermissions(); access.setModuleEnabled("governance", true); resetLocalCouncilsForTests(); resetToolkitForTests(); resetPicturesForTests(); resetPlenarySlidesForTests();
+  accounts.resetMemberStoreForTests(); access.resetAllPermissions(); access.setModuleEnabled("governance", true); resetLocalCouncilsForTests(); resetToolkitForTests(); resetPicturesForTests(); resetPlenarySlidesForTests(); ccc.resetCccStoreForTests(); elections.resetElectionsForTests();
   [chair, other, lvpm, vpi, boss] = [make("chair", "lc-president", lc(first)), make("other", "lc-president", lc(second)), make("lvpm", "lc-vpm", lc(first)), make("vpi", "vpi"), make("boss", "superadmin", undefined, "superadmin")];
   for (const c of [first, second]) saveCouncilProfile(c.institute, { ...EMPTY_PROFILE, status: "temporary" });
 });
@@ -78,32 +81,105 @@ describe("pictures for slides", () => {
 });
 
 describe("plenary slides", () => {
+  const open = async (title = "NGA 2027") => { const s = ccc.scheduleSession({ title, scheduledFor: "2027-06-10" }); ccc.startSession(s.id); await plenary(boss).list(); return { assembly: s.id }; };
+  const deck = async (at: { assembly: number }, u = boss) => (await plenary(u).show(at)).edit!.slides;
+  const motionOf = async (at: { assembly: number }, key: string) => (await deck(at)).find((s) => s.key === key)!;
+
   it("holds all agenda points in order, with the officials' names", async () => {
     make("Ayesha Khan", "vpf");
-    const { assemblies, chosen } = await plenary(boss).list(), { slides } = await plenary(boss).words({ assembly: chosen });
-    expect(assemblies.length).toBeGreaterThan(0);
-    const points = slides.flatMap((s) => s.title.match(/^Agenda point (\d+)$/)?.[1] ?? []).map(Number);
-    expect(points).toEqual(Array.from({ length: 28 }, (_, i) => i + 1).filter((n) => n !== 10));
+    const slides = await deck({ assembly: (await plenary(boss).list()).chosen });
+    expect(slides.flatMap((s) => s.title.match(/^Agenda point (\d+)$/)?.[1] ?? []).map(Number)).toEqual(Array.from({ length: 28 }, (_, i) => i + 1));
     expect(slides.some((s) => s.layout === "person" && s.lead === "Ayesha Khan")).toBe(true);
     const motions = slides.flatMap((s) => s.title.match(/^Motion (\d+)$/)?.[1] ?? []).map(Number);
     expect(motions).toEqual(motions.map((_, i) => i + 1));
+    expect(new Set(slides.map((s) => s.key)).size).toBe(slides.length);
+    slides.forEach((s) => expect(s.key).toMatch(/^[a-zA-Z0-9:.-]{1,120}$/));
   });
-  it("keeps the team's changes until they are taken back, and is closed to councils", async () => {
-    const { chosen } = await plenary(boss).list(), { slides } = await plenary(boss).words({ assembly: chosen });
-    await plenary(boss).save({ assembly: chosen, slides: [{ ...slides[0], title: "Changed" }], version: 0 });
-    expect((await plenary(boss).words({ assembly: chosen })).slides).toHaveLength(1);
-    expect((await plenary(boss).file({ assembly: chosen })).name).toMatch(/^Plenary slides, .*\.pptx$/);
-    expect(await plenary(boss).version({ assembly: chosen })).toBe(1);
-    await expect(plenary(boss).save({ assembly: chosen, slides: null, version: 0 })).rejects.toThrow("changed the slides");
-    await plenary(boss).save({ assembly: chosen, slides: null, version: 1 });
-    expect((await plenary(boss).words({ assembly: chosen })).slides).toHaveLength(slides.length);
-    await expect(plenary(chair).words({ assembly: chosen })).rejects.toThrow();
-    await expect(plenary(boss).words({ assembly: 999_999 })).rejects.toThrow("removed");
-  });  it("lets the Chair and Vice Chair decide who opens and changes the slides, whatever modules are closed", async () => {
+  it("keeps the team's work while new things still come in", async () => {
+    const at = await open(), slides = await deck(at), [a, b, c] = slides.slice(3, 6), words = ({ key: _k, rev: _r, changed: _c, own: _o, vote: _v, ...s }: (typeof slides)[number]) => s, me = plenary(boss);
+    await me.edit({ ...at, key: b.key, rev: 0, slide: { ...words(b), lead: "Our words" } });
+    await expect(me.edit({ ...at, key: b.key, rev: 0, slide: words(b) })).rejects.toThrow("Someone else just changed");
+    const { key } = await me.add({ ...at, after: b.key, slide: { title: "Ours", notes: "" } });
+    await me.move({ ...at, keys: [a.key], after: c.key });
+    await me.remove({ ...at, keys: [c.key] });
+    expect((await deck(at)).slice(3, 6).map((s) => s.key)).toEqual([b.key, key, a.key]);
+    await me.restore({ ...at, keys: [c.key] });
+    expect((await deck(at)).slice(3, 7).map((s) => s.key)).toEqual([b.key, key, c.key, a.key]);
+    await expect(me.remove({ ...at, keys: (await deck(at)).map((s) => s.key) })).rejects.toThrow("at least one");
+
+    const { key: point } = await me.agendaPoint({ ...at, after: b.key, title: "Our new point" }), now = await deck(at), n = now.findIndex((s) => s.key === point);
+    expect(now[n]).toMatchObject({ title: "Agenda point 2", lead: "Our new point", mark: "2. Our new point" });
+    expect(now.find((s) => s.key === b.key)!.lead).toBe("Our words");
+    expect(ccc.listAgenda(at.assembly)).toHaveLength(29);
+    await me.edit({ ...at, key: point, rev: 0, slide: { ...words(now[n]), lead: "Another name" } });
+    expect(ccc.listAgenda(at.assembly)[1].title).toBe("Another name");
+    ccc.addAgendaItem({ sessionId: at.assembly, title: "Added under NGA" });
+    expect((await plenary(boss).show(at)).scenes.length).toBeGreaterThan(0);
+    await new Promise((r) => setTimeout(r, 1050));
+    expect((await deck(at)).some((s) => s.lead === "Added under NGA")).toBe(true);
+    await me.edit({ ...at, key: b.key, rev: 1, slide: null });
+    expect((await motionOf(at, b.key)).lead).toBe(b.lead);
+    await me.reset(at);
+    expect((await deck(at)).some((s) => s.key === key)).toBe(false);
+    expect((await me.file(at)).name).toBe("Plenary slides, NGA 2027.pptx");
+  });
+  it("shows the votes of councils on the slide of the motion, in one record with CCC Review", async () => {
+    const at = await open(), me = plenary(boss), key = "roll-call:motion-open", votes = (s: { cards?: Array<[string, string]> }) => s.cards!.slice(4).map(([, x]) => x);
+    await expect(me.voteOpen({ ...at, key, majority: "simple" })).rejects.toThrow("voting link");
+    const links = ["Alpha", "Beta", "Gamma"].map((lcName) => ccc.addCouncilAccess({ sessionId: at.assembly, lcName, lcEmail: "" }));
+    await me.voteOpen({ ...at, key, majority: "simple" });
+    expect(ccc.getBallotContext(links[0].token)).toMatchObject({ motion: { text: expect.stringContaining("To open the NGA 2027") } });
+    ccc.castBallot(links[0].token, "for");
+    const before = await me.pulse(at), { vote } = await motionOf(at, key);
+    await me.voteEnter({ ...at, id: vote!.id, council: "Beta", vote: "for" });
+    await expect(me.voteEnter({ ...at, id: vote!.id, council: "Beta", vote: "against" })).rejects.toThrow("already voted");
+    expect((await me.pulse(at)).version).not.toBe(before.version);
+    expect(votes(await motionOf(at, key))).toEqual(["Voting is open. 2 of 3 councils have voted.", "", "", ""]);
+    await me.voteClose({ ...at, id: vote!.id });
+    expect(votes(await motionOf(at, key))).toEqual(["Carried", "2", "0", "0"]);
+    await expect(me.voteCount({ ...at, key, majority: "two_thirds", votesFor: 3, votesAgainst: 1, abstentions: 0, present: 3, totalRights: 3 })).rejects.toThrow("more votes than councils present");
+    await me.voteCount({ ...at, key, majority: "two_thirds", votesFor: 1, votesAgainst: 2, abstentions: 0, present: 3, totalRights: 3 });
+    expect(votes(await motionOf(at, key))).toEqual(["Not carried", "1", "2", "0"]);
+    // A motion put to the house in CCC Review gets a slide of its own.
+    const m = ccc.openMotion({ sessionId: at.assembly, title: "From the floor", majorityType: "simple" });
+    await new Promise((r) => setTimeout(r, 1050));
+    expect(await motionOf(at, `motion:${m.id}`)).toMatchObject({ lead: "From the floor", vote: { open: true } });
+    expect(await me.motions(at)).toHaveLength(3);
+    expect(ccc.templateMinutes(at.assembly)).toContain("Counted in the hall");
+  });
+  it("shows election results once they are announced, also on a slide that the team changed", async () => {
+    const at = await open(), me = plenary(boss), item = { ...elections.itemFrom({ section: "Executive Board", title: "President", kind: "people", position: "president", seats: 1, majority: "absolute", electorate: "election", open: false, proxies: false, candidatures: false, text: "" }), candidates: [1, 2].map((id) => ({ id, userId: null, name: `Person ${id}`, council: "FMU", state: "valid", remarks: "", at: "", motivation: "", plan: "", files: [] })) } as VoteItem;
+    elections.add({ id: 900, title: "E", on: "2027-06-10", sessionId: at.assembly, items: [item], stage: "voting" } as unknown as Election);
+    await new Promise((r) => setTimeout(r, 1050));
+    const key = "results:result-president-1", slide = await motionOf(at, key), { key: _k, rev: _r, changed: _c, own: _o, vote: _v, ...words } = slide;
+    expect(slide.cards).toEqual([["Person 1 (FMU)", ""], ["Person 2 (FMU)", ""]]);
+    await me.edit({ ...at, key, rev: 0, slide: { ...words, notes: "Read slowly" } });
+    const round: Round = { n: 1, openedAt: "", closedAt: "x", candidates: [1, 2], units: {}, voted: [], tally: { 1: 7, 2: 2, abstain: 1 }, open: null, voided: null, announced: false };
+    item.rounds.push(round);
+    await new Promise((r) => setTimeout(r, 1050));
+    expect((await motionOf(at, key)).cards![0][1]).toBe("");
+    round.announced = true;
+    await new Promise((r) => setTimeout(r, 1050));
+    expect(await motionOf(at, key)).toMatchObject({ notes: "Read slowly", cards: [["Person 1 (FMU): elected", "7"], ["Person 2 (FMU)", "2"]] });
+  });
+  it("gives an assembly its own logo and colours", async () => {
+    const at = await open(), me = plenary(boss);
+    await expect(me.brand({ ...at, brand: { main: "AA0000", second: "00AA00", logo: "bm90IGEgcGljdHVyZQ==" } })).rejects.toThrow("PNG or JPG");
+    await me.brand({ ...at, brand: { main: "AA0000", second: "FFEE00", logo: PNG } });
+    const { scenes, pictures, edit } = await me.show(at), agenda = scenes[3], colours = JSON.stringify(agenda.items);
+    expect(edit!.brand).toEqual({ main: "AA0000", second: "FFEE00", logo: true, back: false });
+    expect(colours).toContain("AA0000");
+    expect(colours).not.toMatch(/1F4788|FFEE00/);
+    expect(pictures.some((p) => p.includes("brand-logo"))).toBe(true);
+    expect(await me.picture({ ...at, name: pictures[0] })).toMatch(/^data:image/);
+    await me.brand({ ...at, brand: null });
+    expect((await me.show(at)).pictures.some((p) => p.includes("brand"))).toBe(false);
+  });
+  it("lets the Chair and Vice Chair decide who opens and changes the slides, whatever modules are closed", async () => {
     access.setModuleEnabled("governance", false);
     const president = make("President", "president"), person = (name: string) => make(name, "", lc(first), "user"), [head, vice, clerk] = ["Head", "Vice", "Clerk"].map(person), at = { assembly: (await plenary(boss).list()).chosen };
     expect(await plenary(clerk).mine()).toBe(false);
-    await expect(plenary(clerk).show(at)).rejects.toThrow("for the plenary team");
+    await expect(plenary(chair).show(at)).rejects.toThrow("for the plenary team");
     await expect(plenary(clerk).team(at)).rejects.toThrow("for the plenary team");
     await expect(plenary(president).seat({ ...at, userId: clerk.id, role: "secretary", level: "view" })).rejects.toThrow("Only the Chair");
     expect((await plenary(president).people({ ...at, text: "Head" })).map((p) => p.userId)).toEqual([head.id]);
@@ -116,21 +192,31 @@ describe("plenary slides", () => {
 
     await plenary(vice).seat({ ...at, userId: clerk.id, role: "secretary", level: "view" });
     expect(await plenary(clerk).mine()).toBe(true);
-    const { scenes } = await plenary(clerk).show(at), { slides } = await plenary(head).words(at);
-    expect(scenes).toHaveLength(slides.length);
-    await expect(plenary(clerk).words(at)).rejects.toThrow("not change them");
+    const seen = await plenary(clerk).show(at), key = "end:speakers", add = () => plenary(clerk).add({ ...at, after: key, slide: { title: "Ours", notes: "" } });
+    expect(seen.edit).toBeNull();
+    await expect(add()).rejects.toThrow("not change them");
     await expect(plenary(clerk).seat({ ...at, userId: clerk.id, role: "secretary", level: "edit" })).rejects.toThrow("Only the Chair");
     await plenary(head).seat({ ...at, userId: clerk.id, role: "secretary", level: "edit" });
-    await plenary(clerk).saveSlide({ ...at, index: 1, before: slides[1], slide: { ...slides[1], title: "Ours" } });
-    await plenary(head).saveSlide({ ...at, index: 2, before: slides[2], slide: { ...slides[2], title: "Theirs" } });
-    expect((await plenary(head).words(at)).slides.slice(1, 3).map((s) => s.title)).toEqual(["Ours", "Theirs"]);
-    await expect(plenary(head).saveSlide({ ...at, index: 1, before: slides[1], slide: slides[1] })).rejects.toThrow("Someone else changed");
+    await add();
+    expect((await plenary(head).show(at)).scenes).toHaveLength(seen.scenes.length + 1);
+    await plenary(clerk).pulse({ ...at, slide: key });
+    expect((await plenary(head).pulse(at)).others).toEqual([{ name: "Clerk", slide: key }]);
     await plenary(head).seat({ ...at, userId: clerk.id, role: "secretary", level: "none" });
     await expect(plenary(clerk).file(at)).rejects.toThrow("for the plenary team");
+
+    // What was prepared before the assembly was set up goes along.
+    const next = ccc.scheduleSession({ title: "NGA 2027", scheduledFor: "2027-06-10" });
+    expect(await plenary(head).list()).toMatchObject({ chosen: next.id, assemblies: [{ level: "edit", leads: true }] });
+    expect((await deck({ assembly: next.id }, head)).some((s) => s.title === "Ours")).toBe(true);
   });
-  it("draws every layout for the screen with the pictures it names", () => {
-    const { scenes, pictures } = slidesShow(SLIDE_LAYOUT_IDS.map((layout): Slide => ({ title: layout, layout, lead: "Lead", cards: [["One", "first"], ["Two", "second"]], notes: "" })), { foot: "NGA" });
+  it("draws every layout for the screen, and knows which words each box shows", () => {
+    const { scenes, files } = slidesShow(SLIDE_LAYOUT_IDS.map((layout): Slide => ({ title: `The ${layout}`, layout, lead: "Lead", cards: [["One", "first"], ["Two", "second"]], notes: "" })), { foot: "NGA" });
     expect(scenes).toHaveLength(SLIDE_LAYOUT_IDS.length);
-    for (const s of scenes) { expect(s.items.length).toBeGreaterThan(0); for (const file of [s.back, ...s.items.flatMap((i) => (i.kind === "picture" ? [i.file] : []))]) expect(pictures[file]).toMatch(/^data:image\/(png|jpeg);base64,/); }
+    scenes.forEach((s, n) => {
+      for (const file of [s.back, ...s.items.flatMap((i) => (i.kind === "picture" ? [i.file] : []))]) expect(files.has(file)).toBe(true);
+      expect(s.items.filter((i) => i.kind === "box" && i.from === "title"), SLIDE_LAYOUT_IDS[n]).toHaveLength(1);
+    });
+    const cards = scenes[SLIDE_LAYOUT_IDS.indexOf("cards")].items.flatMap((i) => (i.kind === "box" && i.from ? [i.from] : []));
+    expect(cards).toEqual(["title", "lead", { card: 0, part: "both" }, { card: 1, part: "both" }]);
   });
 });

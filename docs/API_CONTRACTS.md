@@ -243,23 +243,15 @@ plenary.createSession({
 })
 ```
 
-### Propose Motion
+### Motions and votes of an assembly
+One record, kept by `server/config/cccEngine.ts`, for the slides, CCC Review and the minutes.
 ```typescript
-plenary.proposeMotion({
-  sessionId: number,
-  agendaItemId: number,
-  type: "main" | "amendment" | "procedural",
-  text: string,
-})
-```
-
-### Cast Vote
-```typescript
-plenary.castVote({
-  sessionId: number,
-  motionId: number,
-  vote: "yes" | "no" | "abstain",
-})
+plenarySlides.motions({ assembly })
+plenarySlides.voteOpen({ assembly, key, majority })        // key = the slide of the motion
+plenarySlides.voteEnter({ assembly, id, council, vote })   // called out in the hall
+plenarySlides.voteClose({ assembly, id })
+plenarySlides.voteCount({ assembly, key, majority, votesFor, votesAgainst, abstentions, present, totalRights })
+ccc.ballot.cast({ token, vote })                           // the council's own voting link
 ```
 
 ---

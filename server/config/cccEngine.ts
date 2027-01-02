@@ -107,6 +107,12 @@ export type PlenaryMotion = {
   status: "open" | "closed";
   openedAt: string;
   closedAt: string | null;
+  /** The slide of the plenary presentation that it belongs to. */
+  slide?: string;
+  /** The agenda item that was under discussion when it was put to the house. */
+  agendaItem?: number;
+  /** A vote that was counted in the hall, without voting links. */
+  counted?: { votesFor: number; votesAgainst: number; abstentions: number; present: number; totalRights: number };
 };
 
 export type PlenaryBallot = {
@@ -151,6 +157,8 @@ export type AgendaItem = {
   minutesAllotted: number;
   status: AgendaStatus;
   updatedAt: string;
+  /** Which point of the standard plenary agenda it is. */
+  point?: string;
 };
 
 /** One roll-call mark: whether a council's delegation is in the room. */
@@ -580,6 +588,8 @@ export function openMotion(input: {
   title: string;
   text?: string;
   majorityType: MajorityType;
+  slide?: string;
+  counted?: PlenaryMotion["counted"];
 }): PlenaryMotion {
   requireActive(input.sessionId);
   if (listMotions(input.sessionId).some((m) => m.status === "open")) {
@@ -594,6 +604,9 @@ export function openMotion(input: {
     status: "open",
     openedAt: now(),
     closedAt: null,
+    slide: input.slide,
+    agendaItem: listAgenda(input.sessionId).find((a) => a.status === "current")?.id,
+    counted: input.counted,
   };
   store.motions.push(motion);
   save();
@@ -604,19 +617,35 @@ export function tallyMotion(motionId: number) {
   const motion = store.motions.find((m) => m.id === motionId);
   if (!motion) throw new CccError("Motion not found.", "NOT_FOUND");
   const ballots = store.ballots.filter((b) => b.motionId === motionId);
-  const votesFor = ballots.filter((b) => b.vote === "for").length;
-  const votesAgainst = ballots.filter((b) => b.vote === "against").length;
-  const abstentions = ballots.filter((b) => b.vote === "abstain").length;
-  const totalRights = votingRights(motion.sessionId);
+  const count = (vote: PlenaryBallot["vote"]) => ballots.filter((b) => b.vote === vote).length;
+  const { votesFor, votesAgainst, abstentions, present, totalRights } = motion.counted ?? { votesFor: count("for"), votesAgainst: count("against"), abstentions: count("abstain"), present: ballots.length, totalRights: votingRights(motion.sessionId) };
   const check = plenaryCheck({
     totalRights,
-    present: ballots.length,
+    present,
     votesFor,
     votesAgainst,
     abstentions,
     majority: motion.majorityType,
   });
-  return { motion, ballots, votesFor, votesAgainst, abstentions, totalRights, check };
+  return { motion, ballots, present, votesFor, votesAgainst, abstentions, totalRights, check };
+}
+
+/** A vote called out in the hall, entered for the council by the plenary team. It counts like the one by link. */
+export function enterBallot(motionId: number, council: string, vote: PlenaryBallot["vote"]): void {
+  const { motion, ballots } = tallyMotion(motionId), access = listAccess(motion.sessionId).find((a) => a.status !== "revoked" && a.lcName === council);
+  if (motion.status !== "open") throw new CccError("This vote is closed.");
+  if (!access) throw new CccError("This council has no plenary vote.");
+  if (ballots.some((b) => b.lcName === access.lcName)) throw new CccError(`${access.lcName} has already voted on this motion.`, "CONFLICT");
+  store.ballots.push({ id: nextId(), sessionId: motion.sessionId, motionId, lcName: access.lcName, lcEmail: access.lcEmail, vote, castAt: now() });
+  save();
+}
+
+/** A vote by show of placards: the count goes into the same record as the votes by link. */
+export function recordCount(input: { sessionId: number; title: string; text?: string; majorityType: MajorityType; slide?: string; counted: NonNullable<PlenaryMotion["counted"]> }, userId: number | null): VoteRecord {
+  const c = input.counted;
+  if (c.votesFor + c.votesAgainst + c.abstentions > c.present) throw new CccError("There are more votes than councils present.");
+  if (c.present > c.totalRights) throw new CccError("There are more councils present than councils with a plenary vote.");
+  return closeMotion(openMotion(input).id, userId);
 }
 
 /** Close voting and save the result as a plenary vote record. */
@@ -635,7 +664,7 @@ export function closeMotion(motionId: number, userId: number | null): VoteRecord
       panel: [],
       candidates: [],
       totalVotingRights: t.totalRights,
-      present: t.ballots.length,
+      present: t.present,
       votesFor: t.votesFor,
       votesAgainst: t.votesAgainst,
       abstentions: t.abstentions,
@@ -765,6 +794,38 @@ export function addAgendaItem(input: { sessionId: number; title: string; kind?: 
   return item;
 }
 
+/** Puts the standard plenary agenda around the items that are there; each of them keeps its place behind the point it matches, others come before the closing. */
+export function useStandardAgenda(sessionId: number, points: Array<{ code: string; title: string; is: (i: AgendaItem) => boolean }>): void {
+  getSession(sessionId);
+  const there = listAgenda(sessionId);
+  if (there.some((a) => a.point)) return;
+  const free = new Set(there), all: AgendaItem[] = [];
+  for (const p of points) {
+    const old = there.find((a) => free.has(a) && p.is(a));
+    if (old) { free.delete(old); old.point = p.code; all.push(old); continue; }
+    const item: AgendaItem = { id: nextId(), sessionId, order: 0, title: p.title, kind: p.code === "elections" ? "election" : "plenary", minutesAllotted: 0, status: "pending", updatedAt: now(), point: p.code };
+    store.agenda.push(item);
+    all.push(item);
+  }
+  all.splice(-1, 0, ...Array.from(free));
+  all.forEach((a, i) => { a.order = i + 1; });
+  save();
+}
+/** Puts an item right behind another one; null is the start. */
+export function placeAgendaItem(id: number, after: number | null): void {
+  const item = getAgendaItem(id), rest = listAgenda(item.sessionId).filter((a) => a.id !== id);
+  rest.splice(after === null ? 0 : rest.findIndex((a) => a.id === after) + 1, 0, item);
+  rest.forEach((a, i) => { a.order = i + 1; });
+  save();
+}
+export function renameAgendaItem(id: number, title: string): void {
+  const item = getAgendaItem(id);
+  if (!title.trim() || item.title === title.trim()) return;
+  item.title = title.trim().slice(0, 300);
+  item.updatedAt = now();
+  save();
+}
+
 function getAgendaItem(id: number): AgendaItem {
   const item = store.agenda.find((a) => a.id === id);
   if (!item) throw new CccError("That agenda item no longer exists.", "NOT_FOUND");
@@ -859,7 +920,7 @@ export function minutesFacts(sessionId: number) {
       .reverse()
       .map((m) => {
         const t = tallyMotion(m.id);
-        return `- "${m.title}" (${m.majorityType} majority, ${m.status}) — for ${t.votesFor}, against ${t.votesAgainst}, abstaining ${t.abstentions}. Councils voting: ${t.ballots.map((b) => b.lcName).join(", ") || "none"}. Outcome: ${OUTCOME_LABEL[t.check.outcome]}. ${t.check.summary}`;
+        return `- "${m.title}" (${m.majorityType} majority, ${m.status}) — for ${t.votesFor}, against ${t.votesAgainst}, abstaining ${t.abstentions}. ${t.motion.counted ? "Counted in the hall." : `Councils voting: ${t.ballots.map((b) => b.lcName).join(", ") || "none"}.`} Outcome: ${OUTCOME_LABEL[t.check.outcome]}. ${t.check.summary}`;
       })
       .join("\n") || "No plenary motions were put to the house.";
   const electionLines =

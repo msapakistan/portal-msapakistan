@@ -2,12 +2,15 @@
 import fs from "fs";
 import path from "path";
 import { BOX_PICTURES, pictureName, type Slide, type SlideLook } from "@shared/slideDesign";
-import type { SceneItem, SceneShow } from "@shared/slideScene";
+import { readable } from "@shared/plenaryDeck";
+import type { Scene, SceneItem, SceneSource } from "@shared/slideScene";
 import { MSAP_ASSETS_DIR } from "./documentService";
 import { core, coreType, CORE, esc, HEAD, pack, REL, rels, types } from "./officeFiles";
 
 export type SlidePicture = { data: Buffer; type: "png" | "jpg" };
-export type DeckOptions = { /** Pictures by name; without one a drawn panel takes its place. */ pictures?: Map<string, SlidePicture>; /** At the bottom of every slide. */ foot?: string };
+/** The logo and colours of an assembly, in the place of those of MSA-Pakistan. */
+export type SlideBrand = { main: string; second: string; logo?: SlidePicture; back?: SlidePicture };
+export type DeckOptions = { brand?: SlideBrand; /** Pictures by name; without one a drawn panel takes its place. */ pictures?: Map<string, SlidePicture>; /** At the bottom of every slide. */ foot?: string };
 type Box = [x: number, y: number, w: number, h: number];
 type Effect = "fade" | "wipe" | "rise" | "zoom";
 type Style = { size: number; colour?: string; grad?: [string, string]; bold?: boolean; italic?: boolean; font?: "head" | "tall"; caps?: boolean; align?: "l" | "ctr" | "r"; after?: number; wide?: number; bullet?: boolean; line?: number };
@@ -74,10 +77,17 @@ export function pictureSize({ data, type }: SlidePicture): [number, number] {
   throw new Error("This picture can't be read");
 }
 
+/** The blues and greens of MSA-Pakistan on light slides, for an assembly with colours of its own. */
+const BLUES = [NAVY, "1F4788", "17488C", "17305A", "10294F"], GREENS = [GREEN, "12937A", "2B6B2F", "0E6E5C"];
+function painted<T extends { fill?: string; colour?: string; edge?: string; grad?: [string, string] }>(o: T, b: SlideBrand): T {
+  const c = (x: string) => (BLUES.includes(x) ? readable(b.main) : GREENS.includes(x) ? readable(b.second) : x);
+  return { ...o, ...(o.fill && { fill: c(o.fill) }), ...(o.colour && { colour: c(o.colour) }), ...(o.edge && { edge: c(o.edge) }), ...(o.grad && { grad: [c(o.grad[0]), c(o.grad[1])] }) };
+}
+
 /** Pictures of the whole file, each kept once. */
 class Media {
   readonly files = new Map<string, Buffer>();
-  constructor(private readonly given: Map<string, SlidePicture>) {}
+  constructor(private readonly given: Map<string, SlidePicture>, readonly brand?: SlideBrand) {}
   find(name: string): SlidePicture | null { return this.given.get(name) ?? null; }
   own(name: string): { file: string; picture: SlidePicture } { const picture: SlidePicture = { data: asset(name), type: name.endsWith("png") ? "png" : "jpg" }; return { file: this.keep(name.replace(/.*\//, "own-"), picture), picture }; }
   keep(name: string, p: SlidePicture): string { const file = /\.(png|jpg)$/.test(name) ? name : `${name}.${p.type}`; if (!this.files.has(file)) this.files.set(file, p.data); return file; }
@@ -91,6 +101,7 @@ class Page {
   private moves: Array<{ id: number; effect: Effect; at: number; shape: boolean; filled: boolean }> = [];
   readonly rels: Array<[string, string, string]> = [];
   private ids = 1;
+  get branded(): boolean { return Boolean(this.media.brand?.logo); }
   readonly c: ReturnType<typeof palette>;
   constructor(readonly s: Slide, readonly n: number, readonly look: SlideLook, private media: Media) { this.c = palette(look); }
   private rel(type: string, target: string): string { const old = this.rels.find((r) => r[1] === type && r[2] === target); if (old) return old[0]; const id = `rId${this.rels.length + 10}`; this.rels.push([id, type, target]); return id; }
@@ -98,7 +109,8 @@ class Page {
   /** When something comes in, in milliseconds after the slide opens. */
   private move(id: number, effect: Effect | undefined, at: number | undefined, shape: boolean, filled: boolean) { if (effect) this.moves.push({ id, effect, at: at ?? 0, shape, filled }); }
 
-  box(b: Box, o: ShapeOptions): void {
+  box(b: Box, given: ShapeOptions): void {
+    const brand = this.media.brand, o = brand && this.c.light ? { ...painted(given, brand), words: given.words?.map((p) => painted(p, brand)) } : given;
     const id = ++this.ids, [ix, iy] = typeof o.inset === "number" ? [o.inset, o.inset] : o.inset ?? [0, 0], [, , w, h] = b;
     const words = fitted((o.words ?? []).filter((p) => p.text.trim()), w - 2 * ix, h - 2 * iy), dark = !this.c.light;
     this.items.push({ kind: "box", box: b, words, form: o.form, fill: o.fill, grad: o.grad, clear: o.clear, edge: o.edge, anchor: o.anchor, inset: [ix, iy], effect: o.effect, at: o.at });
@@ -116,6 +128,8 @@ class Page {
     this.move(id, o.effect, o.at, false, false);
   }
   own(b: Box, name: string, o: Omit<Parameters<Page["picture"]>[3], "name"> & { name?: string }): void { const { file, picture } = this.media.own(name); this.picture(b, file, picture, { name: "MSA-Pakistan", ...o }); }
+  /** The logo of the assembly when it has one, otherwise that of MSA-Pakistan. */
+  emblem(b: Box, o: Omit<Parameters<Page["picture"]>[3], "name">): void { const logo = this.media.brand?.logo; if (logo) this.picture(b, this.media.keep("brand-logo", logo), logo, { name: "Logo of the assembly", ...o }); else this.own(b, "logo-vertical-colored.png", o); }
   /** A picture from the portal's list. False when nobody has added it yet. */
   named(b: Box, name: string, o: Parameters<Page["picture"]>[3]): boolean { const p = this.media.find(name); if (!p) return false; this.picture(b, this.media.keep(`picture-${name}`, p), p, o); return true; }
   /** Stands in for a picture that is not there. */
@@ -138,8 +152,9 @@ class Page {
   foot(text: string): void {
     const { light, soft, edge } = this.c;
     this.own([60, 666, 138, 34], light ? "logo-office.png" : "logo-office-white.png", {});
-    const right = this.s.layout === "split" ? 770 : 1220;
-    this.box([220, 682, right - 620, 2], { name: "Line", fill: light ? NAVY : edge, clear: light ? 0 : 30 });
+    const right = this.s.layout === "split" ? 770 : 1220, left = light && this.media.brand?.logo ? 290 : 220;
+    if (left > 220) this.emblem([212, 658, 64, 46], {});
+    this.box([left, 682, right - 400 - left, 2], { name: "Line", fill: light ? NAVY : edge, clear: light ? 0 : 30 });
     this.box([right - 384, 670, 320, 26], { name: "Council", anchor: "ctr", words: [{ text, size: 10.5, colour: soft, align: "r" }] });
     this.box([right - 50, 670, 50, 26], { name: "Page", anchor: "ctr", words: [{ text: String(this.n), size: 12, colour: light ? NAVY : "FFFFFF", bold: true, align: "r" }] });
   }
@@ -161,7 +176,7 @@ class Page {
     return `<p:timing><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst><p:seq concurrent="1" nextAc="seek"><p:cTn id="2" dur="indefinite" nodeType="mainSeq"><p:childTnLst><p:par><p:cTn id="3" fill="hold"><p:stCondLst><p:cond delay="indefinite"/><p:cond evt="onBegin" delay="0"><p:tn val="2"/></p:cond></p:stCondLst><p:childTnLst><p:par><p:cTn id="4" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>${this.moves.map(one).join("")}</p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn><p:prevCondLst><p:cond evt="onPrev" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst><p:nextCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst></p:seq></p:childTnLst></p:cTn></p:par></p:tnLst>${builds ? `<p:bldLst>${builds}</p:bldLst>` : ""}</p:timing>`;
   }
   /** The file of the background. */
-  back(): string { return this.media.own(`slides/bg-${this.look === "plenary" ? "white" : this.look}.jpg`).file; }
+  back(): string { const own = this.media.brand?.back; if (own && (this.look === "plenary" || this.look === "white")) return this.media.keep("brand-back", own); return this.media.own(`slides/bg-${this.look === "plenary" ? "white" : this.look}.jpg`).file; }
   xml(): string {
     const back = this.rel("image", `../media/${this.back()}`);
     const change = { split: `<p:push dir="l"/>`, numbers: `<p:push dir="u"/>`, mascot: `<p:circle/>`, cover: "<p:fade/>", pillars: `<p:push dir="u"/>` }[this.s.layout as string] ?? "<p:fade/>";
@@ -180,7 +195,8 @@ const DRAWN: Record<NonNullable<Slide["layout"]>, (p: Page, s: Slide, all: Slide
   cover(p, s) {
     const c = p.c;
     if (p.look === "plenary") {
-      p.own([470, 60, 340, 380], "logo-vertical-colored.png", { effect: "zoom" });
+      if (p.branded) p.own([60, 44, 210, 70], "logo-office.png", { effect: "fade" });
+      p.emblem([470, 60, 340, 380], { effect: "zoom" });
       p.title([100, 450, 1080, 80], { size: 46, align: "ctr", italic: false }, { at: 500 });
       p.box([100, 536, 1080, 110], { name: "Lines", words: leadWords(s, { size: 22, colour: GREEN, bold: true, align: "ctr" }), effect: "rise", at: 900 });
       return;
@@ -340,13 +356,13 @@ const DRAWN: Record<NonNullable<Slide["layout"]>, (p: Page, s: Slide, all: Slide
     if (s.lead) p.box([240, 420, 800, 90], { name: "Lead", anchor: "ctr", words: leadWords(s, { size: 20, colour: c.lead, align: "ctr" }), effect: "fade", at: 400 });
   },
   agenda(p, s) {
-    p.own([440, 90, 400, 540], "logo-vertical-colored.png", { clear: 93 });
+    p.emblem([440, 90, 400, 540], { clear: 93 });
     p.title([110, 190, 1060, 90], { size: 46, font: undefined, bold: true, italic: false, align: "ctr", grad: undefined, colour: "1F4788", caps: true });
     p.box([150, 296, 980, 260], { name: "Point", words: leadWords(s, { size: 32, bold: true, colour: "2B6B2F", align: "ctr" }), effect: "rise", at: 350 });
   },
   motion(p, s) {
     const cards = s.cards ?? [], count = VOTES.map(([r, fill, ink]) => ({ card: cards.find(([t]) => r.test(t)), fill, ink })), rest = cards.filter((x) => !count.some((v) => v.card === x)), votes = count.some((v) => v.card), h = Math.min(190, 30 * rest.length);
-    p.own([440, 90, 400, 540], "logo-vertical-colored.png", { clear: 95 });
+    p.emblem([440, 90, 400, 540], { clear: 95 });
     p.title([500, 24, 720, 56], { size: 28, font: undefined, bold: true, italic: false, caps: false, align: "r", grad: undefined, colour: "1F4788" });
     p.box([60, 84, 1160, 2], { name: "Line", fill: "1F4788" });
     p.box([60, 104, 1160, 430 - h], { name: "Motion", words: leadWords(s, { size: (s.lead ?? "").length < 220 ? 30 : 22, colour: INK, after: 8 }), effect: "fade", at: 250 });
@@ -361,12 +377,13 @@ const DRAWN: Record<NonNullable<Slide["layout"]>, (p: Page, s: Slide, all: Slide
     cards.forEach(([t, x], i) => {
       const y = 196 + i * h, votes = x.split("/").map((v) => v.trim()), at = 700 + i * 600, bar = Math.min(48, h - 62);
       p.box([60, y, 1160, 44], { name: `Candidate ${i + 1}`, anchor: "ctr", words: [{ text: t, size: 24, bold: true, colour: "2B6B2F", after: 0 }], effect: "wipe", at });
+      if (x && votes.length === 1) { p.box([60, y + 48, 270, bar], { name: `Votes, candidate ${i + 1}`, fill: VOTES[0][1], anchor: "ctr", inset: [16, 0], words: [{ text: "Votes", size: 15, bold: true, caps: true, colour: VOTES[0][2], after: 0 }], effect: "fade", at: at + 200 }); p.box([330, y + 48, 240, bar], { name: `Number of votes, candidate ${i + 1}`, fill: "FFF6DC", edge: VOTES[0][1], anchor: "ctr", words: [{ text: x, size: 20, bold: true, colour: INK, align: "ctr", after: 0 }], effect: "fade", at: at + 350 }); return; }
       VOTES.forEach(([, fill, ink], v) => { const left = 60 + v * 390, name = ["In favour", "Against", "Abstention"][v]; p.box([left, y + 48, 270, bar], { name: `${name}, candidate ${i + 1}`, fill, anchor: "ctr", inset: [16, 0], words: [{ text: name, size: 15, bold: true, caps: true, colour: ink, after: 0 }], effect: "fade", at: at + 200 }); p.box([left + 270, y + 48, 110, bar], { name: `Votes ${name.toLowerCase()}, candidate ${i + 1}`, fill: "FFF6DC", edge: fill, anchor: "ctr", words: [{ text: votes[v] || " ", size: 20, bold: true, colour: INK, align: "ctr", after: 0 }], effect: "fade", at: at + 350 + v * 100 }); });
     });
   },
   person(p, s) {
     const small = s.cards?.[0]?.[0];
-    p.own([440, 90, 400, 540], "logo-vertical-colored.png", { clear: 93 });
+    p.emblem([440, 90, 400, 540], { clear: 93 });
     if (small) { p.box([500, 24, 720, 56], { name: "Part", anchor: "ctr", words: [{ text: small, size: 28, bold: true, colour: "1F4788", align: "r" }] }); p.box([60, 84, 1160, 2], { name: "Line", fill: "1F4788" }); }
     p.title([110, 220, 1060, 110], { size: 42, font: undefined, bold: true, italic: false, caps: false, align: "ctr", grad: undefined, colour: "1F4788" });
     p.box([110, 350, 1060, 110], { name: "Name", words: leadWords(s, { size: 30, bold: true, colour: "2B6B2F", align: "ctr" }), effect: "rise", at: 350 });
@@ -407,14 +424,37 @@ function drawn(slides: Slide[], media: Media, foot: string): Page[] {
     return p;
   });
 }
-/** The slides for the screen of the portal. */
-export function slidesShow(slides: Slide[], { pictures = new Map(), foot = "" }: DeckOptions = {}): SceneShow {
-  const media = new Media(pictures), scenes = drawn(slides, media, foot).map((p) => ({ title: p.s.title, back: p.back(), dark: !p.c.light, notes: p.s.notes, items: p.items }));
-  return { scenes, pictures: Object.fromEntries(Array.from(media.files, ([name, data]) => [name, `data:image/${name.endsWith("png") ? "png" : "jpeg"};base64,${data.toString("base64")}`])) };
+/** Finds out which words of the slide a box shows, so that they can be changed on the slide itself. */
+function sources(s: Slide, items: SceneItem[]): void {
+  const plain = (t: string) => t.replace(/^[-•] /, "").trim(), lines = (t?: string) => (t ?? "").split("\n").map(plain).filter(Boolean), cards = s.cards ?? [], used = new Set<string>();
+  const lead = new Set([...lines(s.lead), ...(s.lead ?? "").split(/\n\n+/).map(plain)]);
+  let title = false, under = false;
+  for (const i of items) {
+    if (i.kind !== "box" || !i.words.length || i.goTo) continue;
+    const words = i.words.map((w) => plain(w.text)), find = (): SceneSource | undefined => {
+      if (!title && words.length === 1 && words[0] === s.title.trim()) { title = true; return "title"; }
+      if (!under && lead.has(words[0])) { under = true; return "lead"; }
+      if (words[0].startsWith("**") && cards.some(([t]) => words[0].startsWith(`**${t}`))) return "cards";
+      for (let card = 0; card < cards.length; card++) {
+        const [t, x] = cards[card], one = Boolean(t.trim()) && !used.has(`${card}t`) && words.includes(t.trim()), two = Boolean(lines(x).length) && !used.has(`${card}x`) && words.some((w) => w === lines(x)[0] || w === x.trim());
+        if (!one && !two) continue;
+        if (one) used.add(`${card}t`);
+        if (two) used.add(`${card}x`);
+        return { card, part: one && two ? "both" : one ? "title" : "text" };
+      }
+    };
+    const from = find();
+    if (from) i.from = from;
+  }
+}
+/** The slides for the screen of the portal, with the pictures that they name. */
+export function slidesShow(slides: Slide[], { pictures = new Map(), foot = "", brand }: DeckOptions = {}): { scenes: Scene[]; files: Map<string, Buffer> } {
+  const media = new Media(pictures, brand), scenes = drawn(slides, media, foot).map((p) => { sources(p.s, p.items); return { title: p.s.title, back: p.back(), dark: !p.c.light, notes: p.s.notes, items: p.items }; });
+  return { scenes, files: media.files };
 }
 
-export function slidesFile(title: string, slides: Slide[], { pictures = new Map(), foot = "" }: DeckOptions = {}): Promise<Buffer> {
-  const media = new Media(pictures);
+export function slidesFile(title: string, slides: Slide[], { pictures = new Map(), foot = "", brand }: DeckOptions = {}): Promise<Buffer> {
+  const media = new Media(pictures, brand);
   const pages = drawn(slides, media, foot);
   const files = pages.map((p) => p.xml());
   fonts ??= FONTS.map(([family, , style, file]) => embedded(asset(file), family, style));

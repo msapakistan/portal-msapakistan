@@ -16,6 +16,7 @@ import * as delegations from "./services/ngaDelegationService";
 import { electionsOf, openRound } from "./services/electionService";
 import { councilName, listCouncils } from "./services/localCouncilService";
 import { findUserById } from "./services/memberAccountService";
+import { withStandardAgenda } from "./plenarySlidesRouter";
 import { queueEmail } from "./services/emailService";
 import { delegationRulesSchema } from "@shared/ngaDelegation";
 import { MAJORITIES, electionCheck, groupRoster, type MajorityType } from "@shared/ccc/voteRules";
@@ -248,6 +249,12 @@ export const cccRouter = router({
   // ── Voter roster ──
   agenda: router({
     list: nga.input(z.object({ sessionId: z.number() })).query(({ input }) => call(() => ccc.listAgenda(input.sessionId))),
+    standard: nga.input(z.object({ sessionId: z.number() })).mutation(({ ctx, input }) =>
+      call(() => {
+        withStandardAgenda(input.sessionId);
+        audit(ctx, "ccc.agenda.standard", "nga_session", input.sessionId);
+      })
+    ),
     add: nga
       .input(z.object({ sessionId: z.number(), title: z.string().min(1).max(300), kind: z.string().max(50).optional(), minutesAllotted: z.number().int().min(0).max(1440).optional() }))
       .mutation(({ ctx, input }) =>
