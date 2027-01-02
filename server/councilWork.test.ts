@@ -10,6 +10,7 @@ import { deadlines, SHEETS, SLIDES, WORD, type ToolContext } from "./data/toolki
 import { workBook } from "./data/workBook";
 import { calendarFile } from "./services/officeFiles";
 import { toolFile, toolkitZip } from "./services/toolkitService";
+import { resetToolkitForTests } from "./services/toolkitUploadService";
 import { appRouter } from "./routers";
 import { bylawsOn } from "./services/bylawsService";
 import { resetCouncilWorkForTests } from "./services/councilWorkService";
@@ -26,7 +27,7 @@ let chair: Account, lvpm: Account, vpi: Account, member: Account;
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-02-12T08:00:00Z") });
-  accounts.resetMemberStoreForTests(); access.resetAllPermissions(); resetLocalCouncilsForTests(); resetReportsForTests(); resetCouncilWorkForTests();
+  accounts.resetMemberStoreForTests(); access.resetAllPermissions(); resetLocalCouncilsForTests(); resetReportsForTests(); resetCouncilWorkForTests(); resetToolkitForTests();
   [chair, lvpm, vpi, member] = [make("chair", "lc-president", lc), make("lvpm", "lc-vpm", lc), make("vpi", "vpi"), make("member", undefined, lc)];
   status("temporary");
 });
@@ -120,6 +121,48 @@ describe("toolkit", () => {
     expect(ics).toContain("X-WR-CALNAME:A\\, B\r\n");
     expect(ics).toContain("DTSTART;VALUE=DATE:20270110\r\nDTEND;VALUE=DATE:20270111");
     expect(ics.split("\r\n").every((l) => Buffer.byteLength(l) <= 75)).toBe(true);
+  });
+});
+
+describe("toolkit files of the National Office", () => {
+  const pdf = Buffer.from("%PDF-1.4 sample").toString("base64"), base = { term: "2026-27", title: "", text: "", group: "guides" as const, name: "Our slides.pdf", data: pdf };
+  const list = async (who: Account) => (await as(who).home({ council: null })).files;
+  it("replaces, adds and hides files for the chosen kinds only", async () => {
+    await as(vpi).upload({ ...base, types: ["temporary", "permanent"], tool: "welcome" });
+    await as(vpi).upload({ ...base, types: ["temporary"], tool: null, title: "Brand manual" });
+    await as(vpi).hide({ term: "2026-27", types: ["temporary"], tool: "posts", hide: true });
+    const files = await list(chair);
+    expect(files.find((f) => f.id === "welcome")).toMatchObject({ format: "pdf", own: { name: "Our slides.pdf" } });
+    expect(files.some((f) => f.id === "posts")).toBe(false);
+    const got = await as(chair).file({ council: null, type: null, tool: "welcome" });
+    expect([got.name, got.data]).toEqual([`Welcome to MSA-Pakistan, ${lc}.pdf`, pdf]);
+    await expect(as(chair).file({ council: null, type: null, tool: "posts" })).rejects.toThrow("not part of the toolkit");
+    const zip = Buffer.from((await as(chair).file({ council: null, type: null, tool: "all" })).data, "base64").toString("latin1");
+    expect([zip.includes("Brand manual.pdf"), zip.includes("Welcome to MSA-Pakistan.pdf"), zip.includes("Welcome to MSA-Pakistan.pptx")]).toEqual([true, true, false]);
+    status("candidate");
+    expect((await list(chair)).find((f) => f.id === "welcome")!.own).toBeNull();
+    expect((await list(chair)).some((f) => f.title === "Brand manual")).toBe(false);
+  }, 20_000);
+  it("keeps uploads with their term, and copies them to the next on request", async () => {
+    await as(vpi).upload({ ...base, types: ["temporary"], tool: "noc" });
+    await as(vpi).hide({ term: "2026-27", types: ["temporary"], tool: "posts", hide: true });
+    vi.setSystemTime(new Date("2027-02-13T08:00:00Z"));
+    expect((await as(vpi).manage({ term: "2027-28" }))).toMatchObject({ term: "2027-28", uploads: [], hidden: [], earlier: "2026-27" });
+    expect(await as(vpi).copy({ from: "2026-27", to: "2027-28" })).toEqual({ copied: 1 });
+    expect(await as(vpi).copy({ from: "2026-27", to: "2027-28" })).toEqual({ copied: 0 });
+    const next = await as(vpi).manage({ term: "2027-28" });
+    expect([next.uploads.length, next.hidden.length]).toEqual([1, 1]);
+    // Removing the copy leaves the file of the first term as it was.
+    await as(vpi).remove({ id: next.uploads[0].id, types: ["temporary"] });
+    expect((await as(chair).file({ council: null, type: null, tool: "noc" })).data).toBe(pdf);
+  });
+  it("is for the VPI, the President and the super admin, and checks the file", async () => {
+    for (const who of [chair, lvpm, make("vpm", "vpm")]) await expect(as(who).upload({ ...base, types: ["temporary"], tool: "noc" })).rejects.toThrow("Only the Vice-President for Internal Affairs");
+    await expect(as(chair).manage({ term: null })).rejects.toThrow("Only the Vice-President");
+    expect((await as(make("president", "president")).manage({ term: null })).now).toBe("2026-27");
+    await expect(as(vpi).upload({ ...base, types: ["temporary"], tool: "noc", name: "x.docx" })).rejects.toThrow("doesn't fit its name");
+    await expect(as(vpi).upload({ ...base, types: ["temporary"], tool: "noc", name: "x.exe" })).rejects.toThrow("Use a PDF");
+    await expect(as(vpi).upload({ ...base, types: ["temporary"], tool: null })).rejects.toThrow("title");
   });
 });
 

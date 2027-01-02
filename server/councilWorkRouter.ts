@@ -3,7 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { canStartEdit, isCouncilBoard } from "@shared/councilAccess";
 import { councilWork, conditionsOf, isWorkType, mayTick, tickInput, WORK_TYPES, type WorkFacts, type WorkType } from "@shared/councilWork";
-import { TOOL_IDS, toolkitOf } from "@shared/councilToolkit";
+import { MAX_EXTRAS, mayManageToolkit, nextTerm, startsLike, TOOL_IDS, toolTerm, uploadInput, uploadType } from "@shared/councilToolkit";
 import { COUNCIL_POST_IDS, termKey } from "@shared/councilPosts";
 import { COUNCIL_STATUS, isNationalOfficial } from "@shared/councilProfile";
 import { pakistanDay } from "@shared/letterTerms";
@@ -18,7 +18,8 @@ import { tick, ticksOf } from "./services/councilWorkService";
 import { councilDocuments, councilFor, councilName, councilProfile, councilTest, listCouncils } from "./services/localCouncilService";
 import * as accounts from "./services/memberAccountService";
 import { delegationOf } from "./services/ngaDelegationService";
-import { toolFile, toolkitZip } from "./services/toolkitService";
+import { toolkitFile, toolkitZip } from "./services/toolkitService";
+import { addUpload, copyTerm, filesFor, findUpload, hiddenOf, removeUpload, setHidden, termsUsed, uploadsOf } from "./services/toolkitUploadService";
 import type { BookRequest } from "./services/workBookService";
 
 type User = NonNullable<ReturnType<typeof accounts.findUserById>>;
@@ -66,6 +67,11 @@ function chosen(ctx: { own: Council | null; national: boolean }, short: string |
   if (!c) throw fail("NOT_FOUND", "This council is not open to you.");
   return c;
 }
+const manager = signedIn.use(({ ctx, next }) => {
+  if (!mayManageToolkit(ctx.me)) throw fail("FORBIDDEN", "Only the Vice-President for Internal Affairs, the President and the super admin can change the toolkit.");
+  return next({ ctx });
+});
+const kindsInput = z.array(z.enum(WORK_TYPES)).min(1).max(WORK_TYPES.length);
 const council = z.string().max(60).nullable();
 
 /** Work due in two weeks or overdue, for the head of a council. Reports have their own line on the home page. */
@@ -84,6 +90,8 @@ export const councilWorkRouter = router({
       council: c && { short: c.short, name: councilName(c), institute: c.institute, type, status: status ? COUNCIL_STATUS[status] : null },
       mayTick: Boolean(c && ctx.own === c && canStartEdit(ctx.me)), today: today(), nga: facts?.nga ?? null, term: facts?.term ?? termKey(currentTerm()),
       work: facts ? councilWork(facts) : [], conditions: facts && conditionsOf(facts),
+      files: type ? filesFor(type, termKey(currentTerm())) : [], manages: mayManageToolkit(ctx.me),
+      sizes: ctx.national ? Object.fromEntries(WORK_TYPES.map((t) => [t, filesFor(t, termKey(currentTerm())).length])) as Record<WorkType, number> : null,
     };
   }),
   tick: signedIn.input(tickInput).mutation(({ ctx, input }) => {
@@ -94,7 +102,7 @@ export const councilWorkRouter = router({
     void logAuditForUser(ctx.me, input.done ? "council_work.done" : "council_work.reopened", { category: "governance", entityType: "council_work", after: { council: councilName(c), work: input.id } });
   }),
   /** One file of the toolkit, or all of them as a ZIP: with the council's own names and dates, or the general ones of a kind for national officials. */
-  file: signedIn.input(z.object({ council, type: z.enum(WORK_TYPES).nullable(), tool: z.enum(["all", ...TOOL_IDS]) })).mutation(async ({ ctx, input }) => {
+  file: signedIn.input(z.object({ council, type: z.enum(WORK_TYPES).nullable(), tool: z.string().max(60) })).mutation(async ({ ctx, input }) => {
     let request: BookRequest, title: string;
     if (input.type) {
       if (!ctx.national) throw fail("FORBIDDEN", "You can open the toolkit of your own council.");
@@ -105,8 +113,40 @@ export const councilWorkRouter = router({
       const facts = factsOf(c, type, input.tool === "all" || input.tool === "book" ? await heldBy(c) : null);
       request = { type, term: facts.term, on: facts.today, nga: facts.nga, council: { entry: c, head: head?.name?.trim() ?? "", facts } }; title = councilName(c);
     }
-    if (input.tool !== "all" && !toolkitOf(request.type).includes(input.tool)) throw fail("BAD_REQUEST", "This file is not part of the toolkit of this kind of council.");
-    const { name, mime, data } = input.tool === "all" ? await toolkitZip(request) : await toolFile(input.tool, request), dot = name.lastIndexOf(".");
+    const file = input.tool === "all" ? await toolkitZip(request) : await toolkitFile(input.tool, request);
+    if (!file) throw fail("BAD_REQUEST", "This file is not part of the toolkit of this kind of council.");
+    const { name, mime, data } = file, dot = name.lastIndexOf(".");
     return { name: input.tool === "all" ? name.replace(/(, .*)?\.zip$/, `, ${title}.zip`) : `${name.slice(0, dot)}, ${title}${name.slice(dot)}`, mime, data: data.toString("base64") };
+  }),
+  /** The files of a term, for those who look after them. */
+  manage: manager.input(z.object({ term: toolTerm.nullable() })).query(({ input }) => {
+    const now = termKey(currentTerm()), terms = Array.from(new Set([nextTerm(now), now, ...termsUsed()])).sort().reverse(), term = input.term && terms.includes(input.term) ? input.term : now;
+    const earlier = terms.filter((t) => t < term && uploadsOf(t).length + hiddenOf(t).length > 0)[0] ?? null;
+    return { now, terms, term, uploads: uploadsOf(term), hidden: hiddenOf(term), earlier };
+  }),
+  upload: manager.input(uploadInput).mutation(async ({ ctx, input }) => {
+    const format = uploadType(input.name);
+    if (!format) throw fail("BAD_REQUEST", "Use a PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), PNG or JPEG file.");
+    if (!startsLike(format, Buffer.from(input.data.slice(0, 12), "base64").toString("latin1"))) throw fail("BAD_REQUEST", "The content of this file doesn't fit its name. Open it, save it again and retry.");
+    if (!input.tool && uploadsOf(input.term).filter((u) => !u.tool).length >= MAX_EXTRAS) throw fail("BAD_REQUEST", `A term can have ${MAX_EXTRAS} added files at most.`);
+    const u = await addUpload(input, format, nameOf(ctx.me), today());
+    void logAuditForUser(ctx.me, "council_toolkit.uploaded", { category: "governance", entityType: "council_toolkit", after: { term: u.term, file: u.title, name: u.name, councils: u.types } });
+  }),
+  /** Takes an uploaded file away from these kinds of council; the portal's own file comes back. */
+  remove: manager.input(z.object({ id: z.string().uuid(), types: kindsInput })).mutation(async ({ ctx, input }) => {
+    const u = findUpload(input.id);
+    if (!u) throw fail("NOT_FOUND", "This file was already removed.");
+    await removeUpload(input.id, input.types);
+    void logAuditForUser(ctx.me, "council_toolkit.removed", { category: "governance", entityType: "council_toolkit", before: { term: u.term, file: u.title, name: u.name, councils: input.types } });
+  }),
+  hide: manager.input(z.object({ term: toolTerm, types: kindsInput, tool: z.enum(TOOL_IDS), hide: z.boolean() })).mutation(({ ctx, input }) => {
+    setHidden(input.term, input.types, input.tool, input.hide);
+    void logAuditForUser(ctx.me, input.hide ? "council_toolkit.hidden" : "council_toolkit.shown", { category: "governance", entityType: "council_toolkit", after: input });
+  }),
+  copy: manager.input(z.object({ from: toolTerm, to: toolTerm })).mutation(async ({ ctx, input }) => {
+    if (input.from >= input.to) throw fail("BAD_REQUEST", "Copy from an earlier term.");
+    const copied = await copyTerm(input.from, input.to, nameOf(ctx.me), today());
+    void logAuditForUser(ctx.me, "council_toolkit.copied", { category: "governance", entityType: "council_toolkit", after: { ...input, copied } });
+    return { copied };
   }),
 });

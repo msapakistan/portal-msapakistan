@@ -1,5 +1,8 @@
 /** The toolkit of a council's President or Coordinator: the files that come with the work book, by kind of council. */
-import type { WorkType } from "./councilWork";
+import { z } from "zod";
+import { WORK_TYPES, type WorkType } from "./councilWork";
+import { hasFullAccess } from "./officialPositions";
+import { inOffice } from "./registry";
 
 export const TOOL_GROUPS = { book: "The work book", letters: "Letters to fill in", forms: "Forms to print or type in", sheets: "Sheets that calculate for you", slides: "Slides", guides: "Guides and texts" } as const;
 export type ToolGroup = keyof typeof TOOL_GROUPS;
@@ -51,3 +54,26 @@ export const TOOL_IDS = Object.keys(TOOLS) as [ToolId, ...ToolId[]];
 export const toolOf = (id: ToolId): Entry => TOOLS[id];
 export const toolkitTitle = (t: WorkType) => (t === "coordinator" ? "Coordinator Toolkit" : "LC President Toolkit");
 export const toolkitOf = (type: WorkType): ToolId[] => TOOL_IDS.filter((id) => !toolOf(id).for || toolOf(id).for!.includes(type));
+
+// ---- The National Office's own files, term by term
+/** The VPI looks after the councils (bylaws 11.3); the President and the super admin can do everything. */
+export const mayManageToolkit = (u: Parameters<typeof inOffice>[0]): boolean => hasFullAccess(u) || (inOffice(u) && u!.officialPosition === "vpi");
+export const UPLOAD_TYPES = { pdf: "application/pdf", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation", png: "image/png", jpg: "image/jpeg" } as const;
+export type UploadType = keyof typeof UPLOAD_TYPES;
+export const UPLOAD_NAMES: Record<UploadType | ToolFormat, string> = { ...TOOL_FORMATS, png: "Picture", jpg: "Picture" };
+export const MAX_UPLOAD_MB = 4, MAX_EXTRAS = 30;
+const MAGIC: Record<UploadType, string> = { pdf: "%PDF", docx: "PK\u0003\u0004", xlsx: "PK\u0003\u0004", pptx: "PK\u0003\u0004", png: "\u0089PNG", jpg: "\u00ff\u00d8\u00ff" };
+export const uploadType = (name: string): UploadType | null => { const e = name.toLowerCase().split(".").pop()!.replace("jpeg", "jpg"); return name.includes(".") && Object.hasOwn(UPLOAD_TYPES, e) ? (e as UploadType) : null; };
+export const startsLike = (type: UploadType, head: string): boolean => head.startsWith(MAGIC[type]);
+/** What one council or kind of council gets: a file that the portal makes, or one of the National Office. */
+export type ToolkitFile = { id: string; group: ToolGroup; format: UploadType | ToolFormat; title: string; text: string; /** Who uploaded it, when it is not made by the portal. */ own: { name: string; by: string; on: string } | null };
+
+export const nextTerm = (term: string): string => { const y = Number(term.slice(0, 4)) + 1; return `${y}-${String((y + 1) % 100).padStart(2, "0")}`; };
+export const toolTerm = z.string().regex(/^20\d\d-\d\d$/, "Choose the term");
+const kinds = z.array(z.enum(WORK_TYPES)).min(1, "Choose at least one kind of council").max(WORK_TYPES.length);
+export const uploadInput = z.object({
+  term: toolTerm, types: kinds, /** The file it replaces; null adds a new one. */ tool: z.enum(TOOL_IDS).nullable(),
+  title: z.string().trim().max(120), text: z.string().trim().max(300), group: z.enum(Object.keys(TOOL_GROUPS) as [ToolGroup, ...ToolGroup[]]),
+  name: z.string().trim().min(1).max(160), data: z.string().max(Math.ceil((MAX_UPLOAD_MB * 1024 * 1024 * 4) / 3) + 200, `The file must be under ${MAX_UPLOAD_MB} MB.`).regex(/^[A-Za-z0-9+/]+=*$/, "Could not read that file."),
+}).refine((v) => v.tool || v.title.length >= 3, { message: "Give the new file a title", path: ["title"] });
+export type UploadInput = z.infer<typeof uploadInput>;
