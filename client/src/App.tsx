@@ -95,6 +95,7 @@ const AdminDelegation = lazy(() => import("./pages/AdminDelegation"));
 const AdminNga = lazy(() => import("./pages/AdminNga"));
 const AdminInstitutions = lazy(() => import("./pages/AdminInstitutions"));
 const AdminPrivacy = lazy(() => import("./pages/AdminPrivacy"));
+const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
 const AdminConsent = lazy(() => import("./pages/AdminConsent"));
 const AdminMfa = lazy(() => import("./pages/AdminMfa"));
 const AdminImpersonation = lazy(() => import("./pages/AdminImpersonation"));
@@ -129,6 +130,8 @@ function Router() {
       <Route path={"/official/login"} component={OfficialLogin} />
       <Route path={"/set-password"} component={SetPassword} />
       <Route path={"/verify"} component={VerifyCard} />
+      <Route path="/privacy-policy" component={PrivacyPolicy} />
+      <Route path="/privacy"><Redirect to="/privacy-policy" /></Route>
       <Route path="/vote/:token" component={CouncilVote} />
       {/* SSO Callback from WordPress */}
       <Route path={"/sso/callback"} component={SSOCallback} />

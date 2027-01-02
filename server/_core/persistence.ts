@@ -9,6 +9,7 @@ import { childLogger } from "./logger";
 // Every module that keeps its records through snapshotStore must be registered
 // before loadSnapshotStores() runs.
 import "../services/errorLogService";
+import "../services/consentService";
 import "../services/helpdeskService";
 import "../services/feedbackService";
 import "../services/assetsService";

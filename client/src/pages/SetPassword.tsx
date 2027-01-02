@@ -1,5 +1,6 @@
 import { trpc } from "@/lib/trpc";
 import { MSAPLogo } from "@/components/MSAPLogo";
+import { AccountConsents } from "@/components/Consents";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -75,6 +76,8 @@ export default function SetPassword() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const [privacy, setPrivacy] = useState(false);
+  const [newsletter, setNewsletter] = useState(false);
 
   const tokenInfo = trpc.auth.setupTokenInfo.useQuery(
     { token },
@@ -107,7 +110,11 @@ export default function SetPassword() {
       setError("Passwords do not match.");
       return;
     }
-    setup.mutate({ token, password });
+    if (tokenInfo.data?.valid && tokenInfo.data.askConsent && !privacy) {
+      setError("Please agree to the Privacy Policy to open your account.");
+      return;
+    }
+    setup.mutate({ token, password, consent: privacy ? { privacy, newsletter } : undefined });
   };
 
   // --- Success screen -------------------------------------------------------
@@ -162,7 +169,7 @@ export default function SetPassword() {
     );
   }
 
-  const { name, membershipId, expiresAt } = tokenInfo.data;
+  const { name, membershipId, expiresAt, askConsent } = tokenInfo.data;
 
   // --- Password form ---------------------------------------------------------
   return (
@@ -252,6 +259,8 @@ export default function SetPassword() {
                 className="h-12"
               />
             </div>
+
+            {askConsent && <AccountConsents privacy={privacy} newsletter={newsletter} onPrivacy={setPrivacy} onNewsletter={setNewsletter} />}
 
             <Button
               type="submit"

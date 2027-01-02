@@ -8,6 +8,7 @@
  * admin approval creates the member account directly.
  */
 
+import { applicationNumber } from "@shared/consents";
 import { childLogger } from "../_core/logger";
 
 const log = childLogger("MembershipLocal");
@@ -176,7 +177,7 @@ export async function submitMembershipApplication(
  */
 async function submitMembershipApplicationLocal(
   application: MembershipApplication
-): Promise<AppsScriptResponse<{ applicationRef?: string }>> {
+): Promise<AppsScriptResponse<{ applicationRef?: string; applicationId?: string }>> {
   // Import here to avoid circular dependencies at module load
   const { getPoolDirect } = await import("../db");
   const pool = getPoolDirect();
@@ -271,7 +272,7 @@ async function submitMembershipApplicationLocal(
       }
 
       // Insert the application
-      await conn.query(
+      const [inserted] = await conn.query(
         `INSERT INTO membership_applications
           (email, fullName, personalEmail, contactNumber, age, dateOfBirth,
            cnic, gender, cityOfResidence, address, reasonForJoining,
@@ -328,7 +329,7 @@ async function submitMembershipApplicationLocal(
       return {
         ok: true,
         message: "Application submitted successfully. It will be reviewed by an administrator.",
-        data: { applicationRef: `LOCAL-${Date.now()}` },
+        data: { applicationRef: applicationNumber((inserted as { insertId: number }).insertId, new Date()), applicationId: String((inserted as { insertId: number }).insertId) },
       };
     } finally {
       conn.release();

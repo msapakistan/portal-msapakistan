@@ -1,3 +1,4 @@
+import { PrivacyFooterLink } from "@/components/Consents";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { MSAPLogo } from "@/components/MSAPLogo";
@@ -213,7 +214,7 @@ export default function Home() {
 
       {/* Footer */}
       <footer className="border-t border-[#D9E4E1] py-6 text-center text-xs text-[#66788D]">
-        © {new Date().getFullYear()} Medical Students' Association of Pakistan. All rights reserved.
+        © {new Date().getFullYear()} Medical Students' Association of Pakistan. All rights reserved. · <PrivacyFooterLink />
       </footer>
     </div>
   );

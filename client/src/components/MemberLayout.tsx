@@ -1,3 +1,4 @@
+import { PolicyNotice } from "@/components/Consents";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { isOfficialRole } from "@/_core/access";
@@ -356,7 +357,7 @@ function MemberLayoutContent({ children, setSidebarWidth }: MemberLayoutContentP
               <p className="mt-2 text-sm text-[#66788D]">{blockedReason}</p>
               <a href="/dashboard" className="mt-4 inline-block text-sm font-semibold text-[#138A73] hover:underline">Back to your dashboard</a>
             </div>
-          ) : <Suspense fallback={<PageLoading />}>{children}</Suspense>}
+          ) : <>{user?.role === "user" && <PolicyNotice />}<Suspense fallback={<PageLoading />}>{children}</Suspense></>}
         </main>
       </SidebarInset>
     </>

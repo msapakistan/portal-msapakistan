@@ -1,7 +1,7 @@
 /** Every official page once: the side menu and the home page both read this list. Grouped by the work, everyday tasks first. */
 import {
   Accessibility, Award, BarChart3, BookOpen, Bell, Briefcase, Bug, Building, Building2, Calendar, ClipboardCheck, ClipboardList, Cloud, Contact, DollarSign, FilePlus2, FileText, FileTextIcon, Flag, Gavel, GitBranch,
-  GraduationCap, HandCoins, Handshake, IdCard, Languages, Layout, LayoutDashboard, LifeBuoy, Lock, Megaphone, MessageSquare, Package, Plane, Rocket, Scale, ScrollText, Server, Settings, Shield, ShieldCheck, Smartphone,
+  GraduationCap, HandCoins, Handshake, IdCard, Languages, Layout, LayoutDashboard, LifeBuoy, Lock, MailCheck, Megaphone, MessageSquare, Package, Plane, Rocket, Scale, ScrollText, Server, Settings, Shield, ShieldCheck, Smartphone,
   Table2, ToggleRight, UserCog, UserMinus, UserPlus, Users, Vote, type LucideIcon,
 } from "lucide-react";
 import { canAccessModule } from "@/_core/access";
@@ -44,6 +44,7 @@ export const OFFICIAL_MENU: MenuGroup[] = [
       { module: "members", label: "All Members", description: "Find, open and edit every member, choose test members and send notices", path: "/admin/members", icon: Contact },
       { module: null, label: "Our Members", description: "Your council's members, their records, cards, letters and certificates", path: "/admin/council-members", icon: Contact, show: isCouncilBoard },
       { module: "members", label: "Membership Applications", description: "Review and approve people applying to join", path: "/admin/membership-applications", icon: Users },
+      { module: "members", label: "Consents and Newsletter", description: "Who agreed to the Privacy Policy, and the newsletter list", path: "/admin/consent", icon: MailCheck },
       { module: null, label: "Public Membership Form", description: "See the form people fill in to join, step by step", path: "/join?preview=1", icon: FileTextIcon },
       { module: "cards", label: "Card Queue", description: "Approve member signatures and card re-issues", path: "/admin/cards", icon: IdCard },
       { module: null, label: "Membership Letter", description: "Officials, signatures, text and design of each term's letter", path: "/admin/letter", icon: FileText, show: canEditLetter },
@@ -146,7 +147,6 @@ export const OFFICIAL_MENU: MenuGroup[] = [
       { module: "config", label: "Ops & DevOps", path: "/admin/ops", icon: Server },
       { module: "config", label: "Institutions", path: "/admin/institutions", icon: Building2 },
       { module: "config", label: "Privacy", path: "/admin/privacy", icon: Lock },
-      { module: "config", label: "Consent", path: "/admin/consent", icon: Handshake },
       { module: "config", label: "MFA", path: "/admin/mfa", icon: Smartphone },
       { module: "config", label: "Impersonation", path: "/admin/impersonation", icon: UserCog },
       { module: "config", label: "Accessibility", path: "/admin/accessibility", icon: Accessibility },

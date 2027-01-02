@@ -1,8 +1,11 @@
 import { Link } from "wouter";
-import { CheckCircle2, Mail, ShieldCheck } from "lucide-react";
+import { CheckCircle2, Download, Mail, ShieldCheck } from "lucide-react";
+import { pdfBytes, readApplicationCopy } from "@/lib/applicationCopy";
+import { download } from "@/lib/letterFiles";
 
 export default function MembershipSubmitted() {
   const recruitmentApplication = new URLSearchParams(window.location.search).get("type") === "recruitment";
+  const copy = readApplicationCopy();
   return (
     <main className="msap-page min-h-screen px-4 py-16">
       <div className="mx-auto max-w-xl text-center">
@@ -19,6 +22,18 @@ export default function MembershipSubmitted() {
           Your application has been sent to the MSAP membership workflow. The VPM will review your information
           {recruitmentApplication ? " and recruitment materials" : " and payment documents"}.
         </p>
+        {copy?.number && <p className="mt-4 text-sm text-[#5D7086]">Application number: <strong className="text-[#1B355E]">{copy.number}</strong></p>}
+        {copy?.pdf && (
+          <div className="mt-6 rounded-2xl border border-[#A8D8CD] bg-[#E7F4F0] p-5">
+            <p className="font-semibold text-[#1B355E]">Keep a copy of your form</p>
+            <p className="mt-1 text-sm leading-6 text-[#42566E]">
+              {copy.emailed ? <>We also emailed a copy to <strong>{copy.email}</strong>. Check your spam folder if you don't see it.</> : "Download it now. It is not available here after you close this page."}
+            </p>
+            <button type="button" onClick={() => download(pdfBytes(copy.pdf!), "application/pdf", `${copy.number}.pdf`)} className="msap-primary-action mt-4 inline-flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold text-white">
+              <Download size={17} aria-hidden /> Download my form (PDF)
+            </button>
+          </div>
+        )}
         <div className="mt-8 space-y-3 text-left">
           <div className="msap-card flex gap-3 p-4">
             <ShieldCheck className="mt-0.5 shrink-0 text-[#106E5B]" size={19} />

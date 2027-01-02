@@ -43,7 +43,6 @@ export const SUPER_ADMIN_ONLY_PATHS = new Set([
   "/admin/errors",
   "/admin/institutions",
   "/admin/privacy",
-  "/admin/consent",
   "/admin/mfa",
   "/admin/impersonation",
   "/admin/accessibility",

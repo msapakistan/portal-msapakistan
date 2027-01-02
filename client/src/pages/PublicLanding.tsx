@@ -375,7 +375,7 @@ export default function PublicLanding() {
           <div className="mt-10 flex flex-col items-center justify-between gap-4 border-t border-[#D9E4E1] pt-8 sm:flex-row">
             <p className="text-xs text-[#8A9BAE]">© {new Date().getFullYear()} MSA Portal. All rights reserved.</p>
             <div className="flex gap-6">
-              <a href="#" className="text-xs text-[#8A9BAE] hover:text-[#106E5B]">Privacy</a>
+              <a href="/privacy-policy" className="text-xs text-[#8A9BAE] hover:text-[#106E5B]">Privacy</a>
               <a href="#" className="text-xs text-[#8A9BAE] hover:text-[#106E5B]">Terms</a>
               <a href="#" className="text-xs text-[#8A9BAE] hover:text-[#106E5B]">Cookies</a>
             </div>

@@ -31,6 +31,11 @@ import {
   WalletCards,
 } from "lucide-react";
 import { toast } from "sonner";
+import { ageOn, ADULT, noConsents, REQUIRED_CONSENTS, type ConsentAnswers } from "@shared/consents";
+import { agreementPoints, conductSections } from "@shared/membershipAgreement";
+import { ApplicationConsents } from "@/components/Consents";
+import { keepApplicationCopy } from "@/lib/applicationCopy";
+import { shrinkImage } from "@/lib/letterFiles";
 
 type UploadValue = { fileName: string; mimeType: string; base64: string };
 type PdfUploadValue = { fileName: string; mimeType: "application/pdf"; base64: string };
@@ -76,6 +81,9 @@ type FormState = {
   incompleteAcknowledgement: boolean;
   termsAccepted: boolean;
   introductionAcknowledged: boolean;
+  consents: ConsentAnswers;
+  guardianName: string;
+  guardianContact: string;
 };
 
 const initialState: FormState = {
@@ -112,6 +120,9 @@ const initialState: FormState = {
   incompleteAcknowledgement: false,
   termsAccepted: false,
   introductionAcknowledged: false,
+  consents: noConsents(),
+  guardianName: "",
+  guardianContact: "",
 };
 
 const steps = [
@@ -273,76 +284,6 @@ const collegeOptions = [
   "Other",
 ];
 
-const agreementPoints = [
-  "I am a student of a WHO and PMDC-recognized medical school/university or an HEC-recognized university.",
-  "I am an undergraduate/postgraduate student pursuing a medical or paramedical degree, including MBBS, BDS, DPT, BSN, DPharm, MLT, or other postgraduate degrees, in an educational institution recognized by the Higher Education Commission of Pakistan, or I am completing one of these degrees while on an approved academic leave.",
-  "I have attached proof of the Membership Fee payable to MSA-Pakistan. The submitted membership fee is non-refundable.",
-  "MSA-Pakistan will not be responsible for any personal or political activities of the member.",
-  "My form will not be processed until the Membership Fee is verified.",
-  "The MSA-Pakistan Executive Board reserves the right to cancel the membership.",
-  "If I am found involved in any activity against the organization, country of origin, host country for external opportunities, or host college/university, my membership will be cancelled and MSA-Pakistan will not be responsible for any losses incurred.",
-  "I have never been implicated in activity that would result in my expulsion from medical school on behavioral grounds.",
-  "I will abide by the rules and regulations laid down by the MSA-Pakistan Executive Board regarding issues pertaining to the functioning of the organization.",
-  "I agree that MSA-Pakistan are non-political, non-religious, and non-ethnic organizations.",
-  "I agree to abide by the Constitutional Bylaws of MSA-Pakistan.",
-];
-
-const conductSections = [
-  {
-    title: "1. I acknowledge the principles of MSA-Pakistan",
-    items: [
-      "I will respect MSA-Pakistan’s Constitution, Bylaws, regulations, policies, the Code of Conduct, and any agreements I undertake, adhering to their respective accountability mechanisms.",
-      "I will avoid actions that may harm the reputation of MSA-Pakistan, the hosting LC of any MSA-Pakistan activity, other participating organizations, or medical students.",
-    ],
-  },
-  {
-    title: "2. I will demonstrate mindfulness, respect, & tolerance",
-    items: [
-      "I will exhibit respect for diverse individuals, cultures, values, and perspectives.",
-      "I will treat everyone impartially, irrespective of gender, age, ethnic or national origin, nationality, language, religion, belief, opinion, physical attributes, state of health, sexual orientation, or other personal factors.",
-      "I will be conscious of my thoughts, words, and actions to prevent contributing to social exclusion and inequality.",
-      "I will oppose the promotion of hatred, hate speech, and violence.",
-      "I will refrain from actions intended to shame, humiliate, belittle, or degrade fellow members and non-member individuals.",
-    ],
-  },
-  {
-    title: "3. I will engage actively & meaningfully",
-    items: [
-      "I will be considerate of time and refrain from causing distractions or interruptions during ongoing activities.",
-      "I will ensure that communication with others is a reciprocal process involving both speaking up and actively listening to allow exchange of thoughts and views.",
-      "I will promote interaction that is supportive and encouraging, grounded in mutual assistance.",
-      "I will welcome new ideas, knowledge, and feedback, and continuously assess my own approaches to thinking and working.",
-      "I will contribute by sharing my knowledge and skills with others.",
-    ],
-  },
-  {
-    title: "4. I will conduct myself openly & responsibly",
-    items: [
-      "I will abstain from engaging in illegal, unethical, or human-rights-compromising activities.",
-      "I will commit to prioritizing the safety and health of myself and all participants in MSA-Pakistan activities, avoiding actions that may undermine them.",
-    ],
-  },
-  {
-    title: "5. I will respect people, privacy, property, and the environment",
-    items: [
-      "I will strive to adopt environmentally friendly practices to minimize negative environmental impact.",
-      "I will refrain from smoking or alcohol consumption where and when prohibited.",
-      "I will respect the privacy of individuals involved in MSA-Pakistan activities and handle information obtained through activities with care.",
-      "I will contribute to maintaining the organization and cleanliness of facilities and areas where MSA-Pakistan activities occur.",
-      "I will respect public and private property, including property belonging to meeting facilities, and refrain from damaging or removing it.",
-      "I will respect the instructions of the Organizing Committee, Team of Officials, hotel staff, or other authorities.",
-    ],
-  },
-  {
-    title: "6. I will report wrongdoing",
-    items: [
-      "Every member of MSA-Pakistan has the right and obligation to report instances of wrongdoing, and there must be no negative consequences for the reporting party.",
-      "If I witness misconduct, I will make an effort to inform the Code of Conduct Committee, which will handle the notification appropriately.",
-      "I acknowledge that failure to comply with this Code of Conduct may result in disciplinary action as outlined in the Code of Conduct Framework.",
-    ],
-  },
-];
-
 function normalizeCnic(value: string) {
   const digits = value.replace(/\D/g, "").slice(0, 13);
   if (digits.length <= 5) return digits;
@@ -393,7 +334,9 @@ async function readProfilePhoto(file: File): Promise<UploadValue> {
   if (file.size > 2 * 1024 * 1024) {
     throw new Error("Please keep your profile picture under 2 MB.");
   }
-  return readUpload(file);
+  // JPEG prints in every document the portal makes; WebP does not.
+  const jpeg = await shrinkImage(file, 1200, "image/jpeg");
+  return { fileName: file.name.replace(/\.\w+$/, "") + ".jpg", mimeType: "image/jpeg", base64: jpeg.split(",")[1] };
 }
 
 function SectionHeading({ eyebrow, title, description }: { eyebrow: string; title: string; description: string }) {
@@ -515,6 +458,9 @@ export default function MembershipForm() {
   const [draftFound, setDraftFound] = useState(false);
   const submit = trpc.membershipForm.submit.useMutation();
 
+  const age = ageOn(form.dateOfBirth);
+  const minor = age !== null && age < ADULT;
+
   const completion = Math.round(((step + 1) / steps.length) * 100);
 
   useEffect(() => {
@@ -535,7 +481,8 @@ export default function MembershipForm() {
 
   useEffect(() => {
     if (preview) return;
-    const { feeReceipt, cnicCopy, profilePhoto, cv, ...draft } = form;
+    // Consents are given fresh each time, so they are not part of the draft.
+    const { feeReceipt, cnicCopy, profilePhoto, cv, consents, termsAccepted, ...draft } = form;
     localStorage.setItem(draftKey, JSON.stringify(draft));
   }, [draftKey, form, preview]);
 
@@ -595,6 +542,15 @@ export default function MembershipForm() {
 
   const handleSubmit = async () => {
     if (preview) return;
+    const missing = REQUIRED_CONSENTS.find((c) => !form.consents[c.key]);
+    if (missing) {
+      toast.error(`Please agree to "${missing.title}" to send your application.`);
+      return;
+    }
+    if (minor && (form.guardianName.trim().length < 3 || form.guardianContact.trim().length < 5)) {
+      toast.error("Please give the name and contact of your parent or guardian.");
+      return;
+    }
     if (!validateStep() || !form.termsAccepted) {
       toast.error("Please confirm the final declaration before submitting.");
       return;
@@ -644,6 +600,8 @@ export default function MembershipForm() {
         profilePhoto,
         feeReceipt,
         cnicCopy,
+        consents: { ...form.consents, privacy: true, documents: true, sharing: true, messages: true },
+        guardian: minor ? { name: form.guardianName, contact: form.guardianContact } : undefined,
         termsAccepted: true,
         undertakingAccepted: true,
         introductionAcknowledged: true,
@@ -655,16 +613,7 @@ export default function MembershipForm() {
         graduationDate: form.graduationDate || undefined,
       });
 
-      const downloadRecord = {
-        ...form,
-        age: Number(form.age),
-        applicationRef: result.applicationRef || "",
-        submittedAt: new Date().toISOString(),
-        feeReceipt: form.feeReceipt ? { fileName: form.feeReceipt.fileName } : undefined,
-        cnicCopy: form.cnicCopy ? { fileName: form.cnicCopy.fileName } : undefined,
-        cv: form.cv ? { fileName: form.cv.fileName } : undefined,
-      };
-      sessionStorage.setItem("msap-membership-submission-v1", JSON.stringify(downloadRecord));
+      keepApplicationCopy({ number: result.applicationRef ?? "", email: form.email, emailed: result.copy.emailed, pdf: result.copy.pdf });
       localStorage.removeItem(draftKey);
       navigate(recruitmentMode ? "/membership/submitted?type=recruitment" : "/membership/submitted");
     } catch (error) {
@@ -794,7 +743,7 @@ export default function MembershipForm() {
                 <div className="msap-payment-card rounded-2xl border p-5 sm:p-6"><p className="msap-section-title font-extrabold">Payment information</p><p className="mt-2 text-sm leading-6 text-[#334B61]">Transfer the membership fee to the account below and attach your payment screenshot/receipt with the application.</p><div className="mt-4 grid gap-3 text-sm sm:grid-cols-3"><div><p className="text-xs font-semibold uppercase text-[#42566E]">Account name</p><p className="msap-bank-value mt-1 font-bold">SHAYAN GUL</p></div><div><p className="text-xs font-semibold uppercase text-[#42566E]">Bank</p><p className="msap-bank-value mt-1 font-bold">Meezan Bank</p></div><div><p className="text-xs font-semibold uppercase text-[#42566E]">Account / IBAN</p><p className="msap-bank-value mt-1 break-all font-bold tracking-wide">PK62MEZNO012010113260312</p></div></div><p className="mt-4 text-xs leading-5 text-[#52657E]">The original form also asks applicants to send their fee receipt by email with their name, contact number, email ID and institute/LC information, copying the relevant MSAP contacts. The portal will later automate this communication so applicants do not have to repeat the process manually.</p></div>
                 <details className="group rounded-2xl border border-[#D9E4E1] bg-white" open><summary className="flex cursor-pointer list-none items-center justify-between p-5 font-semibold text-[#1B355E]"><span>Membership agreement — please read before proceeding</span><ChevronDown className="transition group-open:rotate-180" size={18} /></summary><div className="border-t border-[#E7EFEC] p-5"><ol className="space-y-4 text-sm leading-6 text-[#52657E]">{agreementPoints.map((point, index) => <li key={point} className="flex gap-3"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#E9F0EE] text-xs font-bold text-[#52657E]">{index + 1}</span><span>{point}</span></li>)}</ol></div></details>
                 <label className="flex items-start gap-3 rounded-2xl border border-[#D9E4E1] bg-[#F6F9F8] p-5"><Checkbox checked={form.introductionAcknowledged} onCheckedChange={(value) => set("introductionAcknowledged", value === true)} /><span className="text-sm leading-6 text-[#334B61]">I have read and understood the membership information, fee requirements, eligibility conditions and agreement above. <span className="msap-required">*</span></span></label>
-                <div className="msap-info-card flex items-start gap-3 rounded-2xl border p-5 text-sm leading-6 text-[#1B355E]"><Info size={18} className="mt-0.5 shrink-0" /><p>You will receive a copy of your submitted response by email. For membership queries, the official form directs applicants to contact the MSAP President.</p></div>
+                <div className="msap-info-card flex items-start gap-3 rounded-2xl border p-5 text-sm leading-6 text-[#1B355E]"><Info size={18} className="mt-0.5 shrink-0" /><p>After you submit, you can download a PDF copy of your form for your records. For membership queries, the official form directs applicants to contact the MSAP President.</p></div>
               </div>
             )}
 
@@ -940,6 +889,7 @@ export default function MembershipForm() {
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{[["Full name", form.fullName], ["Email", form.email], ["Contact number", form.contactNumber], ["CNIC", form.cnic], ["Date of birth", form.dateOfBirth], ["Expected final result", form.graduationDate], ["Gender", form.gender], ["City", form.cityOfResidence], ["Course level", form.courseLevel], ["Course", form.courseOfStudy === "Other" ? form.otherCourse : form.courseOfStudy], ["Year", form.yearOfStudy], ["Institute", form.institute === "Other" ? form.otherInstitute : form.institute], ["Roll number", form.collegeRollNumber], ["Payer", form.paymentAccountName], ["Discovery", form.discoverySources.join(", ")]].map(([label, value]) => <div key={label} className="rounded-2xl border border-[#D9E4E1] p-4"><p className="text-xs font-bold uppercase tracking-wider text-[#66788D]">{label}</p><p className="mt-1 break-words text-sm font-semibold text-[#1B355E]">{value || "—"}</p></div>)}</div>
                 <div className="rounded-2xl border border-[#D9E4E1] bg-[#F6F9F8] p-5"><p className="font-semibold text-[#1B355E]">Documents</p><div className="mt-3 grid gap-3 sm:grid-cols-2"><div className="flex items-center gap-2 text-sm text-[#334B61]"><CheckCircle2 size={17} className="text-[#106E5B]" /> {form.cnicCopy?.fileName || "CNIC not uploaded"}</div><div className="flex items-center gap-2 text-sm text-[#334B61]"><CheckCircle2 size={17} className="text-[#106E5B]" /> {form.feeReceipt?.fileName || "Fee receipt not uploaded"}</div></div></div>
                 <div className="rounded-3xl border border-[#A8D8CD] bg-[#E7F4F0]/70 p-6"><p className="font-semibold text-[#1B355E]">What happens after submission?</p><ol className="mt-3 space-y-2 text-sm leading-6 text-[#334B61]"><li>1. Your application and supporting documents are submitted for verification.</li><li>2. The existing MSAP approval workflow handles review and approval.</li><li>3. After approval, your MSAP membership ID and membership letter can be generated.</li><li>4. Your approved email will later be used for portal password setup.</li></ol></div>
+                <ApplicationConsents answers={form.consents} onChange={(consents) => set("consents", consents)} minor={minor} guardianName={form.guardianName} guardianContact={form.guardianContact} onGuardian={set} />
                 <label className="flex items-start gap-3 rounded-2xl border border-[#D9E4E1] p-5"><Checkbox checked={form.termsAccepted} onCheckedChange={(value) => set("termsAccepted", value === true)} /><span className="text-sm leading-6 text-[#334B61]">I confirm that the information provided is accurate and complete. I have read and accepted the MSAP membership agreement and Code of Conduct, and I understand that membership is subject to verification and approval. <span className="msap-required">*</span></span></label>
               </div>
             )}

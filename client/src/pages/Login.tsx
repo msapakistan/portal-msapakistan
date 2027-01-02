@@ -1,3 +1,4 @@
+import { PrivacyFooterLink } from "@/components/Consents";
 import { trpc } from "@/lib/trpc";
 import { MSAPLogo } from "@/components/MSAPLogo";
 import { Button } from "@/components/ui/button";
@@ -409,7 +410,7 @@ export default function Login() {
         )}
 
         <p className="mt-6 text-center text-xs text-[#66788D]">
-          Medical Students' Association of Pakistan · Official Portal
+          Medical Students' Association of Pakistan · Official Portal · <PrivacyFooterLink />
         </p>
       </div>
     </div>

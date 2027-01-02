@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, ExternalLink, Loader2, Search, UserRound, XCircle } from "lucide-react";
+import { CheckCircle2, ExternalLink, FileText, Loader2, Mail, Search, UserRound, XCircle } from "lucide-react";
 import { MEMBERSHIP_ID_EXAMPLE } from "@shared/localCouncils";
+import { openDataUrl } from "@/lib/letterFiles";
 import { trpc } from "@/lib/trpc";
 import { Link } from "wouter";
 import { Badge } from "@/components/ui/badge";
@@ -37,6 +38,14 @@ export default function AdminMembershipApplications() {
       await utils.admin.membershipApplications.list.invalidate();
     },
     onError: (error) => toast.error(error.message),
+  });
+
+  const [asking, setAsking] = useState<number | null>(null);
+  const openPdf = (applicationId: number) => openDataUrl(async () => (await utils.admin.membershipApplications.pdf.fetch({ applicationId }, { staleTime: 0 })).dataUrl).catch((e: Error) => toast.error(e.message));
+  const emailCopy = trpc.admin.membershipApplications.emailCopy.useMutation({
+    onSuccess: ({ to }) => toast.success(`The form was emailed to ${to}.`),
+    onError: (error) => toast.error(error.message),
+    onSettled: () => setAsking(null),
   });
 
   const submitApproval = (event: FormEvent<HTMLFormElement>, applicationId: number) => {
@@ -158,6 +167,12 @@ export default function AdminMembershipApplications() {
                   </div>
                 )}
 
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={() => void openPdf(application.id)}><FileText className="mr-2 h-4 w-4" aria-hidden />Application form (PDF)</Button>
+                  {asking === application.id ? (
+                    <><Button type="button" size="sm" className="bg-[#106E5B] text-white" disabled={emailCopy.isPending} onClick={() => emailCopy.mutate({ applicationId: application.id })}>{emailCopy.isPending ? "Sending…" : `Send to ${application.email}`}</Button><Button type="button" variant="ghost" size="sm" disabled={emailCopy.isPending} onClick={() => setAsking(null)}>Cancel</Button></>
+                  ) : <Button type="button" variant="outline" size="sm" onClick={() => setAsking(application.id)}><Mail className="mr-2 h-4 w-4" aria-hidden />Email the applicant a copy</Button>}
+                </div>
                 <div className="flex flex-wrap gap-3 text-sm">
                   {application.cvUrl && <a className="inline-flex items-center gap-1 font-semibold text-[#106E5B] underline" href={application.cvUrl} target="_blank" rel="noreferrer">CV <ExternalLink size={14} /></a>}
                   {application.profilePhotoUrl && <a className="inline-flex items-center gap-1 font-semibold text-[#106E5B] underline" href={application.profilePhotoUrl} target="_blank" rel="noreferrer">Profile photo <ExternalLink size={14} /></a>}

@@ -325,6 +325,37 @@ export async function sendOfficialMail(m: OfficialMail): Promise<{ sent: true; f
   }
 }
 
+/** Sends an applicant the copy of their form. Kept in the email list, without the file, so that it counts towards the daily limit. */
+export async function sendApplicationCopy(m: { to: string; name: string; number: string; file: Buffer }): Promise<boolean> {
+  await getEmailDefaults();
+  const transport = await getTransport();
+  if (!transport) return false;
+  const { from, fromName } = getSmtpConfig(), subject = `Your MSA-Pakistan membership application ${m.number}`;
+  const html = await wrapEmail("Membership application", `
+    <p>Dear ${escapeHtml(m.name)},</p>
+    <p>We have received your application. A copy of the form is attached for your records. To protect you, part of your CNIC number is hidden in it.</p>
+    <p><strong>Application number:</strong> ${escapeHtml(m.number)}</p>
+    <p>The membership office will check your information and payment. You will hear from us when a decision is made.</p>
+    <p>If you did not send this application, please reply to this email.</p>`);
+  let sent = false;
+  try {
+    // The applicant is waiting for the answer, so a silent mail server must not hold the page.
+    await Promise.race([
+      transport.sendMail({ from: `"${fromName}" <${from}>`, to: m.to, subject, html, attachments: [{ filename: `${m.number}.pdf`, content: m.file, contentType: "application/pdf" }] }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("The mail server did not answer in time")), 20_000).unref()),
+    ]);
+    sent = true;
+  } catch (e) {
+    log.error({ err: sanitizeEmailError(e) }, "Copy of an application could not be emailed");
+  }
+  try {
+    await getDb()?.insert(emailQueue).values({ recipientEmail: m.to, subject, emailType: "APPLICATION_COPY", htmlBody: html, status: sent ? "Sent" : "Permanent Failure", ...(sent && { sentAt: new Date() }) });
+  } catch (e) {
+    log.warn({ err: sanitizeEmailError(e) }, "Sent email could not be listed");
+  }
+  return sent;
+}
+
 // ============================================================================
 // Test email
 // ============================================================================

@@ -1,6 +1,11 @@
 import { hasFullAccess } from "@shared/officialPositions";
 import { checkRateLimit, resetRateLimit } from "./_core/rateLimit";
 import { childLogger } from "./_core/logger";
+import { adminConsentRouter, myConsentRouter } from "./consentRouter";
+import { consentInput } from "@shared/consents";
+import { consentsOf, recordConsent } from "./services/consentService";
+import { isMinor } from "./services/applicationPdf";
+import { applicantsCopy, copyFromRecord, emailCopy } from "./services/applicationCopy";
 import { memberInvitesRouter } from "./memberInvitesRouter";
 import { adminLetterRouter } from "./letterDesignRouter";
 import { adminMemberDirectoryRouter, memberOfficeNoticesRouter } from "./memberDirectoryRouter";
@@ -277,6 +282,7 @@ export const appRouter = router({
         z.object({
           token: z.string().min(1).max(512),
           password: z.string().min(1).max(1024),
+          consent: z.object({ privacy: z.literal(true), newsletter: z.boolean() }).optional(),
         })
       )
       .mutation(async ({ ctx, input }) => {
@@ -300,6 +306,12 @@ export const appRouter = router({
           });
         }
 
+        // Members agree to the Privacy Policy before the account opens, unless they did when they applied.
+        const agreed = (user.role ?? "user") !== "user" || consentsOf(user).agreedAt !== null;
+        if (!agreed && !input.consent) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Please agree to the Privacy Policy to open your account." });
+        }
+
         // Invalidate the token and store only the hash of the new password.
         const passwordHash = await hashPassword(input.password);
         const updated = memberAccounts.completePasswordSetup(
@@ -312,6 +324,8 @@ export const appRouter = router({
             message: "Could not complete password setup. Please try again.",
           });
         }
+
+        if (!agreed && input.consent) recordConsent({ from: "account", applicationId: null, userId: user.id, name: user.name || user.email || "Member", email: user.email ?? "", answers: input.consent });
 
         const sessionToken = await sdk.createSessionToken(updated.openId, {
           name: updated.name || updated.email || "",
@@ -428,6 +442,7 @@ export const appRouter = router({
           name: user.name || "",
           membershipId: user.membershipId || "",
           expiresAt: user.setupTokenExpiresAt,
+          askConsent: (user.role ?? "user") === "user" && consentsOf(user).agreedAt === null,
         };
       }),
 
@@ -595,6 +610,7 @@ export const appRouter = router({
 
   // ============ MEMBER ROUTES ============
   member: router({
+    consent: myConsentRouter,
     helpdesk: memberHelpdeskRouter,
     feedback: memberFeedbackRouter,
     notices: memberNoticesRouter,
@@ -999,6 +1015,8 @@ export const appRouter = router({
           undertakingAccepted: z.literal(true),
           introductionAcknowledged: z.literal(true),
           incompleteAcknowledgement: z.literal(true),
+          consents: consentInput,
+          guardian: z.object({ name: z.string().trim().min(3).max(150), contact: z.string().trim().min(5).max(100) }).optional(),
           graduationDate: z.string().optional(),
           cnicCopy: z.object({
             fileName: z.string().max(180),
@@ -1023,6 +1041,10 @@ export const appRouter = router({
       .mutation(async ({ input }) => {
         if (!getInvitationSettings().applicationsOpen) {
           throw new TRPCError({ code: "FORBIDDEN", message: "Membership applications are closed at the moment." });
+        }
+        const minor = isMinor(input.dateOfBirth);
+        if (minor && !input.guardian) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "You are under 18, so please give the name and contact of the parent or guardian who agrees to your application." });
         }
         // Server-side magic-byte validation of every uploaded file (the
         // client-declared mimeType is untrusted).
@@ -1088,7 +1110,8 @@ export const appRouter = router({
           }
         }
 
-        const application = input;
+        const { consents, guardian: named, ...application } = input;
+        const guardian = minor ? named : undefined;
         const portalOnly = hasRecruitmentDetails;
         const result = await submitMembershipApplication(application, { portalOnly });
         if (!result.ok) {
@@ -1097,10 +1120,16 @@ export const appRouter = router({
             message: result.message || "An application with this information is already on file.",
           });
         }
+        // The application is safe by now, so a problem with the copy must not look like a failed application.
+        const id = Number(result.data?.applicationId) || null;
+        recordConsent({ from: "application", applicationId: id, userId: null, name: application.fullName, email: application.email, answers: consents, ...(guardian && { guardian }) });
+        const copy = await applicantsCopy({ id, number: result.data?.applicationRef || "MSAP application", application, consents, guardian });
         return {
           success: true,
           applicationRef: result.data?.applicationRef,
           message: result.message || "Application submitted successfully.",
+          /** The applicant's copy of the form (base64 PDF), and whether it was emailed. */
+          copy,
         };
       }),
   }),
@@ -1565,6 +1594,23 @@ export const appRouter = router({
         .query(async ({ input }) => {
           return db.getMembershipApplication(input.applicationId);
         }),
+
+      /** The form as a PDF, like the applicant's own copy. */
+      pdf: officialModuleProcedure("members").input(z.object({ applicationId: z.number().int().positive() })).query(async ({ input }) => {
+        const copy = await copyFromRecord(input.applicationId);
+        if (!copy) throw new TRPCError({ code: "NOT_FOUND", message: "Application not found." });
+        return { number: copy.number, dataUrl: `data:application/pdf;base64,${(await copy.render()).toString("base64")}` };
+      }),
+
+      /** Sends the applicant their copy, also in the test phase, because an official asks for it. */
+      emailCopy: officialModuleProcedure("members").input(z.object({ applicationId: z.number().int().positive() })).mutation(async ({ ctx, input }) => {
+        const copy = await copyFromRecord(input.applicationId);
+        if (!copy) throw new TRPCError({ code: "NOT_FOUND", message: "Application not found." });
+        const problem = await emailCopy(input.applicationId, copy);
+        if (problem) throw new TRPCError({ code: "BAD_REQUEST", message: problem });
+        void logAuditForUser(ctx.user!, "membership.application_copy_emailed", { category: "membership", entityType: "membership_application", entityId: input.applicationId });
+        return { to: copy.to };
+      }),
 
       /**
        * Approve a membership application. Creates the member account,
@@ -2522,10 +2568,7 @@ export const appRouter = router({
     }),
 
     // ── Consent (§20) ─────────────────────────────────────────────────
-    consent: router({
-      stats: officialModuleProcedure("config").query(async () => ({ total: 0, granted: 0, declined: 0, pending: 0 })),
-      list: officialModuleProcedure("config").input(z.object({ search: z.string().optional(), limit: z.number().optional() }).optional()).query(async () => []),
-    }),
+    consent: adminConsentRouter,
 
     // ── i18n (§140) ──────────────────────────────────────────────────
     i18n: router({

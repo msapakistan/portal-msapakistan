@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { User, Lock, Bell, Shield, LogOut, Save, Edit2, Loader2 } from "lucide-react";
 import ProfilePhoto from "@/components/ProfilePhoto";
 import { toast } from "sonner";
+import { ConsentSettings } from "@/components/Consents";
 import { AskForChange } from "@/components/EditRequests";
 import { useLocation } from "wouter";
 
@@ -471,6 +472,7 @@ export default function Settings() {
                 </Button>
               </CardContent>
             </Card>
+            <ConsentSettings />
           </TabsContent>
         </Tabs>
       </div>
