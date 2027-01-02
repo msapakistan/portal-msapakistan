@@ -162,7 +162,7 @@ function PositionForm({ userId, council, position: p, onDone }: { userId: number
 }
 
 /** One PDF or picture under 1.5 MB, as a data URL. */
-export function FilePick({ id, file, onPick }: { id: string; file: { name: string; data: string } | null; onPick: (f: { name: string; data: string } | null) => void }) {
+export function FilePick({ id, file, onPick, maxMb = 1.5 }: { id: string; file: { name: string; data: string } | null; onPick: (f: { name: string; data: string } | null) => void; maxMb?: number }) {
   return (
     <div className="space-y-1">
       <Input id={id} type="file" accept="application/pdf,image/png,image/jpeg" className="bg-white" onChange={async (e) => {
@@ -170,7 +170,7 @@ export function FilePick({ id, file, onPick }: { id: string; file: { name: strin
         if (!picked) return onPick(null);
         try {
           const data = await readDataUrl(picked);
-          if (data.length > MAX_EVIDENCE_CHARS) throw new Error("This file is too large. Use one under 1.5 MB.");
+          if (maxMb === 1.5 ? data.length > MAX_EVIDENCE_CHARS : picked.size > maxMb * 1024 * 1024) throw new Error(`This file is too large. Use one under ${maxMb} MB.`);
           onPick({ name: picked.name.slice(-120), data });
         } catch (err) {
           e.target.value = "";
@@ -178,7 +178,7 @@ export function FilePick({ id, file, onPick }: { id: string; file: { name: strin
           toast.error((err as Error).message);
         }
       }} />
-      <p className="text-xs text-[#5D7086]">{file ? "Ready to save." : "PDF, PNG or JPEG, under 1.5 MB."}</p>
+      <p className="text-xs text-[#5D7086]">{file ? "Ready to save." : `PDF, PNG or JPEG, under ${maxMb} MB.`}</p>
     </div>
   );
 }

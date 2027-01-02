@@ -99,26 +99,26 @@ describe("college documents", () => {
   const doc = { type: "noc" as const, title: "", reference: "A-1", on: "2023-06-20", version: null, link: null };
 
   it("numbers versions, adds the date to the history and keeps files for national officials", async () => {
-    const admin = root().admin.councils;
-    await expect(admin.saveDocument({ short: A.short, id: null, document: doc, file: null })).rejects.toMatchObject({ code: "BAD_REQUEST" });
-    await expect(admin.saveDocument({ short: A.short, id: null, document: { ...doc, link: "javascript:alert(1)" }, file: null })).rejects.toMatchObject({ code: "BAD_REQUEST" });
-    await admin.saveDocument({ short: A.short, id: null, document: doc, file: PDF });
-    await admin.saveDocument({ short: A.short, id: null, document: { ...doc, on: "2024-02-21", link: "https://example.com/noc" }, file: null });
-    await admin.saveDocument({ short: A.short, id: null, document: { ...doc, type: "support", link: "https://example.com/los" }, file: null });
-    const vpf = callerOf(official("vpf")).admin.councils;
+    const admin = root().councilWork.papers;
+    await expect(admin.save({ council: A.short, id: null, document: doc, file: null })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(admin.save({ council: A.short, id: null, document: { ...doc, link: "javascript:alert(1)" }, file: null })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await admin.save({ council: A.short, id: null, document: doc, file: PDF });
+    await admin.save({ council: A.short, id: null, document: { ...doc, on: "2024-02-21", link: "https://example.com/noc" }, file: null });
+    await admin.save({ council: A.short, id: null, document: { ...doc, type: "support", link: "https://example.com/los" }, file: null });
+    const v = callerOf(official("vpf")), papers = v.councilWork.papers, vpf = v.admin.councils;
     const page = await vpf.profile({ name: A.short });
     expect(page.documents.map((d) => [d.type, d.version, d.on])).toEqual([["noc", 2, "2024-02-21"], ["support", 1, "2023-06-20"], ["noc", 1, "2023-06-20"]]);
     expect(page.profile.history.map((h) => `${h.event} ${h.on}`).sort()).toEqual(["noc 2023-06-20", "noc 2024-02-21", "support 2023-06-20"]);
     const first = page.documents[2];
-    await expect(vpf.documentFile({ short: A.short, id: first.id })).resolves.toBe(PDF.data);
-    await expect(vpf.documentFile({ short: B.short, id: first.id })).rejects.toMatchObject({ code: "NOT_FOUND" });
-    await expect(callerOf(official("lc-president", "official", LC(A))).admin.councils.documentFile({ short: A.short, id: first.id })).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(callerOf(official("admin", "admin")).admin.councils.removeDocument({ short: A.short, id: first.id })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(papers.file({ council: A.short, id: first.id })).resolves.toBe(PDF.data);
+    await expect(papers.file({ council: B.short, id: first.id })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(callerOf(official("lc-president", "official", LC(B))).councilWork.papers.file({ council: A.short, id: first.id })).rejects.toThrow("not open to you");
+    await expect(callerOf(official("admin", "admin")).councilWork.papers.remove({ council: A.short, id: first.id })).rejects.toMatchObject({ code: "FORBIDDEN" });
     // Editing without a new file keeps the old one, and renaming the council keeps its papers.
-    await admin.saveDocument({ short: A.short, id: first.id, document: { ...doc, version: 1, title: "First NOC" }, file: null });
+    await admin.save({ council: A.short, id: first.id, document: { ...doc, version: 1, title: "First NOC" }, file: null });
     councils.saveCouncil(A.institute, { ...A, institute: "Renamed Medical College" });
-    await expect(vpf.documentFile({ short: A.short, id: first.id })).resolves.toBe(PDF.data);
-    await admin.removeDocument({ short: A.short, id: first.id });
+    await expect(papers.file({ council: A.short, id: first.id })).resolves.toBe(PDF.data);
+    await admin.remove({ council: A.short, id: first.id });
     expect((await vpf.profile({ name: A.short })).documents).toHaveLength(2);
   });
 

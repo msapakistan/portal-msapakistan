@@ -3,9 +3,10 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { canStartEdit, isCouncilBoard } from "@shared/councilAccess";
 import { councilWork, conditionsOf, isWorkType, mayTick, tickInput, WORK_TYPES, type WorkFacts, type WorkType } from "@shared/councilWork";
-import { MAX_EXTRAS, mayManageToolkit, nextTerm, startsLike, TOOL_IDS, toolTerm, uploadInput, uploadType } from "@shared/councilToolkit";
+import { previewWordsInput, readWordsInput, saveWordsInput, type ToolWords } from "@shared/toolkitWords";
+import { MAX_EXTRAS, mayManageToolkit, nextTerm, startsLike, toolkitOf, toolOf, TOOL_IDS, type ToolId, toolTerm, uploadInput, uploadType } from "@shared/councilToolkit";
 import { COUNCIL_POST_IDS, termKey } from "@shared/councilPosts";
-import { COUNCIL_STATUS, isNationalOfficial } from "@shared/councilProfile";
+import { COUNCIL_DOCUMENTS, COUNCIL_STATUS, councilDocumentInput, isNationalOfficial, MAX_PAPERS } from "@shared/councilProfile";
 import { pakistanDay } from "@shared/letterTerms";
 import { inOffice } from "@shared/registry";
 import { officialProcedure, router } from "./_core/trpc";
@@ -15,11 +16,13 @@ import { nameOf, today } from "./registryRouter";
 import { councilReports, ngaDay } from "./reportRouter";
 import { currentTerm, vacancies } from "./services/councilVacancyService";
 import { tick, ticksOf } from "./services/councilWorkService";
-import { councilDocuments, councilFor, councilName, councilProfile, councilTest, listCouncils } from "./services/localCouncilService";
+import { addCouncilDocument, councilDocuments, councilFor, councilName, councilProfile, councilTest, listCouncils, removeCouncilDocument, updateCouncilDocument } from "./services/localCouncilService";
+import { deleteEvidence, paperFile, readEvidence, saveEvidence } from "./services/memberEditRequestService";
+import { sendNotice } from "./services/memberNoticeService";
 import * as accounts from "./services/memberAccountService";
 import { delegationOf } from "./services/ngaDelegationService";
-import { toolkitFile, toolkitZip } from "./services/toolkitService";
-import { addUpload, copyTerm, filesFor, findUpload, hiddenOf, removeUpload, setHidden, termsUsed, uploadsOf } from "./services/toolkitUploadService";
+import { portalWords, toolkitFile, toolkitZip, wordsFile } from "./services/toolkitService";
+import { addUpload, copyTerm, filesFor, findUpload, hiddenOf, removeUpload, savedWords, setHidden, termsUsed, uploadsOf } from "./services/toolkitUploadService";
 import type { BookRequest } from "./services/workBookService";
 
 type User = NonNullable<ReturnType<typeof accounts.findUserById>>;
@@ -48,6 +51,7 @@ function factsOf(council: Council, type: WorkType, activities: number | null): W
     delegates: delegationOf(council.institute)?.userIds.length ?? 0,
     statusSince: since(type === "coordinator" ? "established" : type), councilSince: since("established"),
     officeSince: head?.termStart ? pakistanDay(new Date(head.termStart)) : null,
+    nocOn: councilDocuments(council.institute).find((d) => d.type === "noc" && d.on)?.on ?? since("noc"),
     done: ticksOf(council.institute),
   };
 }
@@ -71,6 +75,11 @@ const manager = signedIn.use(({ ctx, next }) => {
   if (!mayManageToolkit(ctx.me)) throw fail("FORBIDDEN", "Only the Vice-President for Internal Affairs, the President and the super admin can change the toolkit.");
   return next({ ctx });
 });
+/** Words belong to a file of the same format that these kinds of council have. */
+function fits(tool: ToolId, types: WorkType[], words: ToolWords) {
+  if (toolOf(tool).format !== ("slides" in words ? "pptx" : "docx")) throw fail("BAD_REQUEST", "Only Word files and slides can be changed here.");
+  if (!types.every((t) => toolkitOf(t).includes(tool))) throw fail("BAD_REQUEST", "This file is not part of the toolkit of this kind of council.");
+}
 const kindsInput = z.array(z.enum(WORK_TYPES)).min(1).max(WORK_TYPES.length);
 const council = z.string().max(60).nullable();
 
@@ -81,13 +90,60 @@ export function workWaiting(userId: number): { count: number; late: number } {
   return { count: list.length, late: list.filter((t) => t.state === "late").length };
 }
 
+// ---- Letters and papers of the college
+const paperId = z.number().int().positive(), paperInput = z.object({ council, id: paperId });
+/** The President or Coordinator looks after the council's own uploads; the super admin after all. */
+const keepsPapers = (ctx: { me: User; own: Council | null }, c: Council) => ctx.me.role === "superadmin" || (ctx.own?.institute === c.institute && canStartEdit(ctx.me));
+function paperOf(ctx: Parameters<typeof keepsPapers>[0] & Parameters<typeof chosen>[0], input: { council: string | null; id: number | null }, change: boolean) {
+  const c = chosen(ctx, input.council), paper = c && input.id !== null ? councilDocuments(c.institute).find((d) => d.id === input.id) : undefined;
+  if (!c) throw fail("BAD_REQUEST", "Choose a council.");
+  if (change && !keepsPapers(ctx, c)) throw fail("FORBIDDEN", "Only the council's President or Coordinator adds and changes the college's papers.");
+  if (input.id !== null && !paper) throw fail("NOT_FOUND", "This document has been removed. Reload the page.");
+  if (change && paper && !paper.byCouncil && ctx.me.role !== "superadmin") throw fail("FORBIDDEN", "The National Office added this document. Ask them to change it.");
+  return { c, paper };
+}
+const papersRouter = router({
+  /** The papers of every council, newest first. */
+  all: signedIn.query(({ ctx }) => {
+    if (!ctx.national) throw fail("FORBIDDEN", "This list is for national officials.");
+    return listCouncils().flatMap((c) => councilDocuments(c.institute).map((d) => ({ ...d, short: c.short, council: councilName(c) }))).sort((a, b) => (b.on ?? b.addedAt).localeCompare(a.on ?? a.addedAt));
+  }),
+  file: signedIn.input(paperInput).query(async ({ ctx, input }) => {
+    const { paper } = paperOf(ctx, input, false), data = paper!.file ? await readEvidence(paper!.file.key) : null;
+    if (!data) throw fail("NOT_FOUND", "This file is no longer available.");
+    return data;
+  }),
+  /** Adds a document, or changes one when `id` is given. Without a new file the old one stays. */
+  save: signedIn.input(z.object({ council, id: paperId.nullable(), document: councilDocumentInput, file: paperFile.nullable() })).mutation(async ({ ctx, input }) => {
+    const { c, paper } = paperOf(ctx, input, true), byCouncil = ctx.me.role !== "superadmin";
+    if (!input.file && !input.document.link && !paper?.file) throw fail("BAD_REQUEST", "Attach the document or paste a link to it.");
+    if (!paper && councilDocuments(c.institute).length >= MAX_PAPERS) throw fail("BAD_REQUEST", `A council can keep ${MAX_PAPERS} documents at most. Remove an old one first.`);
+    const [file] = input.file ? await saveEvidence([input.file]) : [];
+    if (paper) {
+      updateCouncilDocument(c.institute, paper.id, input.document, file);
+      if (file && paper.file) await deleteEvidence([paper.file]);
+    } else addCouncilDocument(c.institute, input.document, file ?? null, nameOf(ctx.me), byCouncil);
+    void logAuditForUser(ctx.me, paper ? "council.document_changed" : "council.document_added", { category: "admin", entityType: "local_council", before: { institute: c.institute, ...paper }, after: { institute: c.institute, ...input.document } });
+    const vpis = byCouncil && !paper ? accounts.nationalOfficialAccounts().map((a) => accounts.findUserById(a.id)!).filter((u) => u.officialPosition === "vpi" && inOffice(u)).map((u) => u.id) : [];
+    if (vpis.length) sendNotice({ name: nameOf(ctx.me) }, { title: `${councilName(c)} added a document: ${COUNCIL_DOCUMENTS[input.document.type]}`.slice(0, 200), body: "Read it on the council's page, or under Council Work.", userIds: vpis, email: false });
+  }),
+  remove: signedIn.input(paperInput).mutation(async ({ ctx, input }) => {
+    const { c, paper } = paperOf(ctx, input, true);
+    removeCouncilDocument(c.institute, paper!.id);
+    if (paper!.file) await deleteEvidence([paper!.file]);
+    void logAuditForUser(ctx.me, "council.document_removed", { category: "admin", entityType: "local_council", before: { institute: c.institute, type: paper!.type, on: paper!.on, version: paper!.version } });
+  }),
+});
+
 export const councilWorkRouter = router({
+  papers: papersRouter,
   home: signedIn.input(z.object({ council })).query(async ({ ctx, input }) => {
     const c = chosen(ctx, input.council), type = c && typeOf(c), status = c && councilProfile(c.institute).status;
     const facts = c && type ? factsOf(c, type, await heldBy(c)) : null;
     return {
       national: ctx.national, councils: ctx.national ? listCouncils().map((x) => ({ short: x.short, name: councilName(x), status: councilProfile(x.institute).status })) : [],
       council: c && { short: c.short, name: councilName(c), institute: c.institute, type, status: status ? COUNCIL_STATUS[status] : null },
+      papers: c ? councilDocuments(c.institute) : [], mayUpload: Boolean(c && keepsPapers(ctx, c)),
       mayTick: Boolean(c && ctx.own === c && canStartEdit(ctx.me)), today: today(), nga: facts?.nga ?? null, term: facts?.term ?? termKey(currentTerm()),
       work: facts ? councilWork(facts) : [], conditions: facts && conditionsOf(facts),
       files: type ? filesFor(type, termKey(currentTerm())) : [], manages: mayManageToolkit(ctx.me),
@@ -123,6 +179,27 @@ export const councilWorkRouter = router({
     const now = termKey(currentTerm()), terms = Array.from(new Set([nextTerm(now), now, ...termsUsed()])).sort().reverse(), term = input.term && terms.includes(input.term) ? input.term : now;
     const earlier = terms.filter((t) => t < term && uploadsOf(t).length + hiddenOf(t).length > 0)[0] ?? null;
     return { now, terms, term, uploads: uploadsOf(term), hidden: hiddenOf(term), earlier };
+  }),
+  /** The words of a Word file or slides as councils get them now, to change on the page. */
+  words: manager.input(readWordsInput).query(async ({ input: { term, tool, type } }) => {
+    const portal = (t: WorkType) => portalWords(tool, { type: t, term, on: today() }), now = async (t: WorkType) => (await savedWords(t, term, tool)) ?? portal(t);
+    if (!toolkitOf(type).includes(tool)) throw fail("BAD_REQUEST", "This file is not part of the toolkit of this kind of council.");
+    const words = await now(type);
+    if (!words) throw fail("BAD_REQUEST", "Only Word files and slides can be changed here.");
+    const all = WORK_TYPES.filter((t) => toolkitOf(t).includes(tool)), same: WorkType[] = [];
+    for (const t of all) if (JSON.stringify(await now(t)) === JSON.stringify(words)) same.push(t);
+    return { words, portal: portal(type)!, same, replaces: uploadsOf(term).find((u) => u.tool === tool && !u.words && u.types.includes(type))?.name ?? null };
+  }),
+  previewWords: manager.input(previewWordsInput).mutation(async ({ input: { term, tool, type, words } }) => {
+    fits(tool, [type], words);
+    const { name, mime, data } = await wordsFile(tool, { type, term, on: today(), nga: ngaDay(), council: null }, words);
+    return { name, mime, data: data.toString("base64") };
+  }),
+  saveWords: manager.input(saveWordsInput).mutation(async ({ ctx, input: { term, tool, types, words } }) => {
+    fits(tool, types, words);
+    const t = toolOf(tool);
+    await addUpload({ term, types, tool, title: t.title, text: t.text, group: t.group, name: t.title, data: JSON.stringify(words) }, "slides" in words ? "pptx" : "docx", nameOf(ctx.me), today(), true);
+    void logAuditForUser(ctx.me, "council_toolkit.edited", { category: "governance", entityType: "council_toolkit", after: { term, file: t.title, councils: types } });
   }),
   upload: manager.input(uploadInput).mutation(async ({ ctx, input }) => {
     const format = uploadType(input.name);

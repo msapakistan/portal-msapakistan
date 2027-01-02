@@ -78,7 +78,7 @@ export function isNationalOfficial(user: { role?: string | null; officialPositio
 }
 
 /** Papers from the college, each with its date and version. */
-export const COUNCIL_DOCUMENTS = { noc: COUNCIL_EVENTS.noc, support: COUNCIL_EVENTS.support, recognised: COUNCIL_EVENTS.recognised, other: "Other document" } as const;
+export const COUNCIL_DOCUMENTS = { noc: COUNCIL_EVENTS.noc, support: COUNCIL_EVENTS.support, recognised: COUNCIL_EVENTS.recognised, appreciation: "Letter of appreciation", permission: "Permission or approval", other: "Other letter or document" } as const;
 export type CouncilDocumentType = keyof typeof COUNCIL_DOCUMENTS;
 
 /** A web address people can open; never javascript: or file:. */
@@ -101,7 +101,10 @@ export type CouncilDocument = Omit<CouncilDocumentInput, "version"> & {
   file: { key: string; name: string } | null;
   addedBy: string;
   addedAt: string;
+  /** Uploaded by the council itself, whose President or Coordinator may change it. */
+  byCouncil?: boolean;
 };
+export const MAX_PAPER_MB = 4, MAX_PAPERS = 100;
 
 /** Two spellings of one person's name: no titles, dots, capitals or extra spaces. */
 export const personKey = (name: string | null | undefined): string =>

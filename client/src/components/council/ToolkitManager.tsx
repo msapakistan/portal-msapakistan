@@ -1,16 +1,17 @@
 import { useState } from "react";
-import { Upload } from "lucide-react";
+import { Download, Pencil, Upload } from "lucide-react";
 import { toast } from "sonner";
 import type { inferRouterOutputs } from "@trpc/server";
-import { MAX_UPLOAD_MB, TOOL_GROUPS, TOOL_IDS, toolkitOf, toolOf, UPLOAD_TYPES, uploadType, type ToolGroup, type ToolId } from "@shared/councilToolkit";
+import { hasWords, MAX_UPLOAD_MB, TOOL_GROUPS, TOOL_IDS, toolkitOf, toolOf, UPLOAD_TYPES, uploadType, type ToolGroup, type ToolId } from "@shared/councilToolkit";
 import { KIND_FACTS, WORK_TYPES, type WorkType } from "@shared/councilWork";
 import { showPartialDate } from "@shared/councilProfile";
 import type { AppRouter } from "../../../../server/routers";
+import { ToolkitWordsDialog } from "@/components/council/ToolkitWordsDialog";
 import { Field, primary, selectClass } from "@/components/registry/parts";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { readDataUrl } from "@/lib/letterFiles";
+import { download, readDataUrl } from "@/lib/letterFiles";
 import { trpc } from "@/lib/trpc";
 
 type Manage = inferRouterOutputs<AppRouter>["councilWork"]["manage"];
@@ -26,37 +27,39 @@ function useChange(done?: () => void) {
 
 /** The National Office replaces, adds or hides files of the toolkit, for one term at a time. */
 export function ToolkitManager() {
-  const [open, setOpen] = useState(false), [term, setTerm] = useState<string | null>(null), [target, setTarget] = useState<Target | null>(null);
+  const [open, setOpen] = useState(false), [term, setTerm] = useState<string | null>(null), [target, setTarget] = useState<Target | null>(null), [editing, setEditing] = useState<ToolId | null>(null);
   const query = trpc.councilWork.manage.useQuery({ term }, { enabled: open }), d = query.data;
   const copy = trpc.councilWork.copy.useMutation(useChange(() => { toast.success("Copied. Check each file before the term starts."); }));
   return (
     <section className={card}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0"><h2 className="text-base font-bold">Change the files for a term</h2><p className={soft}>The portal makes every file, with the term, dates and names of each council. Upload your own version where you want other words, add new files, or hide some.</p></div>
-        <Button variant="outline" className="shrink-0" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Close" : "Change files"}</Button>
+        <div className="min-w-0"><h2 className="text-base font-bold">Edit the toolkit</h2><p className={soft}>Change the words of any letter, form, guide or slide here on the page. You can also upload your own version of a file, add new files, or hide some.</p></div>
+        <Button variant={open ? "outline" : "default"} className={`shrink-0 ${open ? "" : primary}`} aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Close" : <><Pencil aria-hidden />Edit toolkit</>}</Button>
       </div>
       {open && query.error && <p role="alert" className="mt-3 text-red-700">{query.error.message}</p>}
       {open && d && (
         <div className="mt-4 space-y-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <div className="sm:w-56"><label htmlFor="toolkit-term" className="font-semibold">Term</label><select id="toolkit-term" className={`${selectClass} mt-1`} value={d.term} onChange={(e) => setTerm(e.target.value)}>{d.terms.map((t) => <option key={t} value={t}>{t}{t === d.now ? " (now)" : t > d.now ? " (next)" : ""}</option>)}</select></div>
-            <Button className={primary} onClick={() => setTarget({ tool: null, types: [...WORK_TYPES] })}><Upload aria-hidden />Add a new file</Button>
+            <Button variant="outline" onClick={() => setTarget({ tool: null, types: [...WORK_TYPES] })}><Upload aria-hidden />Add a new file</Button>
             {d.earlier && <Button variant="outline" disabled={copy.isPending} onClick={() => copy.mutate({ from: d.earlier!, to: d.term })}>Copy changes from {d.earlier}</Button>}
           </div>
-          <p className={soft}>{d.term > d.now ? "Councils see these files when the new term starts." : d.term < d.now ? "This term is over. Councils no longer see these files." : "Councils see every change at once."} Uploads stay with their term; a new term starts with the files that the portal makes.</p>
-          {(Object.keys(TOOL_GROUPS) as ToolGroup[]).map((g) => <Group key={g} g={g} d={d} replace={setTarget} />)}
+          <p className={soft}>{d.term > d.now ? "Councils see these files when the new term starts." : d.term < d.now ? "This term is over. Councils no longer see these files." : "Councils see every change at once."} Your changes stay with their term; a new term starts with the files that the portal makes.</p>
+          {(Object.keys(TOOL_GROUPS) as ToolGroup[]).map((g) => <Group key={g} g={g} d={d} replace={setTarget} edit={setEditing} />)}
         </div>
       )}
+      {editing && d && <ToolkitWordsDialog tool={editing} term={d.term} kinds={inKit(editing)} close={() => setEditing(null)} />}
       {target && d && <UploadDialog target={target} term={d.term} close={() => setTarget(null)} />}
     </section>
   );
 }
 
-function Group({ g, d, replace }: { g: ToolGroup; d: Manage; replace: (t: Target) => void }) {
+function Group({ g, d, replace, edit }: { g: ToolGroup; d: Manage; replace: (t: Target) => void; edit: (id: ToolId) => void }) {
+  const file = trpc.councilWork.file.useMutation({ onSuccess: ({ name, mime, data }) => download(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)), mime, name), onError: (e) => { toast.error(e.message); } });
   const remove = trpc.councilWork.remove.useMutation(useChange()), hide = trpc.councilWork.hide.useMutation(useChange()), busy = remove.isPending || hide.isPending;
   const extras = d.uploads.filter((u) => !u.tool && u.group === g);
   const line = (u: Manage["uploads"][number], back: string) => (
-    <p key={u.id} className="flex flex-wrap items-center gap-x-2 break-words text-emerald-800"><span>Your file for {namesOf(u.types)}: {u.name}, {showPartialDate(u.on)}, {u.by}.</span><button type="button" className="font-semibold underline underline-offset-2 disabled:opacity-50" disabled={busy} onClick={() => { if (window.confirm(`Remove "${u.name}"? It is deleted from the portal.`)) remove.mutate({ id: u.id, types: u.types }); }}>{back}</button></p>
+    <p key={u.id} className="flex flex-wrap items-center gap-x-2 break-words text-emerald-800"><span>{u.words ? `Your words for ${namesOf(u.types)}` : `Your file for ${namesOf(u.types)}: ${u.name}`}, {showPartialDate(u.on)}, {u.by}.</span><button type="button" className="font-semibold underline underline-offset-2 disabled:opacity-50" disabled={busy} onClick={() => { if (window.confirm(u.words ? `Go back to the portal's words for "${u.title}"? Your changes are deleted.` : `Remove "${u.name}"? It is deleted from the portal.`)) remove.mutate({ id: u.id, types: u.types }); }}>{back}</button></p>
   );
   return (
     <div>
@@ -64,8 +67,8 @@ function Group({ g, d, replace }: { g: ToolGroup; d: Manage; replace: (t: Target
       <ul className="divide-y divide-[#E7EFEC]">
         {TOOL_IDS.filter((id) => toolOf(id).group === g).map((id) => { const kinds = inKit(id), hidden = d.hidden.filter((h) => h.tool === id).map((h) => h.type), all = hidden.length === kinds.length, t = toolOf(id).title; return (
           <li key={id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between">
-            <div className="min-w-0"><p className="break-words font-semibold">{t}</p>{kinds.length < WORK_TYPES.length && <p className={soft}>For {namesOf(kinds)}</p>}{hidden.length > 0 && <p className="text-amber-800">Hidden{all ? "" : ` for ${namesOf(hidden)}`}</p>}{d.uploads.filter((u) => u.tool === id).map((u) => line(u, "Use the portal's file again"))}</div>
-            <div className="flex shrink-0 gap-2"><Button size="sm" variant="outline" aria-label={`Upload your version of ${t}`} onClick={() => replace({ tool: id, types: kinds })}><Upload aria-hidden />Replace</Button><Button size="sm" variant="ghost" disabled={busy} aria-label={`${hidden.length ? "Show" : "Hide"} ${t}`} onClick={() => hide.mutate({ term: d.term, types: kinds, tool: id, hide: !hidden.length })}>{hidden.length ? "Show" : "Hide"}</Button></div>
+            <div className="min-w-0"><p className="break-words font-semibold">{t}</p>{kinds.length < WORK_TYPES.length && <p className={soft}>For {namesOf(kinds)}</p>}{toolOf(id).format === "xlsx" && <p className={soft}>Download it, change it in Excel, then press Replace.</p>}{id === "book" && <p className={soft}>Made from the bylaws in force. To change it, replace it with your own PDF.</p>}{hidden.length > 0 && <p className="text-amber-800">Hidden{all ? "" : ` for ${namesOf(hidden)}`}</p>}{d.uploads.filter((u) => u.tool === id).map((u) => line(u, "Use the portal's file again"))}</div>
+            <div className="flex shrink-0 flex-wrap gap-2">{hasWords(id) && <Button size="sm" className={primary} aria-label={`Edit the words of ${t}`} onClick={() => edit(id)}><Pencil aria-hidden />Edit</Button>}{toolOf(id).format === "xlsx" && <Button size="sm" variant="outline" disabled={file.isPending} aria-label={`Download ${t}`} onClick={() => file.mutate({ council: null, type: kinds[0], tool: id })}><Download aria-hidden />Download</Button>}<Button size="sm" variant="outline" aria-label={`Upload your version of ${t}`} onClick={() => replace({ tool: id, types: kinds })}><Upload aria-hidden />Replace</Button><Button size="sm" variant="ghost" disabled={busy} aria-label={`${hidden.length ? "Show" : "Hide"} ${t}`} onClick={() => hide.mutate({ term: d.term, types: kinds, tool: id, hide: !hidden.length })}>{hidden.length ? "Show" : "Hide"}</Button></div>
           </li>); })}
         {extras.map((u) => <li key={u.id} className="py-3"><p className="break-words font-semibold">{u.title}</p>{u.text && <p className={`break-words ${soft}`}>{u.text}</p>}{line(u, "Remove")}</li>)}
       </ul>

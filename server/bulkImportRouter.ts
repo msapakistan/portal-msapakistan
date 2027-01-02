@@ -6,7 +6,7 @@ import { logAuditForUser } from "./config/auditService";
 import { importEngine } from "./config/importExportEngine";
 import { importProcedure } from "./memberInvitesRouter";
 import { describeKinds, KIND_IDS, planBulkImport, runBulkImport } from "./services/bulkImport";
-import { councilDocumentInput, councilProfileSchema, isNationalOfficial } from "@shared/councilProfile";
+import { councilProfileSchema, isNationalOfficial } from "@shared/councilProfile";
 import { activityDetails } from "@shared/activities";
 import { councilPostOf, termKey } from "@shared/councilPosts";
 import { activities } from "../drizzle/schema.modules";
@@ -14,7 +14,7 @@ import { getDb } from "./db";
 import { letterTermFor } from "./services/letterDesignService";
 import * as councils from "./services/localCouncilService";
 import * as accounts from "./services/memberAccountService";
-import { deleteEvidence, evidenceFile, readEvidence, saveEvidence } from "./services/memberEditRequestService";
+import { deleteEvidence } from "./services/memberEditRequestService";
 import { recordFile } from "./services/memberRecordService";
 import { recordForOfficial } from "./memberRecordRouter";
 import { getInvitationSettings } from "./services/memberInvitationService";
@@ -49,7 +49,6 @@ const national = officialProcedure.use(({ ctx, next }) => {
   if (!isNationalOfficial(ctx.user)) throw new TRPCError({ code: "FORBIDDEN", message: "Council histories are open to national officials only." });
   return next({ ctx });
 });
-const paper = z.object({ short: z.string().max(60), id: z.number().int().positive() });
 const councilOrThrow = (name: string) => {
   const council = councils.listCouncils().find((c) => c.short.toLowerCase() === name.toLowerCase()) ?? councils.councilFor(name);
   if (!council) throw new TRPCError({ code: "NOT_FOUND", message: "This council is not in the Local Councils list." });
@@ -107,35 +106,6 @@ export const councilsRouter = router({
   }),
   memberFile: national.input(z.object({ userId: z.number().int().positive(), entryId: z.number().int().positive() })).query(({ input }) => recordFile(input.userId, input.entryId)),
 
-  documentFile: national.input(paper).query(async ({ input }) => {
-    const { institute } = councilOrThrow(input.short);
-    const file = councils.councilDocuments(institute).find((d) => d.id === input.id)?.file;
-    const data = file ? await readEvidence(file.key) : null;
-    if (!data) throw new TRPCError({ code: "NOT_FOUND", message: "This file is no longer available." });
-    return data;
-  }),
-  /** Adds a document, or changes one when `id` is given. Without a new file the old one stays. */
-  saveDocument: superAdminProcedure.input(z.object({ short: z.string().max(60), id: z.number().int().positive().nullable(), document: councilDocumentInput, file: evidenceFile.nullable() })).mutation(async ({ ctx, input }) => {
-    const { institute } = councilOrThrow(input.short);
-    const before = input.id === null ? null : councils.councilDocuments(institute).find((d) => d.id === input.id);
-    if (before === undefined) throw new TRPCError({ code: "NOT_FOUND", message: "This document has been removed. Reload the page." });
-    if (!input.file && !input.document.link && !before?.file) throw new TRPCError({ code: "BAD_REQUEST", message: "Attach the document or paste a link to it." });
-    const [file] = input.file ? await saveEvidence([input.file]) : [];
-    if (before) {
-      councils.updateCouncilDocument(institute, before.id, input.document, file);
-      if (file && before.file) await deleteEvidence([before.file]);
-    } else {
-      councils.addCouncilDocument(institute, input.document, file ?? null, ctx.user!.name?.trim() || "Super admin");
-    }
-    void logAuditForUser(ctx.user!, before ? "council.document_changed" : "council.document_added", { category: "admin", entityType: "local_council", before: { institute, ...before }, after: { institute, ...input.document } });
-  }),
-  removeDocument: superAdminProcedure.input(paper).mutation(async ({ ctx, input }) => {
-    const { institute } = councilOrThrow(input.short);
-    const gone = councils.removeCouncilDocument(institute, input.id);
-    if (!gone) throw new TRPCError({ code: "NOT_FOUND", message: "This document has already been removed." });
-    if (gone.file) await deleteEvidence([gone.file]);
-    void logAuditForUser(ctx.user!, "council.document_removed", { category: "admin", entityType: "local_council", before: { institute, type: gone.type, on: gone.on, version: gone.version } });
-  }),
   saveProfile: superAdminProcedure.input(z.object({ short: z.string().max(60), profile: councilProfileSchema })).mutation(({ ctx, input }) => {
     const { institute } = councilOrThrow(input.short);
     const before = councils.councilProfile(institute);

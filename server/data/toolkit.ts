@@ -7,7 +7,7 @@ import { addDays } from "@shared/departures";
 import { col, day, FIRST_ROW, type Cell, type SheetPage, type Slide, type WordBlock, type WordFile } from "../services/officeFiles";
 import type { ToolId } from "@shared/councilToolkit";
 
-export type ToolContext = { type: WorkType; term: string; on: string; nga: string | null; council: { name: string; institute: string; head: string; holders: Record<string, string> } | null; /** A paragraph of the annexes. */ clause: (id: string) => string };
+export type ToolContext = { type: WorkType; term: string; on: string; nga: string | null; council: { name: string; institute: string; head: string; holders: Record<string, string>; /** The date of the NOC, as text. */ noc?: string | null } | null; /** A paragraph of the annexes. */ clause: (id: string) => string };
 
 const text = (t: string): WordBlock => ({ kind: "text", text: t }), head = (t: string): WordBlock => ({ kind: "head", text: t }), note = (t: string): WordBlock => ({ kind: "note", text: t });
 const list = (...items: string[]): WordBlock => ({ kind: "list", items }), check = (...items: string[]): WordBlock => ({ kind: "check", items }), steps = (...items: string[]): WordBlock => ({ kind: "steps", items });
@@ -18,7 +18,7 @@ const FIELDS: Array<[string, string]> = [["Public health", "SCOPH"], ["Sexual an
 const FEE = 1000;
 
 /** The names that every file uses; without a council they stay in brackets. */
-const names = (c: ToolContext) => {
+export const names = (c: ToolContext) => {
   const ci = c.type === "coordinator";
   const council = c.council?.name ?? (ci ? "MSA-Pakistan [College]" : "MSA-Pakistan [College] LC");
   return { ci, council, college: c.council?.institute ?? "[Name of the college]", head: c.council?.head || "[Your name]", post: ci ? "Coordinator" : "President" };
@@ -145,7 +145,7 @@ const joined = (t: string) => t.split("\n").filter((l) => !/^SAMPLE |^\(NOC\)$/.
 function statusLetter(c: ToolContext): WordFile {
   const n = names(c), next = { coordinator: "Candidate LC", candidate: "Temporary LC", temporary: "Permanent LC", permanent: "" }[c.type];
   const proof: Record<WorkType, string[][]> = {
-    coordinator: [["Coordinator Institute for at least one month", "Since [date]"], [`At least ${MIN_MEMBERS} registered members`, "[Number] members, list attached"], ["NOC signed by the head of the college", "Dated [date], attached"], [`At least 70% of the cabinet: ${MIN_POSTS} of ${COUNCIL_POST_IDS.length} posts`, "[Number] posts filled, list attached"]],
+    coordinator: [["Coordinator Institute for at least one month", "Since [date]"], [`At least ${MIN_MEMBERS} registered members`, "[Number] members, list attached"], ["NOC signed by the head of the college", `Dated ${c.council?.noc ?? "[date]"}, attached`], [`At least 70% of the cabinet: ${MIN_POSTS} of ${COUNCIL_POST_IDS.length} posts`, "[Number] posts filled, list attached"]],
     candidate: [["Our part in MSA-Pakistan so far", "[Activities, meetings, NGA]"], ["Members, and the years they come from", "[Number] members of [years]"], ["Activities, trainings and exchanges", "[Number], list attached"], ["Fees and reports", "[All transferred and handed in until date]"], ["Work with other councils", "[Examples]"], ["Papers", "NOC, list of members, list of officials"]],
     temporary: [["One year as a Temporary LC", "Since [date of the NGA]"], ["Membership reports handed in on time", "[Dates of the reports]"], ["Financially sustainable", "[Balance, income and expenses; accounts attached]"], [`At least ${TERM_ACTIVITIES} activities, planned and held`, "[Number], list attached"], ["A team that can be replaced every year", "[Who takes over, from which years]"], ["Deadlines of Annexes 1 and 2 kept", "[Yes, or what was late and why]"]],
     permanent: [],

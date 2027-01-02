@@ -64,7 +64,7 @@ export const OFFICIAL_MENU: MenuGroup[] = [
     items: [
       { module: null, label: "Local Councils", description: "Status, history, officials and members of each council", path: "/admin/councils", icon: Building, show: isNationalOfficial },
       { module: null, label: "National Officials", description: "Who served in each term", path: "/admin/national-officials", icon: Users, show: isNationalOfficial },
-      { module: null, label: "Work and Toolkit", description: "What your council has to do and by when, with your work book, letters, forms, sheets and slides", path: "/admin/council-work", icon: ListChecks, show: isCouncilBoard },
+      { module: null, label: "Work and Toolkit", description: "What your council has to do and by when, your college's papers, and your work book, letters, forms, sheets and slides", path: "/admin/council-work", icon: ListChecks, show: isCouncilBoard },
       { module: null, label: "Council Work", description: "What each council still has to do, and the toolkits for LC Presidents and Coordinators", path: "/admin/council-work", icon: ListChecks, show: isNationalOfficial },
       { module: "recruitment", label: "Opportunities", description: "Open positions and opportunities, and their applications", path: "/admin/opportunities", icon: Briefcase },
       { module: null, label: "Resignations and Removals", description: "Resign, ask for a removal, and decide the cases waiting for you", path: "/admin/departures", icon: UserMinus },

@@ -7,7 +7,7 @@ import {
   MEMBERSHIP_ID_FORMAT,
   type LocalCouncilEntry,
 } from "@shared/localCouncils";
-import { EMPTY_PROFILE, ONCE, personKey, STARTING_STATUS, type CouncilDocument, type CouncilDocumentInput, type CouncilEvent, type CouncilProfile, type CouncilStatus } from "@shared/councilProfile";
+import { COUNCIL_EVENTS, EMPTY_PROFILE, ONCE, personKey, STARTING_STATUS, type CouncilDocument, type CouncilDocumentInput, type CouncilEvent, type CouncilProfile, type CouncilStatus } from "@shared/councilProfile";
 import { pakistanDay } from "@shared/letterTerms";
 import { allMembershipIds, councilOfficialAccounts, membersWithCouncil, nationalOfficialAccounts } from "./memberAccountService";
 import { listNationalOfficials } from "./nationalOfficialService";
@@ -188,17 +188,24 @@ export const councilDocuments = (institute: string): CouncilDocument[] =>
 
 export const hasDocumentLink = (institute: string, type: CouncilDocument["type"], link: string): boolean => councilDocuments(institute).some((d) => d.type === type && d.link === link);
 
-export function addCouncilDocument(institute: string, input: CouncilDocumentInput, file: CouncilDocument["file"], addedBy: string): CouncilDocument {
+export function addCouncilDocument(institute: string, input: CouncilDocumentInput, file: CouncilDocument["file"], addedBy: string, byCouncil = false): CouncilDocument {
   const before = councilDocuments(institute);
   const version = input.version ?? Math.max(0, ...before.filter((d) => d.type === input.type).map((d) => d.version)) + 1;
-  const doc: CouncilDocument = { ...input, version, file, id: state.nextDocumentId, addedBy, addedAt: new Date().toISOString() };
+  const doc: CouncilDocument = { ...input, version, file, id: state.nextDocumentId, addedBy, addedAt: new Date().toISOString(), ...(byCouncil && { byCouncil }) };
   state = { ...state, nextDocumentId: doc.id + 1, documents: { ...state.documents, [institute]: [...before, doc] } };
-  const profile = councilProfile(institute);
-  const { type, on } = doc;
-  // The document's date belongs in the council's history too.
-  if (type !== "other" && on && !profile.history.some((h) => h.event === type && h.on === on)) saveCouncilProfile(institute, withRecord(profile, { kind: "event", event: type, on, note: doc.title }));
+  noteInHistory(institute, doc);
   save();
   return doc;
+}
+/** The document's date belongs in the council's history too. */
+function noteInHistory(institute: string, { type, on, title }: CouncilDocument): void {
+  const profile = councilProfile(institute);
+  if (type !== "other" && type in COUNCIL_EVENTS && on && !profile.history.some((h) => h.event === type && h.on === on)) saveCouncilProfile(institute, withRecord(profile, { kind: "event", event: type as CouncilEvent, on, note: title }));
+}
+/** When a council corrects or removes its own upload, the line it put into the history goes with it. */
+function dropFromHistory(institute: string, { type, on, title, byCouncil }: CouncilDocument): void {
+  const profile = councilProfile(institute), history = profile.history.filter((h) => !(h.event === type && h.on === on && h.note === title));
+  if (byCouncil && type !== "other" && history.length < profile.history.length && !councilDocuments(institute).some((d) => d.type === type && d.on === on)) saveCouncilProfile(institute, { ...profile, history });
 }
 
 /** The document as it was, or undefined when it is gone. */
@@ -207,6 +214,7 @@ export function updateCouncilDocument(institute: string, id: number, input: Coun
   if (!before) return undefined;
   const after = { ...before, ...input, version: input.version ?? before.version, ...(file !== undefined && { file }) };
   state = { ...state, documents: { ...state.documents, [institute]: state.documents[institute].map((d) => (d.id === id ? after : d)) } };
+  if (before.byCouncil) { dropFromHistory(institute, before); noteInHistory(institute, after); }
   save();
   return before;
 }
@@ -215,6 +223,7 @@ export function removeCouncilDocument(institute: string, id: number): CouncilDoc
   const before = councilDocuments(institute).find((d) => d.id === id);
   if (before) {
     state = { ...state, documents: { ...state.documents, [institute]: state.documents[institute].filter((d) => d.id !== id) } };
+    dropFromHistory(institute, before);
     save();
   }
   return before;

@@ -4,12 +4,13 @@ import { Link, useParams } from "wouter";
 import { ArrowLeft, ExternalLink, FileText, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { inferRouterOutputs } from "@trpc/server";
-import { COUNCIL_DOCUMENTS, COUNCIL_EVENTS, COUNCIL_STATUS, councilDocumentInput, councilProfileSchema, personKey, showPartialDate, UPGRADES, type CouncilDocumentType, type CouncilEvent, type CouncilProfile, type CouncilStatus } from "@shared/councilProfile";
+import { COUNCIL_EVENTS, COUNCIL_STATUS, councilProfileSchema, personKey, showPartialDate, UPGRADES, type CouncilEvent, type CouncilProfile, type CouncilStatus } from "@shared/councilProfile";
 import type { AppRouter } from "../../../server/routers";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { canAccessModule } from "@/_core/access";
-import { FilePick, RecordSections } from "@/components/MemberRecord";
+import { RecordSections } from "@/components/MemberRecord";
+import { CollegePapers, PaperLinks } from "@/components/council/CollegePapers";
 import { Rows, Section, showDate, statusTone } from "@/components/MemberProfileSheet";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -151,94 +152,6 @@ function MemberDetails({ userId }: { userId: number }) {
   );
 }
 
-type Paper = Overview["documents"][number];
-const docTypes = keysOf(COUNCIL_DOCUMENTS) as CouncilDocumentType[];
-
-/** The ways to open one document. */
-function PaperLinks({ short, paper: d }: { short: string; paper: Paper }) {
-  const utils = trpc.useUtils();
-  const open = async () => {
-    try { await openDataUrl(() => utils.admin.councils.documentFile.fetch({ short, id: d.id })); } catch (e) { toast.error((e as Error).message); }
-  };
-  return (
-    <span className="flex flex-wrap gap-x-4">
-      {d.file && <button type="button" className="inline-flex items-center gap-1 font-semibold text-[#106E5B] hover:underline" onClick={() => void open()}><FileText className="h-3.5 w-3.5" aria-hidden /> Open document</button>}
-      {d.link && <a href={d.link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-[#106E5B] hover:underline"><ExternalLink className="h-3.5 w-3.5" aria-hidden /> Open link</a>}
-    </span>
-  );
-}
-
-/** NOCs and letters with their dates and versions; the newest of each type is marked. */
-function Documents({ short, list, mayEdit }: { short: string; list: Paper[]; mayEdit: boolean }) {
-  const utils = trpc.useUtils();
-  const [editing, setEditing] = useState<Paper | "new" | null>(null);
-  const [sure, setSure] = useState<number | null>(null);
-  const remove = trpc.admin.councils.removeDocument.useMutation({ onSuccess: () => { toast.success("Removed."); setSure(null); void utils.admin.councils.invalidate(); }, onError: (e) => toast.error(e.message) });
-  return (
-    <Panel title="College documents">
-      {!list.length && !editing && <p className="text-sm text-[#5D7086]">No NOC or letter has been added yet.</p>}
-      <div className="space-y-4">
-        {docTypes.filter((t) => list.some((d) => d.type === t)).map((t) => (
-          <div key={t}>
-            <h3 className="mb-1.5 border-b border-[#E7EFEC] pb-1 text-sm font-bold text-[#106E5B]">{COUNCIL_DOCUMENTS[t]}</h3>
-            <ul className="space-y-3">
-              {list.filter((d) => d.type === t).map((d, i, all) => (
-                <li key={d.id} className="flex flex-wrap items-start justify-between gap-2 text-sm">
-                  <div className="min-w-0">
-                    <p className="font-semibold text-[#1B355E]">{showPartialDate(d.on)} <span className="ml-1 rounded-full bg-[#EEF3F2] px-2 py-0.5 text-xs">Version {d.version}</span>{i === 0 && all.length > 1 && <span className="ml-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs text-emerald-800">Latest</span>}</p>
-                    {(d.title || d.reference) && <p className="break-words text-[#5D7086]">{[d.title, d.reference && `No. ${d.reference}`].filter(Boolean).join(", ")}</p>}
-                    <PaperLinks short={short} paper={d} />
-                  </div>
-                  {mayEdit && (
-                    <span className="flex gap-1">
-                      <Button size="sm" variant="ghost" onClick={() => setEditing(d)}>Edit</Button>
-                      <Button size="sm" variant="ghost" className="text-red-700" disabled={remove.isPending} onClick={() => (sure === d.id ? remove.mutate({ short, id: d.id }) : setSure(d.id))}>{sure === d.id ? "Remove it?" : "Remove"}</Button>
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
-      </div>
-      {editing ? <DocumentForm key={editing === "new" ? "new" : editing.id} short={short} paper={editing === "new" ? null : editing} onDone={() => setEditing(null)} />
-        : mayEdit && <Button size="sm" variant="outline" className="mt-4" onClick={() => setEditing("new")}><Plus className="mr-1.5 h-4 w-4" aria-hidden /> Add a document</Button>}
-    </Panel>
-  );
-}
-
-function DocumentForm({ short, paper, onDone }: { short: string; paper: Paper | null; onDone: () => void }) {
-  const utils = trpc.useUtils();
-  const [draft, setDraft] = useState({ type: paper?.type ?? ("noc" as CouncilDocumentType), on: paper?.on ?? "", version: paper ? String(paper.version) : "", title: paper?.title ?? "", reference: paper?.reference ?? "", link: paper?.link ?? "" });
-  const [file, setFile] = useState<{ name: string; data: string } | null>(null);
-  const save = trpc.admin.councils.saveDocument.useMutation({ onSuccess: () => { toast.success("Saved."); void utils.admin.councils.invalidate(); onDone(); }, onError: (e) => toast.error(e.message) });
-  const set = (patch: Partial<typeof draft>) => setDraft((d) => ({ ...d, ...patch }));
-  const field = (key: "on" | "version" | "title" | "reference" | "link", label: string, placeholder = "") => (
-    <div className="space-y-1"><Label htmlFor={`doc-${key}`}>{label}</Label><Input id={`doc-${key}`} value={draft[key]} placeholder={placeholder} inputMode={key === "version" ? "numeric" : undefined} onChange={(e) => set({ [key]: e.target.value })} /></div>
-  );
-  return (
-    <form className="mt-4 space-y-3 rounded-lg bg-[#F6F9F8] p-4" onSubmit={(e) => {
-      e.preventDefault();
-      const checked = councilDocumentInput.safeParse({ ...draft, on: draft.on.trim() || null, version: draft.version.trim() ? Number(draft.version) : null, link: draft.link.trim() || null });
-      if (!checked.success) return void toast.error(checked.error.issues[0].path[0] === "version" ? "The version is a number, like 2" : checked.error.issues[0].message);
-      save.mutate({ short, id: paper?.id ?? null, document: checked.data, file });
-    }}>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-1"><Label htmlFor="doc-type">Document</Label><select id="doc-type" className={selectClass} value={draft.type} onChange={(e) => set({ type: e.target.value as CouncilDocumentType })}>{docTypes.map((t) => <option key={t} value={t}>{COUNCIL_DOCUMENTS[t]}</option>)}</select></div>
-        {field("on", "Date on the document", "2023-06-20")}
-        {field("version", "Version", "Next number")}
-        {field("reference", "Letter number")}
-      </div>
-      {field("title", "Title or note")}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-1"><Label htmlFor="doc-file">{paper?.file ? "Replace the file" : "File"}</Label><FilePick id="doc-file" file={file} onPick={setFile} /></div>
-        {field("link", "Or a link, such as Google Drive", "https://")}
-      </div>
-      <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={onDone}>Cancel</Button><Button type="submit" disabled={save.isPending} className="bg-[#138A73] text-white hover:bg-[#106E5B]">{save.isPending ? "Saving…" : "Save"}</Button></div>
-    </form>
-  );
-}
-
 function Profile({ data, onEdit }: { data: Overview; onEdit?: () => void }) {
   const { council, profile, members, firstMember, accounts, term, people } = data;
   const [openMember, setOpenMember] = useState<number | null>(null);
@@ -302,7 +215,7 @@ function Profile({ data, onEdit }: { data: Overview; onEdit?: () => void }) {
           </Panel>
         </div>
         <div className="space-y-5">
-        <Documents short={council.short} list={data.documents} mayEdit={Boolean(onEdit)} />
+        <Panel title="Letters and papers of the college"><CollegePapers council={council.short} list={data.documents} mayAdd={Boolean(onEdit)} mayChange={() => Boolean(onEdit)} /></Panel>
         <Panel title="History">
           {profile.history.length ? (
             <ol className="space-y-3 border-l-2 border-[#CFE3DD] pl-4">
@@ -311,7 +224,7 @@ function Profile({ data, onEdit }: { data: Overview; onEdit?: () => void }) {
                   <span className="block text-xs text-[#5D7086]">{showPartialDate(h.on)}</span>
                   <span className="font-semibold text-[#1B355E]">{h.event === "other" && h.note ? h.note : COUNCIL_EVENTS[h.event]}</span>
                   {h.event !== "other" && h.note && <span className="block text-[#5D7086]">{h.note}</span>}
-                  {h.on && data.documents.filter((d) => d.type === h.event && d.type !== "other" && d.on === h.on).map((d) => <PaperLinks key={d.id} short={council.short} paper={d} />)}
+                  {h.on && data.documents.filter((d) => d.type === h.event && d.type !== "other" && d.on === h.on).map((d) => <PaperLinks key={d.id} council={council.short} paper={d} />)}
                 </li>
               ))}
             </ol>

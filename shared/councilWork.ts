@@ -55,7 +55,7 @@ export type WorkFacts = {
   term: string;
   nga: string | null;
   reports: Array<{ key: string; type: "lc-members" | "lc-term"; label: string; due: string | null; state: Standing; running: boolean }>;
-  members: number; filled: number; noc: boolean; activities: number | null; delegates: number;
+  members: number; filled: number; noc: boolean; /** The day on the newest NOC. */ nocOn?: string | null; activities: number | null; delegates: number;
   /** Since when it has its present status, and when it joined, as far as the portal knows. */
   statusSince: string | null; councilSince: string | null; officeSince: string | null;
   done: Record<string, { on: string; by: string }>;
@@ -122,7 +122,7 @@ export function councilWork(f: WorkFacts): Task[] {
   }
   const all = COUNCIL_POST_IDS.length;
   if (f.type !== "coordinator") list.push(row({ id: "posts", group: "term", auto: true, title: "Fill every post of your council", how: `${f.filled} of ${all} posts are filled. Open a call on the council's social media, and interview with the national official of each post.`, rule: "Bylaws 7.6.5 to 7.6.7" }, f.filled >= all));
-  if (f.type !== "coordinator") list.push(row({ id: "noc", group: "term", auto: true, title: "Have your college's NOC on file", how: "Signed by the head of the college, on its letterhead. Send it to vpi@msapakistan.org, and the National Office adds it to your council's page.", rule: "Bylaws 5.9" }, f.noc));
+  if (f.type !== "coordinator") list.push(row({ id: "noc", group: "term", auto: true, title: "Have your college's NOC on file", how: "Signed by the head of the college, on its letterhead. The President uploads it under College papers.", rule: "Bylaws 5.9", path: "/admin/council-work?tab=papers" }, f.noc));
   list.push(row({ id: "delegates", group: "nga", auto: true, path: "/admin/delegation", title: "Name your voting delegates", how: f.delegates ? `${f.delegates} named so far.` : "The portal opens this once the NGA is announced.", rule: "Bylaws 8.7.5", due: f.nga, when: f.nga ? "" : "Before the NGA" }, f.delegates > 0));
   const order: WorkState[] = ["late", "soon", "open", "done"];
   return list.sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state) || Number(a.optional) - Number(b.optional) || (a.due ?? "9999").localeCompare(b.due ?? "9999"));

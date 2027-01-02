@@ -4,9 +4,10 @@ import { eq, inArray } from "drizzle-orm";
 import { portalSnapshots } from "../../drizzle/schema";
 import { toolkitOf, toolOf, UPLOAD_TYPES, type ToolGroup, type ToolId, type ToolkitFile, type UploadInput, type UploadType } from "@shared/councilToolkit";
 import type { WorkType } from "@shared/councilWork";
+import type { ToolWords } from "@shared/toolkitWords";
 import { registerSnapshotStore } from "./snapshotStore";
 
-export type Upload = { id: string; term: string; types: WorkType[]; tool: ToolId | null; group: ToolGroup; title: string; text: string; name: string; format: UploadType; by: string; on: string };
+export type Upload = { id: string; term: string; types: WorkType[]; tool: ToolId | null; group: ToolGroup; title: string; text: string; name: string; format: UploadType; by: string; on: string; /** Words changed on the portal, kept as JSON; the portal still makes the file. */ words?: true };
 type Hidden = { term: string; type: WorkType; tool: ToolId };
 let state: { uploads: Upload[]; hidden: Hidden[] } = { uploads: [], hidden: [] };
 const save = registerSnapshotStore("council-toolkit", () => state, (saved: Partial<typeof state>) => { state = { uploads: saved.uploads ?? [], hidden: saved.hidden ?? [] }; });
@@ -37,10 +38,19 @@ export function filesFor(type: WorkType, term: string): ToolkitFile[] {
     ...mine.filter((u) => !u.tool).map((u): ToolkitFile => ({ id: u.id, group: u.group, title: u.title, text: u.text, format: u.format, own: own(u) })),
   ];
 }
+const behind = (type: WorkType, term: string, id: string) => uploadsOf(term).find((x) => x.types.includes(type) && (x.tool ? x.tool === id : x.id === id));
+/** The words changed on the portal, or null. */
+export async function savedWords(type: WorkType, term: string, id: string): Promise<ToolWords | null> {
+  const u = behind(type, term, id);
+  if (!u?.words) return null;
+  const data = await bytes(u.id);
+  if (!data) throw new Error(`The words of ${u.id} are missing`);
+  return JSON.parse(data) as ToolWords;
+}
 /** The uploaded file behind an entry, or null when the portal makes it. */
 export async function uploadedFile(type: WorkType, term: string, id: string): Promise<{ data: Buffer; format: UploadType; mime: string } | null> {
-  const u = uploadsOf(term).find((x) => x.types.includes(type) && (x.tool ? x.tool === id : x.id === id));
-  if (!u) return null;
+  const u = behind(type, term, id);
+  if (!u || u.words) return null;
   const data = await bytes(u.id);
   if (!data) throw new Error(`The uploaded file ${u.id} is missing`);
   return { data: Buffer.from(data, "base64"), format: u.format, mime: UPLOAD_TYPES[u.format] };
@@ -54,11 +64,11 @@ async function release(match: (u: Upload) => boolean, types: readonly WorkType[]
   save();
   await drop(gone);
 }
-export async function addUpload(v: UploadInput, format: UploadType, by: string, on: string): Promise<Upload> {
+export async function addUpload(v: UploadInput, format: UploadType, by: string, on: string, words?: true): Promise<Upload> {
   const id = randomUUID(), types = Array.from(new Set(v.types));
   await keep(id, v.data);
   if (v.tool) { await release((u) => u.term === v.term && u.tool === v.tool, types); setHidden(v.term, types, v.tool, false); }
-  const t = v.tool ? toolOf(v.tool) : v, u: Upload = { id, term: v.term, types, tool: v.tool, group: t.group, title: t.title, text: t.text, name: v.name, format, by, on };
+  const t = v.tool ? toolOf(v.tool) : v, u: Upload = { id, term: v.term, types, tool: v.tool, group: t.group, title: t.title, text: t.text, name: v.name, format, by, on, ...(words && { words }) };
   state = { ...state, uploads: [...state.uploads, u] };
   save();
   return u;

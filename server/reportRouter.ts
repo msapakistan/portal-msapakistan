@@ -2,7 +2,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { canStartEdit, isCouncilBoard } from "@shared/councilAccess";
-import { isNationalOfficial } from "@shared/councilProfile";
+import { COUNCIL_DOCUMENTS, isNationalOfficial, showPartialDate } from "@shared/councilProfile";
 import { pakistanDay } from "@shared/letterTerms";
 import { inOffice } from "@shared/registry";
 import { periodsOf, REPORT_KEYS, REPORT_TYPES, reportInput, reportType, standing, type Period, type ReportKey } from "@shared/reports";
@@ -10,7 +10,7 @@ import { officialProcedure, router } from "./_core/trpc";
 import { activityRows } from "./activityReportRouter";
 import { logAuditForUser } from "./config/auditService";
 import { nameOf, positionOf, today } from "./registryRouter";
-import { councilFor, councilName, councilProfile, councilTest, listCouncils } from "./services/localCouncilService";
+import { councilDocuments, councilFor, councilName, councilProfile, councilTest, listCouncils } from "./services/localCouncilService";
 import * as accounts from "./services/memberAccountService";
 import { deleteEvidence, evidenceFile, readEvidence, saveEvidence } from "./services/memberEditRequestService";
 import { openAssembly } from "./services/ngaDelegationService";
@@ -54,7 +54,9 @@ async function figuresFor(owner: string, p: Period): Promise<Array<[string, stri
   const joined = members.filter((m) => { const d = pakistanDay(m.joined); return d >= p.from && d < p.to; }).length;
   const council = councilFor(institute), name = council ? councilName(council) : "";
   const held = await activityRows().then((rows) => rows.filter((a) => a.councils.includes(name) && a.on && a.on >= p.from && a.on < p.to && HELD.includes(a.status)).length, () => null);
-  return [["Members on the list", String(members.length)], ["Active members", String(members.filter((m) => m.status === "Active").length)], ["New members in this period", String(joined)], ...(held === null ? [] : [["Activities held in this period", String(held)] as [string, string]])];
+  const papers = councilDocuments(institute).filter((d) => d.on && d.on.padEnd(10, "-01") >= p.from && d.on < p.to);
+  return [["Members on the list", String(members.length)], ["Active members", String(members.filter((m) => m.status === "Active").length)], ["New members in this period", String(joined)], ...(held === null ? [] : [["Activities held in this period", String(held)] as [string, string]]),
+    ...(papers.length ? [["Letters and papers of the college in this period", papers.map((d) => `${d.title || COUNCIL_DOCUMENTS[d.type]}, ${showPartialDate(d.on)}`).join("; ").slice(0, 1000)] as [string, string]] : [])];
 }
 
 const termOf = (period: string) => { const [y, m] = period.split("-").map(Number), from = m > 12 || m >= 10 ? y : y - 1; return `${from}-${String(from + 1).slice(2)}`; };

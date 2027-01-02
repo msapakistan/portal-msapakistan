@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addMonths, councilWork, KIND_FACTS, MIN_POSTS, ONCE, regularWork, WORK_TYPES, workBookTitle } from "../shared/councilWork";
-import { TOOL_IDS, toolkitOf, toolOf } from "../shared/councilToolkit";
+import { hasWords, TOOL_IDS, toolkitOf, toolOf } from "../shared/councilToolkit";
 import { EMPTY_PROFILE, type CouncilStatus } from "../shared/councilProfile";
 import { DEFAULT_COUNCILS } from "../shared/localCouncils";
 import type { TrpcContext } from "./_core/context";
@@ -9,12 +9,12 @@ import { workWaiting } from "./councilWorkRouter";
 import { deadlines, SHEETS, SLIDES, WORD, type ToolContext } from "./data/toolkit";
 import { workBook } from "./data/workBook";
 import { calendarFile } from "./services/officeFiles";
-import { toolFile, toolkitZip } from "./services/toolkitService";
+import { portalWords, wordsFile, toolFile, toolkitZip } from "./services/toolkitService";
 import { resetToolkitForTests } from "./services/toolkitUploadService";
 import { appRouter } from "./routers";
 import { bylawsOn } from "./services/bylawsService";
 import { resetCouncilWorkForTests } from "./services/councilWorkService";
-import { resetLocalCouncilsForTests, saveCouncilProfile } from "./services/localCouncilService";
+import { councilProfile, resetLocalCouncilsForTests, saveCouncilProfile } from "./services/localCouncilService";
 import * as accounts from "./services/memberAccountService";
 import { resetReportsForTests } from "./services/reportService";
 
@@ -164,6 +164,86 @@ describe("toolkit files of the National Office", () => {
     await expect(as(vpi).upload({ ...base, types: ["temporary"], tool: "noc", name: "x.docx" })).rejects.toThrow("doesn't fit its name");
     await expect(as(vpi).upload({ ...base, types: ["temporary"], tool: "noc", name: "x.exe" })).rejects.toThrow("Use a PDF");
     await expect(as(vpi).upload({ ...base, types: ["temporary"], tool: null })).rejects.toThrow("title");
+  });
+});
+
+describe("toolkit words changed on the portal", () => {
+  const of = (tool: (typeof TOOL_IDS)[number], type: (typeof WORK_TYPES)[number] = "temporary") => as(vpi).words({ term: "2026-27", tool, type });
+  it("makes the same file from the unchanged words, for every file", async () => {
+    for (const nga of [null, "2027-08-10"]) for (const type of WORK_TYPES) for (const id of toolkitOf(type).filter(hasWords)) {
+      const r = { ...general(type, nga), council: { entry: first, head: "Ayesha Khan", facts: {} } } as never, words = portalWords(id, general(type))!;
+      expect(JSON.stringify(words), id).not.toMatch(/20(98|99)/);
+      // Two lists hold no line breaks, so the page can show one point per line.
+      if ("word" in words) for (const b of words.word.blocks) if ("items" in b) expect(b.items.join("")).not.toContain("\n");
+      expect((await wordsFile(id, r, words)).data.equals((await toolFile(id, r)).data), `${type} ${id}`).toBe(true);
+    }
+  }, 30_000);
+  it("gives councils the new words with their own names, until they are taken back", async () => {
+    const { words, same } = await of("permission"), text = async () => Buffer.from((await as(chair).file({ council: null, type: null, tool: "permission" })).data, "base64").toString("utf8");
+    expect(same).toEqual(["permanent", "temporary", "candidate"]);
+    if (!("word" in words)) throw new Error("not a Word file");
+    words.word.blocks.push({ kind: "text", text: "Greetings from {council}, {college}, {name}, {other}." });
+    await as(vpi).saveWords({ term: "2026-27", tool: "permission", types: ["temporary"], words });
+    expect(await text()).toContain(`Greetings from ${lc}, ${first.institute}, chair, {other}.`);
+    expect((await of("permission")).words).toEqual(words);
+    expect((await of("permission")).same).toEqual(["temporary"]);
+    expect(JSON.stringify((await of("permission", "permanent")).words)).not.toContain("Greetings");
+    const { uploads } = await as(vpi).manage({ term: "2026-27" });
+    expect(uploads).toMatchObject([{ tool: "permission", words: true }]);
+    expect(await as(vpi).copy({ from: "2026-27", to: "2027-28" })).toEqual({ copied: 1 });
+    expect((await as(vpi).words({ term: "2027-28", tool: "permission", type: "temporary" })).words).toEqual(words);
+    await as(vpi).remove({ id: uploads[0].id, types: ["temporary"] });
+    expect(await text()).not.toContain("Greetings");
+  });
+  it("is for those who manage the toolkit, and only for Word files and slides", async () => {
+    const { words } = await of("welcome"), base = { term: "2026-27", types: ["temporary" as const], words };
+    await expect(as(chair).words({ term: "2026-27", tool: "noc", type: "temporary" })).rejects.toThrow("Only the Vice-President");
+    await expect(as(chair).saveWords({ ...base, tool: "welcome" })).rejects.toThrow("Only the Vice-President");
+    await expect(of("members")).rejects.toThrow("Only Word files and slides");
+    await expect(as(vpi).saveWords({ ...base, tool: "noc" })).rejects.toThrow("Only Word files and slides");
+    await expect(as(vpi).saveWords({ ...base, tool: "welcome", types: ["observer" as never] })).rejects.toThrow();
+    await expect(of("proxy")).rejects.toThrow("not part of the toolkit");
+  });
+});
+
+describe("letters and papers of the college", () => {
+  const pdf = { name: "noc.pdf", data: `data:application/pdf;base64,${Buffer.from("%PDF-1.4 sample").toString("base64")}` }, noc = { type: "noc" as const, title: "", reference: "", on: "2027-01-20", version: null, link: null };
+  const home = async (u: Account) => as(u).home({ council: u === vpi ? first.short : null }), add = (u: Account, document: Parameters<ReturnType<typeof as>["papers"]["save"]>[0]["document"] = noc) => as(u).papers.save({ council: null, id: null, document, file: pdf });
+  it("counts an uploaded NOC everywhere, and no longer once it is removed", async () => {
+    expect((await home(chair)).work.find((t) => t.id === "noc")?.state).not.toBe("done");
+    await add(chair); await add(chair, { ...noc, type: "appreciation", title: "Blood drive" });
+    const d = await home(chair), paper = d.papers.find((x) => x.type === "noc")!;
+    expect(d.work.find((t) => t.id === "noc")?.state).toBe("done");
+    expect(paper).toMatchObject({ byCouncil: true, addedBy: "chair", version: 1 });
+    expect((await as(vpi).papers.all()).map((x) => [x.short, x.type]).sort()).toEqual([[first.short, "appreciation"], [first.short, "noc"]]);
+    expect(await as(vpi).papers.file({ council: first.short, id: paper.id })).toBe(pdf.data);
+    expect(councilProfile(first.institute).history.map((h) => h.event)).toEqual(["noc"]);
+    status("coordinator"); saveCouncilProfile(first.institute, { ...councilProfile(first.institute), history: [{ event: "noc", on: "2027-01-20", note: "" }] });
+    const letter = async () => Buffer.from((await as(chair).file({ council: null, type: null, tool: "status" })).data, "base64").toString("utf8");
+    expect(await letter()).toContain("Dated 20 January 2027, attached");
+    await as(chair).papers.save({ council: null, id: paper.id, document: { ...noc, on: "2027-01-21" }, file: null });
+    expect(councilProfile(first.institute).history.map((h) => h.on)).toEqual(["2027-01-21"]);
+    await as(chair).papers.remove({ council: null, id: paper.id });
+    expect([councilProfile(first.institute).history, (await home(chair)).papers.length, (await home(chair)).work.find((t) => t.id === "noc")?.state === "done"]).toEqual([[], 1, false]);
+  });
+  it("lets only the President or Coordinator of that council change its own uploads", async () => {
+    await expect(add(lvpm)).rejects.toThrow("Only the council's President");
+    await expect(add(member)).rejects.toThrow();
+    await expect(as(vpi).papers.save({ council: first.short, id: null, document: noc, file: pdf })).rejects.toThrow("Only the council's President");
+    await expect(as(chair).papers.save({ council: second.short, id: null, document: noc, file: pdf })).rejects.toThrow("not open to you");
+    await expect(as(chair).papers.all()).rejects.toThrow("national officials");
+    const boss = make("boss", "vpi"); accounts.upsertUser({ openId: boss.openId, role: "superadmin" } as never);
+    await as(accounts.findUserById(boss.id)!).papers.save({ council: first.short, id: null, document: noc, file: pdf });
+    const { id } = (await home(lvpm)).papers[0];
+    expect(await as(lvpm).papers.file({ council: null, id })).toBe(pdf.data);
+    await expect(as(chair).papers.remove({ council: null, id })).rejects.toThrow("The National Office added this document");
+  });
+  it("is open to an Observer Institute, and refuses a wrong or empty file", async () => {
+    status("observer");
+    await add(chair);
+    expect((await home(chair)).papers).toHaveLength(1);
+    await expect(as(chair).papers.save({ council: null, id: null, document: noc, file: null })).rejects.toThrow("Attach the document");
+    await expect(as(chair).papers.save({ council: null, id: null, document: noc, file: { name: "x.pdf", data: `data:application/pdf;base64,${Buffer.from("MZ program file").toString("base64")}` } })).rejects.toThrow("must be a PDF");
   });
 });
 

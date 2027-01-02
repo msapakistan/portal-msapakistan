@@ -52,6 +52,8 @@ export const TOOLS = {
 export type ToolId = keyof typeof TOOLS;
 export const TOOL_IDS = Object.keys(TOOLS) as [ToolId, ...ToolId[]];
 export const toolOf = (id: ToolId): Entry => TOOLS[id];
+/** Word files and slides can be changed on the page itself. */
+export const hasWords = (id: ToolId): boolean => ["docx", "pptx"].includes(toolOf(id).format);
 export const toolkitTitle = (t: WorkType) => (t === "coordinator" ? "Coordinator Toolkit" : "LC President Toolkit");
 export const toolkitOf = (type: WorkType): ToolId[] => TOOL_IDS.filter((id) => !toolOf(id).for || toolOf(id).for!.includes(type));
 
