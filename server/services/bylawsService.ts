@@ -6,6 +6,7 @@ import { showPartialDate } from "@shared/councilProfile";
 import { BYLAWS_2026 } from "../data/bylaws2026";
 import { MSAP_ASSETS_DIR } from "./documentService";
 import { BOTTOM, TOP, closeLetterhead, GREEN, INK, NAVY, openLetterhead, reportWriter, SOFT, WIDTH, X } from "./letterhead";
+import { bookPages, termOfDay } from "./publicationService";
 import { registerSnapshotStore } from "./snapshotStore";
 
 type State = { nextId: number; changes: Change[] };
@@ -34,17 +35,19 @@ export function updateChange(id: number, change: Partial<Change>, by: string, wh
 
 export const whoProposed = (c: Change) => (c.from === "vpm" ? "Vice-President for Members" : c.from === "councils" ? c.councils.join(" and ") : PROPOSERS[c.from]);
 
+const bylawsPages = (day: string) => bookPages("bylaws", { title: "Constitution and Bylaws", subtitle: EDITION, term: termOfDay(day), on: day, preparedBy: "Vice-President for Members (Secretary General)" });
+
 let made: { key: string; pdf: Promise<Buffer> } | null = null;
 /** Anyone may ask for the PDF, so the last one is kept until something changes. */
 export function bylawsPdf(day: string): Promise<Buffer> {
-  const key = `${day}|${JSON.stringify(state.changes.map((c) => [c.id, c.state, c.startsOn, c.until, c.adopted]))}`;
+  const key = `${day}|${JSON.stringify(bylawsPages(day))}|${JSON.stringify(state.changes.map((c) => [c.id, c.state, c.startsOn, c.until, c.adopted]))}`;
   if (made?.key !== key) { const next = { key, pdf: renderBylaws(day) }; next.pdf.catch(() => { if (made === next) made = null; }); made = next; }
   return made.pdf;
 }
 
 /** The whole text of a day, with the list of changes at the end. */
 export async function renderBylaws(day: string): Promise<Buffer> {
-  const { doc, finished, room } = openLetterhead("Constitution and Bylaws of MSA-Pakistan", "Constitution and Bylaws");
+  const { doc, finished, room } = openLetterhead("Constitution and Bylaws of MSA-Pakistan", "Constitution and Bylaws", bylawsPages(day));
   const list = bylawsOn(day), paused = new Map(suspensionsOn(state.changes, day).map((c) => [c.clause, c.until!]));
   const done = state.changes.filter((c) => c.state === "passed" && c.startsOn! <= day && c.adopted !== false);
   doc.font("head").fontSize(22).fillColor(NAVY).text("Constitution and Bylaws", X, 150, { width: WIDTH });

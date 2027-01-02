@@ -2,6 +2,7 @@
 import { showPartialDate } from "@shared/councilProfile";
 import { reportType, type ReportKey } from "@shared/reports";
 import { closeLetterhead, GREEN, INK, NAVY, openLetterhead, reportWriter, SOFT, WIDTH, X } from "./letterhead";
+import { bookPages, termOfDay, todayIs } from "./publicationService";
 import { registerSnapshotStore } from "./snapshotStore";
 
 export type SavedFile = { key: string; name: string };
@@ -30,7 +31,7 @@ export function putReport(r: Omit<Report, "id"> & { id?: number }): Report {
 }
 
 export async function renderReport(r: Report): Promise<Buffer> {
-  const t = reportType(r.type), { doc, finished, room } = openLetterhead(`${t.label}, ${r.label}`, t.label), { head, words, table } = reportWriter(doc, room);
+  const t = reportType(r.type), { doc, finished, room } = openLetterhead(`${t.label}, ${r.label}`, t.label, bookPages(t.every === "term" ? "annual" : "regular", { title: t.label, subtitle: r.label, term: termOfDay(r.sentOn ?? todayIs()), council: r.owner.startsWith("c:") ? r.title : undefined, on: r.sentOn ?? todayIs(), preparedBy: [r.by, r.title].filter((x, i, all) => x && all.indexOf(x) === i).join(", "), draft: r.state !== "sent" })), { head, words, table } = reportWriter(doc, room);
   doc.font("text").fontSize(9.5).fillColor(INK).text(r.sentOn ? `Handed in: ${showPartialDate(r.sentOn)}` : "Draft", X, 124, { width: WIDTH, align: "right" });
   doc.font("head").fontSize(19).fillColor(NAVY).text(t.label, X, 150, { width: WIDTH });
   doc.font("bold").fontSize(12).fillColor(GREEN).text(r.label, { width: WIDTH });

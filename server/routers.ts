@@ -38,6 +38,7 @@ import { MEMBERSHIP_ID_EXAMPLE, MEMBERSHIP_ID_FORMAT } from "@shared/localCounci
 import { partnerRouter } from "./partnerRouter";
 import { departureRouter } from "./departureRouter";
 import { assemblyRouter } from "./assemblyRouter";
+import { publicationRouter } from "./publicationRouter";
 import { bylawsRouter } from "./bylawsRouter";
 import { reportRouter } from "./reportRouter";
 import { fundingRouter } from "./fundingRouter";
@@ -817,6 +818,7 @@ export const appRouter = router({
   departure: departureRouter,
   bylaws: bylawsRouter,
   assembly: assemblyRouter,
+  publications: publicationRouter,
   bylawReports: reportRouter,
   funding: fundingRouter,
   card: router({

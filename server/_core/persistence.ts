@@ -30,6 +30,7 @@ import "../services/reportService";
 import "../services/fundingService";
 import "../services/activityReportService";
 import "../services/termStoryService";
+import "../services/publicationService";
 import "../services/letterDesignService";
 import "../services/localCouncilService";
 import "../services/nationalOfficialService";

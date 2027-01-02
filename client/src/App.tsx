@@ -45,6 +45,7 @@ const AdminGovernanceDashboard = lazy(() => import("./pages/AdminGovernanceDashb
 const Bylaws = lazy(() => import("./pages/Bylaws"));
 const Assembly = lazy(() => import("./pages/Assembly"));
 const MemberAssembly = lazy(() => import("./pages/Assembly").then((m) => ({ default: m.MemberAssembly })));
+const Publications = lazy(() => import("./pages/Publications"));
 const ObserverForm = lazy(() => import("./pages/ObserverForm"));
 const PublicBylaws = lazy(() => import("./pages/Bylaws").then((m) => ({ default: m.PublicBylaws })));
 const FundingPage = lazy(() => import("./pages/FundingPage"));
@@ -386,6 +387,11 @@ function Router() {
         <MemberLayout>
           <MemberAssembly />
         </MemberLayout>
+      </Route>
+      <Route path={"/admin/publications"}>
+        <OfficialLayout>
+          <Publications />
+        </OfficialLayout>
       </Route>
       <Route path={"/admin/assembly"}>
         <OfficialLayout>

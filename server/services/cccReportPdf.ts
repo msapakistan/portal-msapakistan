@@ -1,5 +1,6 @@
 /** Report of the Constitution Credential Committee on the letterhead: decisions, voting rights and recommendations. */
 import { closeLetterhead, GREEN, INK, NAVY, openLetterhead, type ReportTable, reportWriter, SOFT, WIDTH, X } from "./letterhead";
+import { bookPages, termOfDay, todayIs } from "./publicationService";
 
 export type { ReportTable };
 export type ReportContent = {
@@ -8,7 +9,7 @@ export type ReportContent = {
 };
 
 export async function renderCccReport(r: ReportContent): Promise<Buffer> {
-  const { doc, finished, room } = openLetterhead(`${r.assembly}: CCC ${r.kind}`, "Constitution Credential Committee");
+  const { doc, finished, room } = openLetterhead(`${r.assembly}: CCC ${r.kind}`, "Constitution Credential Committee", bookPages("ccc", { title: `CCC ${r.kind}`, subtitle: [r.assembly, r.place].filter(Boolean).join(", "), term: termOfDay(todayIs()), on: todayIs(), preparedBy: "Constitution Credential Committee", draft: !r.released }));
   doc.fontSize(9.5).fillColor(INK).text(r.released ? `Released: ${r.released}` : "Not released yet", X, 124, { width: WIDTH, align: "right" });
   doc.font("head").fontSize(19).fillColor(NAVY).text("Constitution Credential Committee", X, 156, { width: WIDTH });
   doc.font("bold").fontSize(13).fillColor(GREEN).text(r.kind, { width: WIDTH });

@@ -7,6 +7,7 @@ import {
 import { canAccessModule } from "@/_core/access";
 import { isCouncilBoard } from "@shared/councilAccess";
 import { isNationalOfficial } from "@shared/councilProfile";
+import { mayEditPublications } from "@shared/publications";
 import { canEditLetter } from "@shared/letterAccess";
 import { hasFullAccess } from "@shared/officialPositions";
 
@@ -106,6 +107,7 @@ export const OFFICIAL_MENU: MenuGroup[] = [
       { module: "nga", label: "Minutes", path: "/admin/nga/minutes", icon: FileText },
       { module: "plenary", label: "Plenary", description: "Plenary sessions, quorum and resolutions", path: "/admin/plenary", icon: Gavel },
       { module: null, label: "Reports", description: "The reports the bylaws ask for: write yours, read the others, see what is overdue", path: "/admin/reports", icon: FileText },
+      { module: null, label: "Title Pages and Publications", description: "Title page, team, messages, disclaimer and back page of our documents", path: "/admin/publications", icon: BookOpen, show: mayEditPublications },
       { module: null, label: "Constitution and Bylaws", description: "The text in force, motions to change it, and the history of changes", path: "/admin/bylaws", icon: BookOpen },
       { module: "governance", label: "Governance", description: "Positions, terms and the governance overview", path: "/admin/governance", icon: Scale },
     ],

@@ -3,6 +3,8 @@ import fs from "fs";
 import path from "path";
 import PDFDocument from "pdfkit";
 import { readLetter, type Line } from "@shared/letterText";
+import type { BookPages } from "@shared/publications";
+import { backPage, innerPages, titlePage } from "./bookPages";
 import { MSAP_ASSETS_DIR } from "./documentService";
 import { BISMILLAH_BOX, BISMILLAH_PATHS, EMBLEM_BOX, EMBLEM_PATHS, LOGO_BOX, LOGO_PATHS } from "@shared/letterArt";
 
@@ -10,8 +12,12 @@ export const W = 595.28, H = 841.89, X = 62, WIDTH = W - 2 * X, TOP = 32, BOTTOM
 export const NAVY = "#1B355E", GREEN = "#106E5B", INK = "#23344E", SOFT = "#5D7086", RULE = "#C9D6D2";
 type Doc = InstanceType<typeof PDFDocument>;
 
-/** A new document with the official font, Montserrat, as "text", "bold", "italic", "boldItalic" and "head", and the logo on its first page. */
-export function openLetterhead(title: string, subject: string): { doc: Doc; finished: Promise<Buffer>; room: (height: number) => void } {
+/** Documents that have a title page and a back page. */
+const books = new WeakMap<Doc, BookPages>();
+const SHEET = { W, H, X, WIDTH, TOP, BOTTOM };
+
+/** A new document with the official font, Montserrat, as "text", "bold", "italic", "boldItalic" and "head", and the logo on its first page. With `book`, its title pages come before; `only` stops after them. */
+export function openLetterhead(title: string, subject: string, book: BookPages | null = null, only = false): { doc: Doc; finished: Promise<Buffer>; room: (height: number) => void } {
   const doc = new PDFDocument({ size: [W, H], margins: { top: TOP, bottom: 0, left: X, right: X }, bufferPages: true, info: { Title: title, Author: "MSA-Pakistan", Subject: subject } });
   const chunks: Buffer[] = [];
   const finished = new Promise<Buffer>((resolve, reject) => { doc.on("data", (b: Buffer) => chunks.push(b)); doc.on("end", () => resolve(Buffer.concat(chunks))); doc.on("error", reject); });
@@ -20,8 +26,16 @@ export function openLetterhead(title: string, subject: string): { doc: Doc; fini
     doc.registerFont(key, fs.existsSync(found) ? found : plain);
   }
   const room = (height: number) => { if (doc.y + height > BOTTOM) { doc.addPage(); doc.y = TOP; } };
-  ground(doc);
+  if (book) {
+    books.set(doc, book);
+    titlePage(doc, book, SHEET);
+  } else ground(doc);
   doc.on("pageAdded", () => ground(doc));
+  if (book) {
+    innerPages(doc, book, SHEET, () => { doc.addPage(); doc.x = X; doc.y = TOP; });
+    if (only) return { doc, finished, room };
+    doc.addPage();
+  }
   const k = 132 / LOGO_BOX.w;
   doc.save().translate(X, 44).scale(k).translate(-LOGO_BOX.x, -LOGO_BOX.y);
   for (const [colour, p] of LOGO_PATHS) doc.path(p).fill(colour);
@@ -49,8 +63,8 @@ function ground(doc: Doc): void {
 
 /** Colour bands, our name in the footer and page numbers on every page, and a watermark when it is not final. Ends the document. */
 export function closeLetterhead(doc: Doc, footer: string | null, watermark: string | null): void {
-  const { count } = doc.bufferedPageRange();
-  for (let i = 0; i < count; i++) {
+  const { count } = doc.bufferedPageRange(), book = books.get(doc);
+  for (let i = book ? 1 : 0; i < count; i++) {
     doc.switchToPage(i);
     doc.page.margins.bottom = 0;
     const band = doc.linearGradient(0, 0, W, 0).stop(0, NAVY).stop(1, "#138A73");
@@ -58,7 +72,7 @@ export function closeLetterhead(doc: Doc, footer: string | null, watermark: stri
     if (watermark) { doc.save().fillOpacity(0.07).rotate(-38, { origin: [W / 2, H / 2] }).font("head").fontSize(88).fillColor("#B01C2A"); doc.text(watermark, (W - doc.widthOfString(watermark)) / 2, H / 2 - 60, { lineBreak: false }).restore(); }
     doc.font("text").fontSize(7.5).fillColor(SOFT);
     if (footer) doc.text(footer, X, H - FOOT - 13, { width: WIDTH * 0.75, lineBreak: false });
-    doc.text(`Page ${i + 1} of ${count}`, X, H - FOOT - 13, { width: WIDTH, align: "right", lineBreak: false });
+    doc.text(`Page ${i + 1} of ${book ? count + 1 : count}`, X, H - FOOT - 13, { width: WIDTH, align: "right", lineBreak: false });
     doc.rect(0, H - FOOT, W, FOOT).fill(band);
     // The official white logo.
     const k = 36 / LOGO_BOX.h;
@@ -68,6 +82,7 @@ export function closeLetterhead(doc: Doc, footer: string | null, watermark: stri
     doc.font("bold").fontSize(9).fillColor("#FFFFFF").text("Medical Students Nationwide", X, H - FOOT + 14, { width: WIDTH, align: "right", lineBreak: false });
     doc.font("text").fontSize(8.5).text("msapakistan.org", X, H - FOOT + 27, { width: WIDTH, align: "right", lineBreak: false });
   }
+  if (book) { doc.switchToPage(count - 1); doc.removeAllListeners("pageAdded"); doc.addPage(); backPage(doc, book, SHEET); }
   doc.end();
 }
 

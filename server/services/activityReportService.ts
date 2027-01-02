@@ -2,6 +2,7 @@
 import { activityFigures, councilShort, drawChart, type Figures, type ReportRow, type Shape } from "@shared/activityReport";
 import { showPartialDate } from "@shared/councilProfile";
 import { closeLetterhead, GREEN, INK, NAVY, openLetterhead, reportWriter, SOFT, WIDTH, X } from "./letterhead";
+import { bookPages, todayIs } from "./publicationService";
 import { registerSnapshotStore } from "./snapshotStore";
 import { storyPictures, termStory } from "./termStoryService";
 import { MESSAGE_POST_IDS, MESSAGE_POSTS } from "@shared/termStory";
@@ -47,7 +48,7 @@ function readable(doc: Doc, data: Buffer | undefined): data is Buffer {
 
 export async function renderActivityReport(all: ReportRow[], term: string, council: string, withList: boolean, on: string): Promise<Buffer> {
   const f: Figures = activityFigures(all, term, council), note = reportNote(term, council), story = termStory(term, council), pictures = await storyPictures(story);
-  const { doc, finished, room } = openLetterhead(`Activity report ${term}`, "Activity report");
+  const { doc, finished, room } = openLetterhead(`Activity report ${term}`, "Activity report", bookPages("activity", { title: "Activity Report", subtitle: `Term ${term}${council ? `, ${councilShort(council)}` : ""}`, term, council, on: todayIs(), preparedBy: council ? "Local Vice-President for Activities" : "Vice-President for Activities", picture: story.highlights.flatMap((h) => h.photos.map((p) => pictures.get(p.key))).find((p) => p !== undefined) }));
   const { head, words, table } = reportWriter(doc, room);
   doc.font("text").fontSize(9.5).fillColor(INK).text(`Prepared: ${on}`, X, 124, { width: WIDTH, align: "right" });
   doc.font("head").fontSize(21).fillColor(NAVY).text("Activity report", X, 152, { width: WIDTH });
