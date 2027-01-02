@@ -21,6 +21,7 @@ let boss: Account, vpm: Account, member: Account;
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-08-03T08:00:00Z") });
   accounts.resetMemberStoreForTests(); access.resetAllPermissions(); resetLocalCouncilsForTests(); resetBylawsForTests();
+  for (const c of DEFAULT_COUNCILS.slice(0, 3)) saveCouncilProfile(c.institute, { ...councilProfile(c.institute), status: "permanent" });
   [boss, vpm, member] = [make("boss", { role: "superadmin" }), make("vpm", { role: "official", officialPosition: "vpm" }), make("member")];
 });
 afterEach(() => { vi.useRealTimers(); });

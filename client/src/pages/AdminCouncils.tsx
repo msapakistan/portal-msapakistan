@@ -17,7 +17,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 
 type Council = inferRouterOutputs<AppRouter>["admin"]["councils"]["overview"]["councils"][number];
 
-const STATUS_ORDER = ["permanent", "temporary", "candidate", "coordinator"];
+const STATUS_ORDER = ["permanent", "temporary", "candidate", "coordinator", "observer"];
 
 /** Every local council with the code used in its members' IDs. */
 export default function AdminCouncils() {
@@ -30,8 +30,8 @@ export default function AdminCouncils() {
   const find = query.trim().toLowerCase();
   const at = (c: Council) => (term ? c.terms[term] ?? { members: 0, officials: 0, activities: 0, head: "" } : { members: c.members, officials: null, activities: Object.values(c.terms).reduce((n, t) => n + t.activities, 0), head: c.terms[councils.data?.term ?? ""]?.head ?? "" });
   // In a term, only the councils that had members, officials or activities then.
-  const rows = all.filter((c) => (!term || Boolean(c.terms[term])) && (!status || (c.status ?? "none") === status) && `${c.institute} ${c.name} ${c.code} ${c.aliases.join(" ")}`.toLowerCase().includes(find))
-    .sort((a, b) => (sort === "members" ? at(b).members - at(a).members : sort === "activities" ? at(b).activities - at(a).activities : sort === "status" ? STATUS_ORDER.indexOf(a.status ?? "") - STATUS_ORDER.indexOf(b.status ?? "") : 0) || (sort === "code" ? a.code.localeCompare(b.code, undefined, { numeric: true }) : 0) || lcName(a.name).localeCompare(lcName(b.name)));
+  const rows = all.filter((c) => (!term || Boolean(c.terms[term])) && (!status || c.status === status) && `${c.institute} ${c.name} ${c.code} ${c.aliases.join(" ")}`.toLowerCase().includes(find))
+    .sort((a, b) => (sort === "members" ? at(b).members - at(a).members : sort === "activities" ? at(b).activities - at(a).activities : sort === "status" ? STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status) : 0) || (sort === "code" ? a.code.localeCompare(b.code, undefined, { numeric: true }) : 0) || lcName(a.name).localeCompare(lcName(b.name)));
   const shared = (c: Council) => all.find((o) => o.code === c.code && o.institute !== c.institute);
 
   return (
@@ -51,7 +51,7 @@ export default function AdminCouncils() {
       <div className="flex flex-wrap gap-2">
         <Input aria-label="Search councils" placeholder="Search by institute, name or code" value={query} onChange={(e) => setQuery(e.target.value)} className="w-full bg-white sm:w-72" />
         <TermSelect terms={termsOf(all.flatMap((c) => Object.keys(c.terms)))} value={term} onChange={setTerm} />
-        <Choose label="Status" all="Any status" value={status} onChange={setStatus} options={[...Object.entries(COUNCIL_STATUS), ["none", "No status yet"]]} />
+        <Choose label="Status" all="Any status" value={status} onChange={setStatus} options={Object.entries(COUNCIL_STATUS)} />
         <Choose label="Sort by" all={null} value={sort} onChange={setSort} options={[["code", "Sort by code"], ["name", "Sort by name"], ["status", "Sort by status"], ["members", "Most members"], ["activities", "Most activities"]]} />
       </div>
       {councils.error && <p role="alert" className="text-sm text-red-700">{councils.error.message}</p>}
@@ -64,7 +64,7 @@ export default function AdminCouncils() {
                 <TableRow key={c.institute}>
                   <TableCell className="font-mono font-semibold">{c.code}</TableCell>
                   <TableCell className="whitespace-nowrap">{isNationalOfficial(user) ? <Link href={`/admin/councils/${encodeURIComponent(c.short)}`} className="font-semibold text-[#106E5B] underline-offset-2 hover:underline">{lcName(c.name)}</Link> : lcName(c.name)}</TableCell>
-                  <TableCell className="whitespace-nowrap">{c.status ? COUNCIL_STATUS[c.status] : "—"}</TableCell>
+                  <TableCell className="whitespace-nowrap">{COUNCIL_STATUS[c.status]}</TableCell>
                   <TableCell className="min-w-64 whitespace-normal">{c.institute}{shared(c) && <p className="text-xs font-semibold text-amber-800">{shared(c)!.name} has the same code</p>}</TableCell>
                   <TableCell className="min-w-36 whitespace-normal">{at(c).head || "—"}</TableCell>
                   <TableCell className="text-right">{at(c).members}</TableCell>

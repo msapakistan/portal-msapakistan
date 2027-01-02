@@ -78,7 +78,8 @@ describe("work to do of a council", () => {
     await expect(as(chair).file({ council: null, type: "permanent", tool: "all" })).rejects.toThrow("own council");
     await expect(as(member).home({ council: null })).rejects.toThrow();
     expect(await as(vpi).home({ council: first.short })).toMatchObject({ mayTick: false, council: { type: "temporary" } });
-    expect((await as(vpi).home({ council: second.short })).council).toMatchObject({ type: null, status: null });
+    expect((await as(vpi).home({ council: second.short })).council).toMatchObject({ type: "coordinator", status: "Coordinator Institute" });
+    expect((await as(vpi).home({ council: "LCWU" }))).toMatchObject({ council: { type: null, status: "Observer Institute" }, work: [], files: [] });
   });
   it("counts the deadlines before the NGA from its date", () => {
     const work = councilWork({ type: "permanent", today: "2027-07-20", term: "2026-27", nga: "2027-08-10", reports: [], members: 40, filled: MIN_POSTS, noc: true, activities: 2, delegates: 0, statusSince: null, councilSince: null, officeSince: null, done: {} });

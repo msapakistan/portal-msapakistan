@@ -54,7 +54,8 @@ const submit = (from: User, c: Change) => tell(from, officials().filter((u) => [
 const mayPropose = (kind: Change["kind"], council: NonNullable<ReturnType<typeof councilFor>>) => {
   const s = councilProfile(council.institute).status;
   if (s === "suspended" || s === "closed") throw fail("BAD_REQUEST", `${councilName(council)} is ${s}, so it can't propose anything.`);
-  if (kind !== "suspend" && s && s !== "permanent") throw fail("BAD_REQUEST", `${councilName(council)} is not a Permanent Local Council, so it can't propose a change (17.2.1).`);
+  if (s === "observer") throw fail("BAD_REQUEST", `${councilName(council)} is an Observer Institute, so it can't propose anything (5.33).`);
+  if (kind !== "suspend" && s !== "permanent") throw fail("BAD_REQUEST", `${councilName(council)} is not a Permanent Local Council, so it can't propose a change (17.2.1).`);
 };
 
 const row = (c: Change, u: User | null | undefined) => ({ ...c, log: undefined, by: whoProposed(c), name: proposalName(c), waitsFor: waitsFor(c), answersFor: u ? answersFor(c, u) : [],
@@ -77,9 +78,9 @@ export const bylawsRouter = router({
       edition: EDITION, editions: EARLIER_EDITIONS, today: now, on,
       clauses: bylawsOn(on), suspended: suspensionsOn(listChanges(), on).map((c) => ({ id: c.id, clause: c.clause, until: c.until!, no: c.no, book: c.book })),
       changes: listChanges().filter(sees).map((c) => ({ ...row(c, u), log: official ? c.log : [] })).reverse(),
-      may: { work, correct: corrects(u), council: own ? councilName(own) : null, permanent: own ? [null, undefined, "permanent"].includes(councilProfile(own.institute).status as never) : false },
+      may: { work, correct: corrects(u), council: own && councilProfile(own.institute).status !== "observer" ? councilName(own) : null, permanent: own ? councilProfile(own.institute).status === "permanent" : false },
       meeting: next && (work || own) ? { title: next.title, on: /^\d{4}-\d{2}-\d{2}/.test(next.scheduledFor) ? next.scheduledFor.slice(0, 10) : "" } : null,
-      councils: work || own ? listCouncils().map((c) => ({ name: councilName(c), status: councilProfile(c.institute).status })) : [],
+      councils: work || own ? listCouncils().filter((c) => councilProfile(c.institute).status !== "observer").map((c) => ({ name: councilName(c), status: councilProfile(c.institute).status })) : [],
     };
   }),
   pdf: publicProcedure.input(z.object({ on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable() })).query(async ({ input }) => `data:application/pdf;base64,${(await bylawsPdf(input.on && input.on < today() ? input.on : today())).toString("base64")}`),

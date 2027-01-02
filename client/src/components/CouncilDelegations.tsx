@@ -85,7 +85,7 @@ function Sent({ data, sessionId, onChange }: { data: Data; sessionId: number; on
             <details key={c.name} className="rounded-md border border-[#E7F4F0] p-3">
               <summary className="cursor-pointer font-medium text-[#1B355E]">{c.name}, {c.delegates.length} of {c.limit?.delegates ?? 0} delegates</summary>
               <div className="mt-2 space-y-2 text-sm">
-                <p className="text-[#5D7086]">{c.type ?? "No category recorded"}. Sent by {c.sentBy} on {showDate(c.sentAt!)}.</p>
+                <p className="text-[#5D7086]">{c.type ?? "No voting category"}. Sent by {c.sentBy} on {showDate(c.sentAt!)}.</p>
                 {over > 0 && <p className="text-amber-800">{over} over the limit or without a category, so they don&apos;t count. Ask the council to send a new list.</p>}
                 <ol className="list-decimal space-y-0.5 pl-5 text-[#1B355E]">{c.delegates.map((x) => <li key={x.id} className={x.counts ? "" : "text-gray-400 line-through"}>{x.name}{x.membershipId && <span className="text-[#5D7086]"> {x.membershipId}</span>}{x.plenary && <span className="ml-1 rounded-full bg-[#E7F4F0] px-2 py-0.5 text-xs font-semibold text-[#106E5B]">Plenary vote</span>}</li>)}</ol>
                 {c.limit?.plenary && (c.hasLink ? <p className="text-[#106E5B]">Can vote in plenary.</p> : <Button size="sm" variant="outline" disabled={link.isPending} onClick={() => link.mutate({ sessionId, lcName: c.name, lcEmail: c.plenaryEmail })}>Let this council vote in plenary</Button>)}

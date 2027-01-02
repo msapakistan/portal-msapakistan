@@ -86,7 +86,7 @@ function Toolkit({ type, council, tools }: { type: WorkType; council: string; to
 
 function Council({ d }: { d: Home }) {
   const c = d.council!, { get, busy } = useFile(), [, go] = useLocation(), tab = new URLSearchParams(useSearch()).get("tab") === "toolkit" ? "toolkit" : "work";
-  if (!c.type) return <section className={card}><h2 className="text-base font-bold">{c.name}</h2><p className={soft}>{c.status ? `This council is recorded as ${c.status.toLowerCase()}, so it has no work here.` : "The National Office has not recorded the status of this council yet. The work and the toolkit depend on it."}</p></section>;
+  if (!c.type) return <section className={card}><h2 className="text-base font-bold">{c.name}</h2><p className={soft}>{c.status === "Observer Institute" ? "An Observer Institute joins activities and has no vote (bylaws 5.33). The bylaws set no deadlines for it, so there is no work or toolkit here." : `This council is recorded as ${c.status?.toLowerCase()}, so it has no work here.`}</p></section>;
   const open = d.work.filter((t) => t.state !== "done"), count = (s: WorkState) => d.work.filter((t) => t.state === s).length;
   return (
     <>

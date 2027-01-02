@@ -7,7 +7,7 @@ import {
   MEMBERSHIP_ID_FORMAT,
   type LocalCouncilEntry,
 } from "@shared/localCouncils";
-import { EMPTY_PROFILE, ONCE, personKey, type CouncilDocument, type CouncilDocumentInput, type CouncilEvent, type CouncilProfile, type CouncilStatus } from "@shared/councilProfile";
+import { EMPTY_PROFILE, ONCE, personKey, STARTING_STATUS, type CouncilDocument, type CouncilDocumentInput, type CouncilEvent, type CouncilProfile, type CouncilStatus } from "@shared/councilProfile";
 import { pakistanDay } from "@shared/letterTerms";
 import { allMembershipIds, councilOfficialAccounts, membersWithCouncil, nationalOfficialAccounts } from "./memberAccountService";
 import { listNationalOfficials } from "./nationalOfficialService";
@@ -22,14 +22,26 @@ type State = {
   /** NOCs, letters of support and the like, by institute. */
   documents: Record<string, CouncilDocument[]>;
   nextDocumentId: number;
+  /** STARTING_STATUS has been filled in. */
+  statuses?: boolean;
 };
-const initial = (): State => ({ councils: structuredClone(DEFAULT_COUNCILS), issued: {}, profiles: {}, documents: {}, nextDocumentId: 1 });
+/** Fills in the known statuses once. LCWU was first listed as a Coordinator Institute; the President corrected it (Jan 2 2027). */
+function withStatuses(s: State): State {
+  if (s.statuses) return s;
+  const profiles = { ...s.profiles };
+  for (const { institute, short } of s.councils) {
+    const known = Object.hasOwn(STARTING_STATUS, short) ? STARTING_STATUS[short] : null, p = Object.hasOwn(profiles, institute) ? profiles[institute] : EMPTY_PROFILE;
+    if (known && (p.status === null || (known === "observer" && p.status === "coordinator"))) profiles[institute] = { ...p, status: known };
+  }
+  return { ...s, profiles, statuses: true };
+}
+const initial = (): State => withStatuses({ councils: structuredClone(DEFAULT_COUNCILS), issued: {}, profiles: {}, documents: {}, nextDocumentId: 1 });
 let state = initial();
 const save = registerSnapshotStore(
   "local-councils",
   () => state,
   (saved: Partial<State>) => {
-    state = { ...initial(), ...saved };
+    state = withStatuses({ ...initial(), statuses: false, ...saved });
     // The first list gave code A6 to two councils. The President kept it for
     // AUMDC and gave AVMC the free A8 (Jan 1 2027).
     const { councils } = state;
@@ -116,8 +128,11 @@ export function removeCouncil(institute: string): void {
   save();
 }
 
-export const councilProfile = (institute: string): CouncilProfile =>
-  Object.hasOwn(state.profiles, institute) ? state.profiles[institute] : EMPTY_PROFILE;
+/** A council without a recorded status is a Coordinator Institute (the President, Jan 2 2027). */
+export function councilProfile(institute: string): CouncilProfile & { status: CouncilStatus } {
+  const profile = Object.hasOwn(state.profiles, institute) ? state.profiles[institute] : EMPTY_PROFILE;
+  return { ...profile, status: profile.status ?? "coordinator" };
+}
 
 const byDate = (a: { on: string | null }, b: { on: string | null }) => (a.on ?? "9999").localeCompare(b.on ?? "9999");
 

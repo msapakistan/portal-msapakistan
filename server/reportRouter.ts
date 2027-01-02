@@ -32,8 +32,10 @@ const signedIn = officialProcedure.use(({ ctx, next }) => {
 const typesOf = (position: string | null | undefined) => REPORT_KEYS.filter((k) => { const by = reportType(k).by; return by !== "council" && by.includes(position ?? ""); });
 const COUNCIL_TYPES = REPORT_KEYS.filter((k) => reportType(k).by === "council");
 
+/** Annex 1 asks Local Councils and Coordinator Institutes for reports, not Observer Institutes. */
+const reports = (institute: string) => !["observer", "suspended", "closed"].includes(councilProfile(institute).status);
 function deskOf(me: User): Desk | null {
-  if (isCouncilBoard(me)) { const c = councilFor(me.localCouncil); return c ? { owner: `c:${c.institute}`, title: councilName(c), types: COUNCIL_TYPES, sends: canStartEdit(me) } : null; }
+  if (isCouncilBoard(me)) { const c = councilFor(me.localCouncil); return c && reports(c.institute) ? { owner: `c:${c.institute}`, title: councilName(c), types: COUNCIL_TYPES, sends: canStartEdit(me) } : null; }
   const types = inOffice(me) ? typesOf(me.officialPosition) : [];
   return types.length ? { owner: me.officialPosition === "supco" ? "supco" : `u:${me.id}`, title: me.officialPosition === "supco" ? "Supervising Council" : positionOf(me), types, sends: true, since: me.termStart && me.officialPosition !== "supco" ? pakistanDay(new Date(me.termStart)) : undefined } : null;
 }
@@ -67,7 +69,7 @@ export const ngaDay = nga;
 
 function overdue() {
   const desks: Desk[] = [
-    ...listCouncils().filter((c) => !["suspended", "closed", "terminated"].includes(councilProfile(c.institute).status ?? "")).map((c) => ({ owner: `c:${c.institute}`, title: councilName(c), types: COUNCIL_TYPES, sends: true })),
+    ...listCouncils().filter((c) => reports(c.institute)).map((c) => ({ owner: `c:${c.institute}`, title: councilName(c), types: COUNCIL_TYPES, sends: true })),
     ...accounts.nationalOfficialAccounts().flatMap((a) => { const u = accounts.findUserById(a.id), d = u && u.officialPosition !== "supco" ? deskOf(u) : null; return d ? [{ ...d, title: `${nameOf(u!)}, ${d.title}` }] : []; }),
     { owner: "supco", title: "Supervising Council", types: ["supco-term"], sends: true },
   ];

@@ -40,7 +40,7 @@ const isSubject = (c: Departure, u: User) => c.seat.userIds.includes(u.id);
 /** The offices that follow every case. */
 const office = (u: User) => ["vpi", "president", "supco"].some((p) => holds(u, p)) || u.role === "superadmin";
 const headOf = (u: User) => holds(u, "lc-president") || holds(u, "ci-coordinator");
-const mayVoteAsCouncil = (institute: string) => ["permanent", "temporary"].includes(councilProfile(institute).status ?? "");
+const mayVoteAsCouncil = (institute: string) => ["permanent", "temporary"].includes(councilProfile(institute).status);
 const nationalHolds = (s: Seat) => { const p = s.scope === "national" ? councilPostOf(s.title) : null; return p === "vpi" || p === "president" ? p : null; };
 const steps = (c: Departure) => stepsOf(c.kind, c.seat.scope, nationalHolds(c.seat));
 

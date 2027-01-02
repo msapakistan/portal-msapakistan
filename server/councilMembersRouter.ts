@@ -96,7 +96,7 @@ const delegationRouter = router({
     if (!session) return stop("No General Assembly is scheduled yet.");
     if (delegations.closedForChanges()) return stop("The last day for changes has passed. Ask the National Office.");
     const type = delegations.councilType(ctx.council);
-    if (!type) return stop("The National Office has not recorded your council's category yet.");
+    if (!type) return stop("Your council has no voting delegates, because it is an Observer Institute, suspended or closed.");
     const limit = delegations.delegationRules().limits[type];
     const userIds = Array.from(new Set(input.userIds));
     if (userIds.length > limit.delegates) return stop(`A ${type} can have at most ${limit.delegates} voting delegate${limit.delegates === 1 ? "" : "s"}.`);

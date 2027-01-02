@@ -76,7 +76,7 @@ export const assemblyRouter = router({
     return {
       today: today(), assembly: s && facts(s), call: call ?? null, open: Boolean(s && isOpen(call ?? null, today())),
       may: { register: me.role !== "superadmin" && me.officialPosition !== OC_POSITION, desk: open() && (isOffice(me) || oc !== null), council: open() && isCouncilBoard(me) },
-      me: { name: nameOf(me), phone: me.phone ?? "", council: council ? councilName(council) : "", active: me.role !== "user" || me.membershipStatus === "Active", decider },
+      me: { name: nameOf(me), phone: me.phone ?? "", council: council ? councilName(council) : "", votes: council !== null && councilProfile(council.institute).status !== "observer", active: me.role !== "user" || me.membershipStatus === "Active", decider },
       registration: r && { id: r.id, ref: r.ref, state: r.state, at: r.at, note: r.note, wantsVote: r.wantsVote, reason: r.reason },
     };
   }),
@@ -92,7 +92,7 @@ export const assemblyRouter = router({
     const own = council && !national && status !== "suspended" && status !== "closed" ? council.institute : null, self = own !== null && canStartEdit(me) && inOffice(me);
     const r = store.addRegistration({
       sessionId: s.id, who: "member", userId: me.id, council: own, kind: national ? "official" : "member", name: nameOf(me), email: me.email ?? "", phone: input.phone || me.phone || "", institution: me.institution ?? "", programme: me.discipline ?? "",
-      wantsVote: input.wantsVote && own !== null, reason: input.reason, needs: input.needs, state: self ? "accepted" : "waiting", oc: null, eb: null, note: "", paid: false, arrived: false,
+      wantsVote: input.wantsVote && own !== null && status !== "observer", reason: input.reason, needs: input.needs, state: self ? "accepted" : "waiting", oc: null, eb: null, note: "", paid: false, arrived: false,
     }, nameOf(me));
     const head = own && !self ? headOf(own) : null;
     if (head) sendNotice({ name: nameOf(me) }, { title: `${s.title}: ${nameOf(me)} wants to join your delegation`.slice(0, 200), body: "Accept or decline under Assembly Registration.", userIds: [head.id], email: false });

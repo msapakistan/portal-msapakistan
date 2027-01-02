@@ -55,7 +55,7 @@ export function AssemblyRegister({ home: h }: { home: AssemblyHome }) {
             <Field id="ar-phone" label="Phone"><Input id="ar-phone" type="tel" required maxLength={40} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></Field>
             <Field id="ar-reason" label="Why do you want to take part?" wide><Textarea id="ar-reason" required rows={4} value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} /></Field>
             <Field id="ar-needs" label="Anything the organisers should plan for, such as food or access (optional)" wide><Input id="ar-needs" maxLength={500} value={form.needs} onChange={(e) => setForm({ ...form, needs: e.target.value })} /></Field>
-            {h.me.council && <label className="flex items-start gap-2 sm:col-span-2"><input type="checkbox" className="mt-0.5 h-4 w-4 accent-[#138A73]" checked={form.wantsVote} onChange={(e) => setForm({ ...form, wantsVote: e.target.checked })} /><span>I would like to be a voting delegate. The President or Coordinator chooses them, up to the council&apos;s number of votes.</span></label>}
+            {h.me.votes && <label className="flex items-start gap-2 sm:col-span-2"><input type="checkbox" className="mt-0.5 h-4 w-4 accent-[#138A73]" checked={form.wantsVote} onChange={(e) => setForm({ ...form, wantsVote: e.target.checked })} /><span>I would like to be a voting delegate. The President or Coordinator chooses them, up to the council&apos;s number of votes.</span></label>}
             <div className="sm:col-span-2"><Button className={primary} disabled={send.isPending}>{send.isPending ? "Sending" : "Register"}</Button></div>
           </form>
         )}

@@ -49,8 +49,8 @@ describe("council delegations", () => {
     category("candidate");
     await expect(send([a.id], a.id)).rejects.toThrow(/no plenary vote/);
     await send([a.id], null);
-    category(null);
-    await expect(send([a.id], null)).rejects.toThrow(/category/);
+    category("observer");
+    await expect(send([a.id], null)).rejects.toThrow(/Observer Institute/);
     category("permanent");
     await as(boss).ccc.delegations.saveRules({ limits: DEFAULT_LIMITS, closesOn: "2020-01-01" });
     await expect(send([a.id], a.id)).rejects.toThrow(/last day/);

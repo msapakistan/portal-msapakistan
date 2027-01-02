@@ -202,7 +202,7 @@ function EditDialog({ d, clause, first, newNo, onClose }: { d: Home; clause: Cla
   const correct = trpc.bylaws.correct.useMutation(act((r: { sendBy: string }) => `Corrected. Send it to SupCo, EBTO, LCs and CIs by ${showPartialDate(r.sendBy)}.`, onClose));
   const kinds = (Object.keys(KINDS) as Kind[]).filter((k) => (k === "wording" ? d.may.correct : d.may.work || Boolean(d.may.council && (k === "suspend" || d.may.permanent))) && (k !== "suspend" || maySuspend(clause)));
   const change = (k: Kind) => { setKind(k); setNo(k === "add" ? clause.no.includes(".") ? clause.no.replace(/\d+$/, (n) => String(Number(n) + 1)) : nextPlace(d.clauses, clause.book, clause.no)!.no : clause.no); setText(k === "add" ? "" : clause.text); if (k === "suspend") setFrom("councils"); };
-  const writes = kind === "amend" || kind === "add" || kind === "wording", councils = d.councils.filter((c) => kind === "suspend" || !c.status || c.status === "permanent");
+  const writes = kind === "amend" || kind === "add" || kind === "wording", councils = d.councils.filter((c) => kind === "suspend" || c.status === "permanent");
   const article = kind === "add" && /^\d+$/.test(no), goes = kind === "remove" ? d.clauses.filter((c) => under(c, clause)) : [];
   const pair = kind === "suspend" || from === "councils";
   const save = (e: React.FormEvent) => {

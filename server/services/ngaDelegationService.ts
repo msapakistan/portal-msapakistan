@@ -40,11 +40,11 @@ export function openAssembly() {
   return session && session.status !== "concluded" ? session : null;
 }
 
-/** The kind of council, or null when it is suspended, closed or not recorded yet. */
+/** The kind of council, or null when it has no votes: an Observer Institute, suspended or closed. */
 export function councilType(council: Council): LcType | null {
   const status = councilProfile(council.institute).status;
-  const label = status ? COUNCIL_STATUS[status] : null;
-  return (LC_TYPES as readonly string[]).includes(label ?? "") ? (label as LcType) : null;
+  const label = COUNCIL_STATUS[status];
+  return (LC_TYPES as readonly string[]).includes(label) ? (label as LcType) : null;
 }
 export const closedForChanges = () => Boolean(state.closesOn && pakistanDay(new Date()) > state.closesOn);
 

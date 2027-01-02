@@ -36,7 +36,7 @@ export function CouncilVoters({ e }: { e: ElectionData }) {
   return (
     <section className={`space-y-4 ${card} p-5`}>
       <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 className="font-bold text-[#1B355E]">Voters of {r.council}</h2><p role="status" className={`text-sm font-semibold ${chosen.length > r.votes ? "text-red-700" : "text-[#106E5B]"}`}>{chosen.length} of {r.votes} chosen</p></div>
-      <p className="text-sm text-[#5D7086]">{r.type ? head : "The National Office has not recorded your council's category yet, so it has no votes. Please ask them to set it."}.{r.reason && ` ${r.reason}.`}</p>
+      <p className="text-sm text-[#5D7086]">{r.type ? head : "Your council has no votes, because it is an Observer Institute, suspended or closed"}.{r.reason && ` ${r.reason}.`}</p>
       {r.votes > 0 && (
         <>
           <p className="text-sm text-[#1B355E]">{r.closed ? `The voters are final since ${showDay(e.votersUntil)}. Ask the election commission for a change.` : single ? `You cast your council's vote yourself, or choose one member to do it. Save before ${showDay(e.votersUntil)}.` : `Choose from the members who applied, until ${showDay(e.votersUntil)}. Council officials should come first (bylaws 8.7.5).${r.chosen ? "" : " Until you save, only you can vote."}`}</p>
@@ -72,7 +72,7 @@ export function AllVoters({ e }: { e: ElectionData }) {
       {q.error && <p role="alert" className="text-sm text-red-700">{q.error.message}</p>}
       <ul className={`divide-y divide-[#E7EFEC] ${card}`}>{shown.map((c) => (
         <li key={c.institute} className="flex flex-wrap items-start justify-between gap-3 p-4 text-sm">
-          <div className="min-w-0 flex-1 basis-60"><p className="break-words font-bold text-[#1B355E]">{lcName(c.council)}</p><p className="text-[#5D7086]">{c.type ?? "No category yet"}{c.reason && `. ${c.reason}`}</p>{c.names.length > 0 && <p className="break-words text-[#1B355E]">{c.names.join(", ")}</p>}</div>
+          <div className="min-w-0 flex-1 basis-60"><p className="break-words font-bold text-[#1B355E]">{lcName(c.council)}</p><p className="text-[#5D7086]">{c.type ?? "No voting category"}{c.reason && `. ${c.reason}`}</p>{c.names.length > 0 && <p className="break-words text-[#1B355E]">{c.names.join(", ")}</p>}</div>
           <div className="text-right text-[#1B355E]"><p>{c.count} of {c.votes} votes{c.plenary && " + plenary"}</p>{!c.chosen && c.count > 0 && <p className="text-xs text-[#5D7086]">Not chosen yet</p>}{c.waiting > 0 && <p className="text-xs text-amber-800">{c.waiting} applied</p>}{e.runs && e.stage !== "finished" && <Button size="sm" variant="ghost" onClick={() => setEdit(c)}>Change</Button>}</div>
         </li>))}{!shown.length && !q.isLoading && <li className="p-6 text-center text-sm text-[#5D7086]">{all.length ? "No council has a vote yet. Record each council's category on its page under Local Councils." : "No councils yet."}</li>}</ul>
       {edit && <EditRights electionId={e.id} c={edit} onClose={() => setEdit(null)} />}

@@ -29,6 +29,7 @@ const TONE: Record<CouncilStatus, string> = {
   temporary: "bg-sky-100 text-sky-800",
   candidate: "bg-amber-100 text-amber-800",
   coordinator: "bg-slate-100 text-slate-700",
+  observer: "bg-violet-100 text-violet-800",
   suspended: "bg-red-100 text-red-800",
   closed: "bg-red-100 text-red-800",
 };
@@ -263,7 +264,7 @@ function Profile({ data, onEdit }: { data: Overview; onEdit?: () => void }) {
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-bold text-[#1B355E]">{council.name}</h1>
-            <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${profile.status ? TONE[profile.status] : "bg-slate-100 text-slate-700"}`}>{profile.status ? COUNCIL_STATUS[profile.status] : "Status not recorded"}</span>
+            <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${TONE[profile.status]}`}>{COUNCIL_STATUS[profile.status]}</span>
           </div>
           <p className="text-sm text-[#5D7086]">{[council.institute, council.institute.includes(profile.city) ? "" : profile.city, profile.province].filter(Boolean).join(", ")}</p>
           <p className="text-sm text-[#5D7086]">Code <span className="font-mono font-semibold text-[#1B355E]">{council.code}</span></p>
@@ -350,8 +351,7 @@ function Editor({ data: { council, profile, term }, onClose }: { data: Overview;
       <Panel title="Status">
         <div className="grid gap-3 sm:grid-cols-3">
           <div className="space-y-1"><Label htmlFor="c-status">Status</Label>
-            <select id="c-status" className={selectClass} value={draft.status ?? ""} onChange={(e) => set({ status: (e.target.value || null) as CouncilStatus | null })}>
-              <option value="">Not recorded</option>
+            <select id="c-status" className={selectClass} value={draft.status ?? "coordinator"} onChange={(e) => set({ status: e.target.value as CouncilStatus })}>
               {keysOf(COUNCIL_STATUS).map((s) => <option key={s} value={s}>{COUNCIL_STATUS[s]}</option>)}
             </select></div>
           <div className="space-y-1"><Label htmlFor="c-city">City</Label><Input id="c-city" value={draft.city} onChange={(e) => set({ city: e.target.value })} /></div>

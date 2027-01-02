@@ -14,7 +14,7 @@ import { getDb } from "../db";
 import { parseDate, parseTable } from "./memberImport";
 import { ACTIVITY_LEVELS, ACTIVITY_MODES, ACTIVITY_STATUSES as ACTIVITY_STATUS, COMMITTEE_IDS as COMMITTEES } from "@shared/activities";
 import { NATIONAL_GROUPS, type NationalGroup, type NationalOfficialInput } from "@shared/nationalOfficials";
-import { COUNCIL_DOCUMENTS, COUNCIL_EVENTS, COUNCIL_STATUS, webLink, type CouncilDocumentType, type CouncilEvent, type CouncilStatus } from "@shared/councilProfile";
+import { COUNCIL_DOCUMENTS, COUNCIL_EVENTS, COUNCIL_STATUS, webLink, type CouncilDocumentType, type CouncilEvent, type CouncilProfile, type CouncilStatus } from "@shared/councilProfile";
 import { RECORD_KINDS, type RecordInput, type RecordKind } from "@shared/memberRecord";
 import { findUserByIdentity } from "./memberAccountService";
 import { addEntries, hasEntry } from "./memberRecordService";
@@ -237,13 +237,13 @@ export const KINDS = {
     rowTitle: (v) => [v.localCouncil, v.record, v.name].filter(Boolean).join(", "),
     existing: async () => ({ find: () => undefined }),
     check: () => {
-      const profiles = new Map<string, ReturnType<typeof councilProfile>>();
+      const profiles = new Map<string, CouncilProfile>();
       return (v) => {
         const found = councilFor(v.localCouncil as string);
         if (!found) return { problem: `"${v.localCouncil}" is not in the Local Councils list` };
         const record = readCouncilRecord(v);
         if (typeof record === "string") return { problem: record };
-        const before = profiles.get(found.institute) ?? councilProfile(found.institute);
+        const before: CouncilProfile = profiles.get(found.institute) ?? councilProfile(found.institute);
         const after = withRecord(before, record);
         const link = v.link as string | null;
         if (link && record.kind !== "event") return { problem: "A link belongs on a NOC, a letter or another event" };

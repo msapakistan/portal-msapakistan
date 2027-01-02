@@ -7,6 +7,8 @@ export const COUNCIL_STATUS = {
   temporary: "Temporary LC",
   candidate: "Candidate LC",
   coordinator: "Coordinator Institute",
+  /** No MBBS or BDS degree: takes part in activities, has no vote (bylaws 5.33). */
+  observer: "Observer Institute",
   suspended: "Suspended",
   closed: "Closed",
 } as const;
@@ -51,6 +53,14 @@ export const councilProfileSchema = z.object({
   })).max(1000),
 });
 export type CouncilProfile = z.infer<typeof councilProfileSchema>;
+
+/** Councils that are not Coordinator Institutes, by short name (msapakistan.org and the President, Jan 2 2027). */
+export const STARTING_STATUS: Record<string, CouncilStatus> = Object.fromEntries((Object.entries({
+  permanent: ["AFMDC", "CKMC", "CMC", "FMU", "RIHS", "RLMC", "RMU", "SCM", "SMC", "SMDC", "SZMC"],
+  temporary: ["AJKMC", "DGKMC", "KIMS"],
+  candidate: ["ADMC", "BUHSC", "IIDC", "MIMC"],
+  observer: ["LCWU"],
+}) as Array<[CouncilStatus, string[]]>).flatMap(([status, list]) => list.map((short) => [short, status])));
 
 export const EMPTY_PROFILE: CouncilProfile = { status: null, city: "", province: "", firstMember: null, history: [], officials: [] };
 

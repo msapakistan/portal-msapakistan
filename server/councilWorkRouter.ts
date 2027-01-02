@@ -27,10 +27,10 @@ type Council = ReturnType<typeof listCouncils>[number];
 const fail = (code: "BAD_REQUEST" | "FORBIDDEN" | "NOT_FOUND", message: string) => new TRPCError({ code, message });
 const HELD = ["completed", "reporting", "evaluation"];
 
-/** The recorded status; a Coordinator's council without one is a Coordinator Institute. Suspended and closed councils have no work here. */
-function typeOf(council: Council, head?: User): WorkType | null {
+/** Observer Institutes and suspended or closed councils have no work here. */
+function typeOf(council: Council): WorkType | null {
   const { status } = councilProfile(council.institute);
-  return isWorkType(status) ? status : status === null && head?.officialPosition === "ci-coordinator" ? "coordinator" : null;
+  return isWorkType(status) ? status : null;
 }
 const headOfCouncil = (council: Council): User | undefined => {
   const ours = councilTest(council.institute);
@@ -76,14 +76,14 @@ const council = z.string().max(60).nullable();
 
 /** Work due in two weeks or overdue, for the head of a council. Reports have their own line on the home page. */
 export function workWaiting(userId: number): { count: number; late: number } {
-  const me = accounts.findUserById(userId), c = me && canStartEdit(me) ? councilFor(me.localCouncil) : null, type = c && typeOf(c, me);
+  const me = accounts.findUserById(userId), c = me && canStartEdit(me) ? councilFor(me.localCouncil) : null, type = c && typeOf(c);
   const list = c && type ? councilWork(factsOf(c, type, null)).filter((t) => !t.id.startsWith("report:") && !t.optional && (t.state === "late" || t.state === "soon")) : [];
   return { count: list.length, late: list.filter((t) => t.state === "late").length };
 }
 
 export const councilWorkRouter = router({
   home: signedIn.input(z.object({ council })).query(async ({ ctx, input }) => {
-    const c = chosen(ctx, input.council), type = c && typeOf(c, headOfCouncil(c)), status = c && councilProfile(c.institute).status;
+    const c = chosen(ctx, input.council), type = c && typeOf(c), status = c && councilProfile(c.institute).status;
     const facts = c && type ? factsOf(c, type, await heldBy(c)) : null;
     return {
       national: ctx.national, councils: ctx.national ? listCouncils().map((x) => ({ short: x.short, name: councilName(x), status: councilProfile(x.institute).status })) : [],
@@ -95,7 +95,7 @@ export const councilWorkRouter = router({
     };
   }),
   tick: signedIn.input(tickInput).mutation(({ ctx, input }) => {
-    const c = ctx.own, type = c && typeOf(c, ctx.me);
+    const c = ctx.own, type = c && typeOf(c);
     if (!c || !type || !canStartEdit(ctx.me)) throw fail("FORBIDDEN", "Only the council's President or Coordinator marks work as done.");
     if (!mayTick(type, termKey(currentTerm()), input.id)) throw fail("BAD_REQUEST", "This is not work that your council marks as done.");
     tick(c.institute, input.id, input.done ? { on: today(), by: nameOf(ctx.me) } : null);
@@ -108,8 +108,8 @@ export const councilWorkRouter = router({
       if (!ctx.national) throw fail("FORBIDDEN", "You can open the toolkit of your own council.");
       request = { type: input.type, term: termKey(currentTerm()), on: today(), nga: ngaDay(), council: null }; title = COUNCIL_STATUS[input.type];
     } else {
-      const c = chosen(ctx, input.council), head = c ? headOfCouncil(c) : undefined, type = c && typeOf(c, head);
-      if (!c || !type) throw fail("BAD_REQUEST", "The National Office has not recorded the status of this council yet.");
+      const c = chosen(ctx, input.council), head = c ? headOfCouncil(c) : undefined, type = c && typeOf(c);
+      if (!c || !type) throw fail("BAD_REQUEST", "There is no toolkit for a council with this status.");
       const facts = factsOf(c, type, input.tool === "all" || input.tool === "book" ? await heldBy(c) : null);
       request = { type, term: facts.term, on: facts.today, nga: facts.nga, council: { entry: c, head: head?.name?.trim() ?? "", facts } }; title = councilName(c);
     }

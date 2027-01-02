@@ -27,7 +27,7 @@ export default function AdminDelegation() {
   const d = query.data;
   const problem = !d ? null
     : !d.assembly ? "No General Assembly is scheduled yet. You can choose your delegates here once the National Office schedules one."
-      : !d.type || !d.limit ? "The National Office has not recorded your council's category yet, so the number of delegates isn't known. Please ask them to set it on your council's page."
+      : !d.type || !d.limit ? "Your council has no voting delegates, because it is an Observer Institute, suspended or closed."
         : d.limit.delegates === 0 ? `A ${d.type} sends no voting delegates to this assembly.` : null;
   return (
     <div className="space-y-5 py-6">

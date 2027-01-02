@@ -77,6 +77,13 @@ describe("local council profiles", () => {
     });
   });
 
+  it("knows the statuses from the start, and takes the rest as Coordinator Institutes", async () => {
+    const status = (short: string) => councils.councilProfile(DEFAULT_COUNCILS.find((c) => c.short === short)!.institute).status;
+    expect(["FMU", "KIMS", "ADMC", "LCWU", "AUMDC", "NMU"].map(status)).toEqual(["permanent", "temporary", "candidate", "observer", "coordinator", "coordinator"]);
+    await runBulkImport("councilHistory", "LC\tRecord\tDetails\nMSA-Pakistan FMU LC\tStatus\tSuspended\nMSA-Pakistan NMU LC\tStatus\tObserver Institute", { id: 1 });
+    expect(["FMU", "NMU"].map(status)).toEqual(["suspended", "observer"]);
+  });
+
   it("keeps the history when a council is renamed or its list is imported again", async () => {
     await runBulkImport("councilHistory", `LC\tRecord\tDetails\n${LC}\tStatus\tCandidate Local Council`, { id: 1 });
     councils.saveCouncil(C.institute, { ...C, institute: "Renamed College" });
