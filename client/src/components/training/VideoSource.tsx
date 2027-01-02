@@ -88,7 +88,7 @@ export function VideoSource({ lesson, onChange }: { lesson: LessonOf<"video">; o
         {!lesson.seconds && <span className="inline-flex items-center gap-1.5"><Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> Reading its length. Press play if this takes long.</span>}
         <Button type="button" size="sm" variant="outline" onClick={() => setChanging(true)}>Change video</Button>
       </div>
-      {s.type === "youtube" && <p className="max-w-2xl rounded-lg bg-[#FFF4E5] p-3 text-sm text-[#2B3F57]">YouTube decides whether to show an advert here, and its name in the picture still links to YouTube. Upload the file instead to have neither.</p>}
+      {s.type === "youtube" && <p className="max-w-2xl rounded-lg bg-[#FFF4E5] p-3 text-sm text-[#2B3F57]">While it plays, YouTube shows the video's title for a moment and its logo in the corner, and may show an advert. YouTube doesn't let a website remove these. Upload the file instead to have none of them.</p>}
     </div>
   );
   return (

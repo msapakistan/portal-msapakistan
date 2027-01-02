@@ -91,13 +91,16 @@ const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2];
 /**
  * A course video with the portal's own controls. They sit under the picture,
  * never on it: YouTube does not allow anything in front of its player.
+ * YouTube's own title, suggestions and buttons show while its player waits, so
+ * its player is on the page only while it plays. Before, between and after, the
+ * portal's own screen stands there instead.
  * `onPlayed` gets the parts played since its last call, every few seconds.
  */
 export function VideoPlayer({ source, title, start = 0, seconds = 0, load = false, onPlayed, onLength }: {
-  source: PlayerSource; title: string; start?: number; seconds?: number; /** Gets the player ready at once, without playing. */ load?: boolean;
+  source: PlayerSource; title: string; start?: number; seconds?: number; /** Finds out the length at once, without playing. */ load?: boolean;
   onPlayed?: (parts: Ranges, position: number) => void; onLength?: (seconds: number) => void;
 }) {
-  const [stage, setStage] = useState<"idle" | "on" | "ended">(load ? "on" : "idle");
+  const [stage, setStage] = useState<"idle" | "on" | "ended">(load && !(seconds && source.type === "youtube") ? "on" : "idle");
   const [from, setFrom] = useState(start), [auto, setAuto] = useState(!load);
   const [media, setMedia] = useState<Media | null>(null);
   const [playing, setPlaying] = useState(false), [waiting, setWaiting] = useState(false), [error, setError] = useState("");
@@ -143,27 +146,39 @@ export function VideoPlayer({ source, title, start = 0, seconds = 0, load = fals
     return () => { document.removeEventListener("visibilitychange", leave); document.removeEventListener("fullscreenchange", changed); };
   }, [send]);
 
+  const tube = source.type === "youtube", away = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(away.current), []);
+  /** Takes YouTube's player off the page and keeps the place. */
+  const park = () => { clearTimeout(away.current); look(); setPlaying(false); setWaiting(false); setMedia(null); setStage("idle"); };
+
   const on: Events = {
     ready: (m) => {
       setMedia(m);
       m.rate(speed);
       m.sound(volume, muted);
-      if (m.length()) { setLength(m.length()); onLength?.(m.length()); }
+      if (m.length()) { setLength(m.length()); onLength?.(m.length()); if (tube && !auto) park(); }
     },
-    playing: (yes) => { if (yes && media && !length) { setLength(media.length()); onLength?.(media.length()); } setPlaying(yes); },
-    waiting: setWaiting,
+    playing: (yes) => { if (yes && media && !length) { setLength(media.length()); onLength?.(media.length()); }
+      clearTimeout(away.current);
+      // A jump can pause YouTube for a moment; only a real pause takes it away.
+      if (!yes && tube) away.current = setTimeout(park, 400);
+      setPlaying(yes);
+    },
+    waiting: (yes) => { if (yes) clearTimeout(away.current); setWaiting(yes); },
     // Taking the player away also takes away the suggestions YouTube shows at the end.
-    ended: () => { look(); if (part.current && length && length - part.current[1] < 3) part.current[1] = length; setPlaying(false); setMedia(null); setStage("ended"); },
-    failed: (message) => { setError(message); setPlaying(false); setMedia(null); setStage("idle"); },
+    ended: () => { clearTimeout(away.current); look(); if (part.current && length && length - part.current[1] < 3) part.current[1] = length; setPlaying(false); setMedia(null); setStage("ended"); },
+    failed: (message) => { clearTimeout(away.current); setError(message); setPlaying(false); setMedia(null); setStage("idle"); },
   };
   const begin = (at: number) => { part.current = null; setError(""); setFrom(at); setAuto(true); setNow(at); setStage("on");
     // The button that was pressed goes away; the keys should still work.
     shell.current?.focus({ preventScroll: true });
   };
-  const toggle = () => { if (stage !== "on") return begin(stage === "ended" ? 0 : now); if (playing) media?.pause(); else media?.play(); };
+  const toggle = () => { if (stage !== "on") return begin(stage === "ended" ? 0 : now); if (!playing) media?.play(); else if (tube) park(); else media?.pause(); };
+  const can = length > 0 && !error && (stage === "on" ? media !== null : stage === "idle");
   const seek = (s: number) => {
-    if (!media) return;
+    if (!can) return;
     const to = Math.min(Math.max(0, s), Math.max(0, length - 0.5));
+    if (!media) return setNow(to);
     look();
     media.seek(to);
     if (part.current && part.current[1] > part.current[0]) parts.current.push(part.current);
@@ -185,7 +200,6 @@ export function VideoPlayer({ source, title, start = 0, seconds = 0, load = fals
       {under && <span className="text-sm text-white/75">{under}</span>}
     </button>
   );
-  const can = stage === "on" && media !== null;
 
   return (
     <div ref={shell} role="group" aria-label={`Video: ${title}`} tabIndex={-1} onKeyDown={keys} className={`flex flex-col overflow-hidden bg-[#0E1D31] outline-none ${full ? "h-screen w-screen" : "rounded-xl"}`}>
@@ -193,7 +207,7 @@ export function VideoPlayer({ source, title, start = 0, seconds = 0, load = fals
         {stage === "on" && (source.type === "file" ? <FileVideo key={`${source.url}|${from}`} url={source.url} start={from} auto={auto} title={title} on={on} /> : <YoutubeVideo key={from} id={source.id} start={from} auto={auto} title={title} on={on} />)}
         {stage === "idle" && (error
           ? <div role="alert" className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center text-white"><p className="max-w-md">{error}</p><button type="button" className="rounded-md border border-white/40 px-4 py-2 text-sm font-semibold hover:bg-white/10" onClick={() => begin(now)}>Try again</button></div>
-          : panel(<Play className="ml-1 h-7 w-7 fill-current" aria-hidden />, start > 5 ? `Continue at ${showSeconds(start)}` : title, () => begin(start), length ? showSeconds(length) : undefined))}
+          : panel(<Play className="ml-1 h-7 w-7 fill-current" aria-hidden />, now > 5 ? `Continue at ${showSeconds(now)}` : title, () => begin(now), length ? showSeconds(length) : undefined))}
         {stage === "ended" && panel(<RotateCcw className="h-7 w-7" aria-hidden />, "Watch again", () => begin(0))}
       </div>
       <div className="flex flex-wrap items-center gap-x-1 px-2 pb-1.5 pt-2 text-white">
