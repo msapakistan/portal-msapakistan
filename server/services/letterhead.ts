@@ -6,7 +6,7 @@ import { readLetter, type Line } from "@shared/letterText";
 import { MSAP_ASSETS_DIR } from "./documentService";
 import { BISMILLAH_BOX, BISMILLAH_PATHS, EMBLEM_BOX, EMBLEM_PATHS, LOGO_BOX, LOGO_PATHS } from "@shared/letterArt";
 
-export const W = 595.28, H = 841.89, X = 62, WIDTH = W - 2 * X, TOP = 74, BOTTOM = H - 82;
+export const W = 595.28, H = 841.89, X = 62, WIDTH = W - 2 * X, TOP = 32, BOTTOM = H - 72;
 export const NAVY = "#1B355E", GREEN = "#106E5B", INK = "#23344E", SOFT = "#5D7086", RULE = "#C9D6D2";
 type Doc = InstanceType<typeof PDFDocument>;
 
@@ -39,9 +39,12 @@ const FOOT = 52;
 /** The grey emblem behind the text of every page. */
 function ground(doc: Doc): void {
   const size = 400, k = size / EMBLEM_BOX.w;
+  // Text that runs on to this page takes the last colour used, which must stay its own.
+  const own = doc as unknown as { _fillColor: unknown }, colour = own._fillColor;
   doc.save().fillOpacity(0.09).translate((W - size) / 2, (H - EMBLEM_BOX.h * k) / 2 + 20).scale(k).translate(-EMBLEM_BOX.x, -EMBLEM_BOX.y);
   for (const p of EMBLEM_PATHS) doc.path(p).fill("#7A8490");
   doc.restore();
+  own._fillColor = colour;
 }
 
 /** Colour bands, our name in the footer and page numbers on every page, and a watermark when it is not final. Ends the document. */
@@ -54,8 +57,8 @@ export function closeLetterhead(doc: Doc, footer: string | null, watermark: stri
     doc.rect(0, 0, W, 9).fill(band);
     if (watermark) { doc.save().fillOpacity(0.07).rotate(-38, { origin: [W / 2, H / 2] }).font("head").fontSize(88).fillColor("#B01C2A"); doc.text(watermark, (W - doc.widthOfString(watermark)) / 2, H / 2 - 60, { lineBreak: false }).restore(); }
     doc.font("text").fontSize(7.5).fillColor(SOFT);
-    if (footer) doc.text(footer, X, H - FOOT - 14, { width: WIDTH * 0.75, lineBreak: false });
-    doc.text(`Page ${i + 1} of ${count}`, X, H - FOOT - 14, { width: WIDTH, align: "right", lineBreak: false });
+    if (footer) doc.text(footer, X, H - FOOT - 13, { width: WIDTH * 0.75, lineBreak: false });
+    doc.text(`Page ${i + 1} of ${count}`, X, H - FOOT - 13, { width: WIDTH, align: "right", lineBreak: false });
     doc.rect(0, H - FOOT, W, FOOT).fill(band);
     // The official white logo.
     const k = 36 / LOGO_BOX.h;
@@ -159,7 +162,7 @@ export function reportWriter(doc: Doc, room: (height: number) => void) {
       doc.x = X;
       doc.y = y + height;
     };
-    room(64);
+    room(t.rows.length ? 64 : 40);
     if (t.title) doc.font("bold").fontSize(10.8).fillColor(INK).text(t.title, X, doc.y, { width: WIDTH }).moveDown(0.25);
     if (t.rows.length) { line(t.columns.map((c) => c.label), true); t.rows.forEach((row) => line(row)); } else words(t.empty);
     doc.y += 10;

@@ -1,8 +1,11 @@
 /** Keeps every change of the Constitution and Bylaws; the text of any day is the 2026-27 edition with the changes up to that day. */
-import { BOOKS, EARLIER_EDITIONS, EDITION, END, KIND_DONE, PROPOSERS, suspensionsOn, textOn, type Change, type Clause } from "@shared/bylaws";
+import fs from "fs";
+import path from "path";
+import { BOOKS, CLAUSE_PICTURES, EARLIER_EDITIONS, EDITION, END, KIND_DONE, PROPOSERS, suspensionsOn, textOn, type Change, type Clause } from "@shared/bylaws";
 import { showPartialDate } from "@shared/councilProfile";
 import { BYLAWS_2026 } from "../data/bylaws2026";
-import { closeLetterhead, GREEN, INK, NAVY, openLetterhead, reportWriter, SOFT, WIDTH, X } from "./letterhead";
+import { MSAP_ASSETS_DIR } from "./documentService";
+import { BOTTOM, TOP, closeLetterhead, GREEN, INK, NAVY, openLetterhead, reportWriter, SOFT, WIDTH, X } from "./letterhead";
 import { registerSnapshotStore } from "./snapshotStore";
 
 type State = { nextId: number; changes: Change[] };
@@ -52,7 +55,7 @@ export async function renderBylaws(day: string): Promise<Buffer> {
   for (const c of list) {
     if (c.book !== book) {
       book = c.book;
-      if (doc.y > 260) { doc.addPage(); doc.y = 74; }
+      room(130);
       doc.font("head").fontSize(17).fillColor(NAVY).text(BOOKS[c.book], X, doc.y + 4, { width: WIDTH });
       doc.y += 6;
     }
@@ -60,24 +63,34 @@ export async function renderBylaws(day: string): Promise<Buffer> {
     const text = c.text + (paused.has(c.id) ? `\n[Suspended until ${showPartialDate(paused.get(c.id)!)}]` : "");
     const set = () => doc.font(title ? "head" : "text").fontSize(size).fillColor(title ? NAVY : INK);
     if (title) doc.y += 9;
-    room(title ? 60 : Math.min(set().heightOfString(text, { width, lineGap: 2 }), 60));
+    const lines = text.split("\n"), first = set().heightOfString(lines[0], { width, lineGap: 2 });
+    room(CLAUSE_PICTURES[c.id] ? 360 : title ? 60 : Math.min(first, 30));
     const y = doc.y;
     doc.font(title ? "head" : "bold").fontSize(title ? size : 8.8).fillColor(title ? NAVY : GREEN).text(c.no, X, y, { width: wide - 4, lineBreak: false });
-    // A long paragraph goes on to the next page line by line.
+    // Text fills the page and goes on at the top of the next one.
     let at = y;
-    for (const line of text.split("\n")) {
-      set();
+    for (const line of lines) {
       doc.y = at;
-      const h = doc.heightOfString(line, { width, lineGap: 2 });
-      room(h);
+      room(Math.min(set().heightOfString(line, { width, lineGap: 2 }), 30));
+      doc.page.margins.bottom = doc.page.height - BOTTOM;
       set().text(line, left, doc.y, { width, lineGap: 2 });
+      doc.page.margins.bottom = 0;
       at = doc.y;
     }
     doc.x = X;
     doc.y = at + 4;
+    const picture = CLAUSE_PICTURES[c.id] && path.join(MSAP_ASSETS_DIR, CLAUSE_PICTURES[c.id].file);
+    if (picture && fs.existsSync(picture)) {
+      const { width: pw, height: ph } = (doc as unknown as { openImage(f: string): { width: number; height: number } }).openImage(picture), h = (WIDTH * ph) / pw;
+      // The heading stays on the page of its picture.
+      if (doc.y + h > BOTTOM) { doc.addPage(); doc.y = TOP; }
+      doc.image(picture, X, doc.y + 4, { width: WIDTH });
+      doc.x = X;
+      doc.y += h + 14;
+    }
   }
-  doc.addPage();
-  doc.y = 74;
+  room(260);
+  doc.y += 14;
   const { table } = reportWriter(doc, room);
   doc.font("head").fontSize(17).fillColor(NAVY).text("History", X, doc.y, { width: WIDTH });
   doc.y += 6;

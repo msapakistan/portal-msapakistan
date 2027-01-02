@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { addWorkingDays, compare } from "../shared/bylaws";
+import { addWorkingDays, compare, nextPlace } from "../shared/bylaws";
 import { DEFAULT_COUNCILS } from "../shared/localCouncils";
 import type { TrpcContext } from "./_core/context";
 import * as access from "./config/modulePermissionService";
@@ -49,7 +49,29 @@ describe("the constitution and bylaws", () => {
     const added = await as(boss).propose({ ...base, kind: "add", clause: "B1.3", no: "1.4", text: "A new paragraph." }), gone = await as(boss).propose({ ...base, kind: "remove", clause: "B1.2" });
     await as(boss).vote(vote(added.id)); await as(boss).vote(vote(gone.id));
     expect(latestBylaws().filter((c) => c.book === "B" && c.no.startsWith("1.")).map((c) => c.no)).toEqual(["1.1", "1.3", "1.4"]);
-    await expect(as(boss).propose({ ...base, kind: "remove", clause: "B1" })).rejects.toThrow("come first");
+  });
+  it("removes an article with its paragraphs, and adds one with its own", async () => {
+    const under1 = () => latestBylaws().filter((c) => c.book === "B" && /^1(\.|$)/.test(c.no)).length, size = latestBylaws().length, here = under1();
+    const early = await as(boss).propose({ ...base, kind: "remove", clause: "B1", no: "1", text: "" });
+    const edit = await as(boss).propose(base);
+    await as(boss).vote(vote(edit.id));
+    await expect(as(boss).vote(vote(early.id))).rejects.toThrow("were changed after this proposal");
+    const gone = await as(boss).propose({ ...base, kind: "remove", clause: "B1", no: "1", text: "" });
+    await expect(as(boss).vote(vote(gone.id, { startsOn: "2027-08-03" }))).rejects.toThrow("already has a change");
+    await as(boss).vote(vote(gone.id));
+    expect([under1(), latestBylaws().length]).toEqual([0, size - here]);
+    expect(bylawsOn("2027-08-04")).toHaveLength(size);
+
+    const place = nextPlace(latestBylaws(), "B", null)!;
+    expect(place.no).toBe("20");
+    const added = await as(boss).propose({ ...base, kind: "add", clause: place.after.id, no: place.no, text: "TRAINING", paragraphs: ["First rule.", "Second rule."] });
+    await as(boss).vote(vote(added.id));
+    expect(latestBylaws().filter((c) => c.book === "B").slice(-3).map((c) => [c.no, c.text])).toEqual([["20", "TRAINING"], ["20.1", "First rule."], ["20.2", "Second rule."]]);
+    expect(nextPlace(latestBylaws(), "B", "20")).toMatchObject({ no: "20.3", after: { no: "20.2" } });
+    await expect(as(boss).propose({ ...base, kind: "add", clause: "B2.1", no: "2.9", paragraphs: ["No."] })).rejects.toThrow("Only a new article");
+  });
+  it("prints the motion and debate maze", async () => {
+    expect((await bylawsPdf("2027-08-03")).toString("latin1")).toContain("/Width 622");
   });
   it("refuses a vote on a text that changed since", async () => {
     const one = await as(boss).propose(base), two = await as(boss).propose({ ...base, text: "Another seat." });

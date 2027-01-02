@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
-import { Download, History, PenLine, Search } from "lucide-react";
+import { Download, History, PenLine, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { inferRouterOutputs } from "@trpc/server";
-import { BOOKS, carried, compare, KIND_DONE, KINDS, maySuspend, PROPOSERS, proposalInput, type Book, type Kind } from "@shared/bylaws";
+import maze from "@/assets/msap/motion-and-debate-maze.png";
+import { BOOKS, carried, CLAUSE_PICTURES, compare, KIND_DONE, KINDS, maySuspend, nextPlace, PROPOSERS, proposalInput, under, type Book, type Kind } from "@shared/bylaws";
 import { showPartialDate } from "@shared/councilProfile";
 import type { AppRouter } from "../../../server/routers";
 import { Field, primary, selectClass } from "@/components/registry/parts";
@@ -16,6 +17,7 @@ import { trpc } from "@/lib/trpc";
 type Home = inferRouterOutputs<AppRouter>["bylaws"]["book"];
 type Clause = Home["clauses"][number];
 type Change = Home["changes"][number];
+const PICTURES: Record<string, string> = { "motion-and-debate-maze.png": maze };
 const soft = "text-[#5D7086]", card = "rounded-xl border border-[#D9E4E1] bg-white";
 const STATE = { proposed: ["Waiting for the vote", "bg-amber-100 text-amber-900"], passed: ["Passed", "bg-emerald-100 text-emerald-900"], failed: ["Did not pass", "bg-slate-200 text-slate-800"], withdrawn: ["Withdrawn", "bg-slate-200 text-slate-800"] } as const;
 const chapterOf = (c: Pick<Clause, "book" | "no">) => `${c.book}${c.no.split(".")[0]}`;
@@ -29,7 +31,7 @@ const useAct = () => {
 /** The Constitution and Bylaws to read and search, with the changes; officials of the NGA also record motions here. */
 export function BylawsBook() {
   const [on, setOn] = useState<string | null>(null), query = trpc.bylaws.book.useQuery({ on }, { retry: false, placeholderData: (old) => old }), utils = trpc.useUtils();
-  const [tab, setTab] = useState<Book | "changes">("B"), [chapter, setChapter] = useState("B1"), [text, setText] = useState(""), [edit, setEdit] = useState<{ clause: Clause; kind: Kind } | null>(null), [past, setPast] = useState<Clause | null>(null), [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState<Book | "changes">("B"), [chapter, setChapter] = useState("B1"), [text, setText] = useState(""), [edit, setEdit] = useState<{ clause: Clause; kind: Kind; no?: string } | null>(null), [past, setPast] = useState<Clause | null>(null), [busy, setBusy] = useState(false);
   const d = query.data;
   const chapters = useMemo(() => (d?.clauses ?? []).filter((c) => !c.no.includes(".")), [d]);
   if (query.error) return <p role="alert" className="text-sm text-red-700">{query.error.message}</p>;
@@ -41,6 +43,8 @@ export function BylawsBook() {
   const now = d.on === d.today;
   const open = (t: typeof tab) => { setTab(t); setText(""); if (t !== "changes") setChapter(chapters.find((c) => c.book === t)?.id ?? ""); };
   const pdf = async () => { setBusy(true); try { await openDataUrl(() => utils.bylaws.pdf.fetch({ on }, { staleTime: 0 })); } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); } };
+  const at = tab === "changes" ? undefined : chapters.find((c) => c.id === chapter);
+  const add = (parent: string | null) => { const place = tab === "changes" ? null : nextPlace(d.clauses, tab, parent); if (place) setEdit({ clause: place.after, kind: "add", no: place.no }); };
   const line = (c: Clause) => {
     const heading = !c.no.includes("."), changed = d.changes.filter((x) => x.clause === c.id && x.kind !== "add" && x.state === "passed" || (x.kind === "add" && c.id === `n${x.id}`)), paused = d.suspended.find((s) => s.clause === c.id);
     return (
@@ -49,12 +53,14 @@ export function BylawsBook() {
         <div className="min-w-0 flex-1 basis-full sm:basis-0">
           {hits && <p className={`text-xs ${soft}`}>{BOOKS[c.book]}, {sentence(chapters.find((x) => x.id === chapterOf(c))?.text ?? "")}</p>}
           <p className={`whitespace-pre-line break-words ${heading ? "text-lg font-extrabold" : "text-[15px] leading-relaxed text-[#23344E]"}`}>{heading ? sentence(c.text) : c.text}</p>
+          {CLAUSE_PICTURES[c.id] && PICTURES[CLAUSE_PICTURES[c.id].file] && <a href={PICTURES[CLAUSE_PICTURES[c.id].file]} target="_blank" rel="noreferrer" className="mt-3 block"><img src={PICTURES[CLAUSE_PICTURES[c.id].file]} alt={CLAUSE_PICTURES[c.id].alt} className="h-auto w-full max-w-3xl rounded-lg border border-[#D9E4E1] bg-white" /></a>}
           {(paused || changed.length > 0) && <p className="mt-1.5 flex flex-wrap gap-2 text-xs font-semibold">
             {paused && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-amber-900">Suspended until {showPartialDate(paused.until)}</span>}
             {changed.length > 0 && <button type="button" onClick={() => setPast(c)} className="rounded-full bg-[#E7F4F0] px-2 py-0.5 text-[#106E5B] hover:underline">{changed[0].kind === "add" ? "Added" : "Changed"} {showPartialDate(changed[0].startsOn!)}, see history</button>}
           </p>}
         </div>
         {now && (d.may.work || d.may.correct) && <Button size="sm" variant="ghost" className="h-8 shrink-0 text-[#106E5B]" aria-label={`Change ${BOOKS[c.book]} ${c.no}`} onClick={() => setEdit({ clause: c, kind: d.may.work ? "amend" : "wording" })}><PenLine className="h-4 w-4" aria-hidden /> Change</Button>}
+        {now && d.may.work && <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0 text-red-700" aria-label={`Remove ${BOOKS[c.book]} ${c.no}`} title={heading ? "Remove this article" : "Remove this paragraph"} onClick={() => setEdit({ clause: c, kind: "remove" })}><Trash2 className="h-4 w-4" aria-hidden /></Button>}
       </li>
     );
   };
@@ -76,17 +82,21 @@ export function BylawsBook() {
         <div className="grid gap-4 lg:grid-cols-[250px_minmax(0,1fr)]">
           <nav aria-label="Chapters" className="hidden lg:block"><ol className="sticky top-20 max-h-[calc(100vh-6rem)] space-y-0.5 overflow-y-auto pr-1">{chapters.filter((c) => c.book === tab).map((c) => <li key={c.id}><button type="button" aria-current={chapter === c.id} onClick={() => setChapter(c.id)} className={`flex w-full gap-2 rounded-md px-3 py-1.5 text-left ${chapter === c.id ? "bg-[#E7F4F0] font-bold text-[#106E5B]" : "hover:bg-white"}`}><span className="w-5 shrink-0 tabular-nums">{c.no}</span><span>{sentence(c.text)}</span></button></li>)}</ol></nav>
           <select aria-label="Chapter" className={`${selectClass} lg:hidden`} value={chapter} onChange={(e) => setChapter(e.target.value)}>{chapters.filter((c) => c.book === tab).map((c) => <option key={c.id} value={c.id}>{c.no}. {sentence(c.text)}</option>)}</select>
-          <ul className={`${card} divide-y divide-[#E7EFEC]`}>{shown.map(line)}</ul>
+          <div className="min-w-0 space-y-3">
+            {now && d.may.work && <div className="flex flex-wrap gap-2"><Button size="sm" className={primary} onClick={() => add(null)}><Plus className="h-4 w-4" aria-hidden /> Add article</Button>{at && <Button size="sm" variant="outline" className="bg-white" onClick={() => add(at.no)}><Plus className="h-4 w-4" aria-hidden /> Add paragraph to {at.no}</Button>}{at && <Button size="sm" variant="outline" className="bg-white text-red-700" onClick={() => setEdit({ clause: at, kind: "remove" })}><Trash2 className="h-4 w-4" aria-hidden /> Remove article {at.no}</Button>}</div>}
+            <ul className={`${card} divide-y divide-[#E7EFEC]`}>{shown.map(line)}</ul>
+          </div>
         </div>
       )}
-      {edit && <EditDialog key={edit.clause.id} d={d} clause={edit.clause} first={edit.kind} onClose={() => setEdit(null)} />}
+      {edit && <EditDialog key={`${edit.clause.id}${edit.kind}${edit.no}`} d={d} clause={edit.clause} first={edit.kind} newNo={edit.no} onClose={() => setEdit(null)} />}
       {past && <Dialog open onOpenChange={(o) => !o && setPast(null)}><DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto"><DialogHeader><DialogTitle>{BOOKS[past.book]} {past.no}: history</DialogTitle><DialogDescription>Newest first. Words taken out are struck through, words put in are underlined.</DialogDescription></DialogHeader><ul className="space-y-3">{d.changes.filter((c) => c.clause === past.id && c.kind !== "add" || `n${c.id}` === past.id).map((c) => <ChangeCard key={c.id} c={c} d={d} plain />)}</ul></DialogContent></Dialog>}
     </div>
   );
 }
 
-const Compared = ({ c }: { c: Pick<Change, "kind" | "no" | "text" | "before"> }) => {
-  const before = c.before?.text ?? "", after = c.kind === "remove" ? "" : c.kind === "suspend" ? before : c.text;
+const Compared = ({ c }: { c: Pick<Change, "kind" | "no" | "text" | "before" | "also"> }) => {
+  const rest = (c.also ?? []).map((p) => `\n${p.no} ${p.text}`).join("");
+  const before = c.before ? c.before.text + (c.kind === "remove" ? rest : "") : "", after = c.kind === "remove" ? "" : c.kind === "suspend" ? before : c.text + (c.kind === "add" ? rest : "");
   return <div className="space-y-1 rounded-lg bg-[#F7FAF9] p-3 leading-relaxed text-[#23344E]">{c.before && c.before.no !== c.no && c.kind !== "remove" && <p className="font-semibold">Number: <del className="text-red-800">{c.before.no}</del> <ins className="text-emerald-800">{c.no}</ins></p>}<p className="whitespace-pre-line break-words">{compare(before, after).map((p, i) => p.kind === "same" ? <span key={i}>{p.text}</span> : p.kind === "out" ? <del key={i} className="bg-red-50 px-0.5 text-red-800">{p.text}</del> : <ins key={i} className="bg-emerald-50 px-0.5 text-emerald-800">{p.text}</ins>)}</p></div>;
 };
 
@@ -99,7 +109,7 @@ function Changes({ d, onDay }: { d: Home; onDay: (day: string) => void }) {
         <select aria-label="Show changes" className={`${selectClass} sm:w-56`} value={show} onChange={(e) => setShow(e.target.value)}><option value="">All changes</option>{d.may.work && <option value="proposed">Waiting for the vote</option>}<option value="passed">Passed</option>{d.may.work && <option value="failed">Did not pass</option>}<option value="wording">Wording corrections</option></select>
         <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (day) onDay(day); }}><Field id="by-day" label="Show the text of a day"><Input id="by-day" type="date" className="bg-white" min="2026-10-25" max={d.today} value={day} onChange={(e) => setDay(e.target.value)} /></Field><Button variant="outline" disabled={!day}>Show</Button></form>
       </div>
-      {d.may.work && <p className={soft}>To propose a change, open the paragraph and press Change. Once two thirds voted in favour, the text changes by itself.</p>}
+      {d.may.work && <p className={soft}>To propose a change, open the article and press Add, Change or Remove. Once two thirds voted in favour, the text changes by itself.</p>}
       {!list.length && <p className={`${card} p-5 ${soft}`}>{d.changes.length ? "No change matches." : "No change has been recorded since the 2026-27 edition."}</p>}
       <ul className="space-y-3">{list.map((c) => <ChangeCard key={`${c.id}-${c.state}-${c.sentOn}-${c.adopted}`} c={c} d={d} />)}</ul>
       <section className={`${card} p-5`}><h2 className="flex items-center gap-2 text-base font-bold"><History className="h-4 w-4" aria-hidden /> Earlier editions</h2><ul className="mt-2 divide-y divide-[#E7EFEC]">{[...d.editions].reverse().map(([on, what]) => <li key={on} className="flex flex-wrap justify-between gap-x-4 py-2"><span>{what}</span><span className={soft}>{showPartialDate(on)}</span></li>)}</ul></section>
@@ -149,30 +159,31 @@ function VoteForm({ c, today, onClose }: { c: Change; today: string; onClose: ()
   );
 }
 
-function EditDialog({ d, clause, first, onClose }: { d: Home; clause: Clause; first: Kind; onClose: () => void }) {
-  const act = useAct(), [kind, setKind] = useState<Kind>(first), [no, setNo] = useState(clause.no), [text, setText] = useState(clause.text), [reason, setReason] = useState("");
+function EditDialog({ d, clause, first, newNo, onClose }: { d: Home; clause: Clause; first: Kind; newNo?: string; onClose: () => void }) {
+  const act = useAct(), [kind, setKind] = useState<Kind>(first), [no, setNo] = useState(newNo ?? clause.no), [text, setText] = useState(first === "add" ? "" : clause.text), [body, setBody] = useState(""), [reason, setReason] = useState("");
   const [from, setFrom] = useState<keyof typeof PROPOSERS>("ebto"), [one, setOne] = useState(""), [two, setTwo] = useState(""), [meeting, setMeeting] = useState(""), [meetingOn, setMeetingOn] = useState("");
   const propose = trpc.bylaws.propose.useMutation(act((r: { late: boolean }) => (r.late ? "Recorded. It is less than three weeks before the meeting." : "Recorded. Enter the vote under Changes."), onClose));
   const correct = trpc.bylaws.correct.useMutation(act((r: { sendBy: string }) => `Corrected. Send it to SupCo, EBTO, LCs and CIs by ${showPartialDate(r.sendBy)}.`, onClose));
   const kinds = (Object.keys(KINDS) as Kind[]).filter((k) => (k === "wording" ? d.may.correct : d.may.work) && (k !== "suspend" || maySuspend(clause)));
-  const change = (k: Kind) => { setKind(k); setNo(k === "add" ? clause.no.replace(/\d+$/, (n) => String(Number(n) + 1)) : clause.no); setText(k === "add" ? "" : clause.text); if (k === "suspend") setFrom("councils"); };
+  const change = (k: Kind) => { setKind(k); setNo(k === "add" ? clause.no.includes(".") ? clause.no.replace(/\d+$/, (n) => String(Number(n) + 1)) : nextPlace(d.clauses, clause.book, clause.no)!.no : clause.no); setText(k === "add" ? "" : clause.text); if (k === "suspend") setFrom("councils"); };
   const writes = kind === "amend" || kind === "add" || kind === "wording", councils = d.councils.filter((c) => kind === "suspend" || !c.status || c.status === "permanent");
+  const article = kind === "add" && /^\d+$/.test(no), goes = kind === "remove" ? d.clauses.filter((c) => under(c, clause)) : [];
   const pair = kind === "suspend" || from === "councils";
   const save = (e: React.FormEvent) => {
     e.preventDefault();
     if (kind === "wording") return correct.mutate({ clause: clause.id, no, text, reason });
-    const ready = proposalInput.safeParse({ kind, clause: clause.id, no, text: writes ? text : "", reason, from: pair ? "councils" : from, councils: pair ? [one, two].filter(Boolean) : [], meeting, meetingOn });
+    const ready = proposalInput.safeParse({ kind, clause: clause.id, no, text: writes ? text : "", paragraphs: article ? body.split(/\n\s*\n/).map((t) => t.trim()).filter(Boolean) : [], reason, from: pair ? "councils" : from, councils: pair ? [one, two].filter(Boolean) : [], meeting, meetingOn });
     if (!ready.success) return void toast.error(ready.error.issues[0].message);
     propose.mutate(ready.data);
   };
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[92vh] max-w-2xl overflow-y-auto">
-        <DialogHeader><DialogTitle>{BOOKS[clause.book]} {clause.no}</DialogTitle><DialogDescription>{kind === "wording" ? "Only grammar, spelling and numbers, without changing the meaning. It applies at once and goes to the next NGA." : "This records the motion. The text changes only after the vote."}</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>{newNo ? article ? `Add an article to the ${BOOKS[clause.book]}` : `Add a paragraph to ${BOOKS[clause.book]} ${no.replace(/\.\d+$/, "")}` : `${BOOKS[clause.book]} ${clause.no}`}</DialogTitle><DialogDescription>{kind === "wording" ? "Only grammar, spelling and numbers, without changing the meaning. It applies at once and goes to the next NGA." : "This records the motion. The text changes only after the vote."}</DialogDescription></DialogHeader>
         <form className="grid gap-4 text-sm sm:grid-cols-2" onSubmit={save}>
-          <Field id="by-kind" label="What should happen"><select id="by-kind" className={selectClass} value={kind} onChange={(e) => change(e.target.value as Kind)}>{kinds.map((k) => <option key={k} value={k}>{k === "add" ? `Add a paragraph after ${clause.no}` : KINDS[k]}</option>)}</select></Field>
+          {!newNo && <Field id="by-kind" label="What should happen"><select id="by-kind" className={selectClass} value={kind} onChange={(e) => change(e.target.value as Kind)}>{kinds.map((k) => <option key={k} value={k}>{k === "add" ? `Add a paragraph after ${clause.no}` : k === "remove" && !clause.no.includes(".") ? "Remove the whole article" : KINDS[k]}</option>)}</select></Field>}
           {writes && <Field id="by-no" label="Number"><Input id="by-no" required value={no} onChange={(e) => setNo(e.target.value)} /></Field>}
-          {writes ? <Field id="by-text" label={kind === "add" ? "Text of the new paragraph" : "New text"} wide><Textarea id="by-text" required rows={7} value={text} onChange={(e) => setText(e.target.value)} /></Field> : <p className="whitespace-pre-line rounded-lg bg-[#F7FAF9] p-3 sm:col-span-2">{clause.text}</p>}
+          {article ? <><Field id="by-text" label="Title of the article"><Input id="by-text" required maxLength={300} value={text} onChange={(e) => setText(e.target.value)} /></Field><Field id="by-body" label={`Its paragraphs, with an empty line between them. They are numbered ${no}.1, ${no}.2 and so on.`} wide><Textarea id="by-body" rows={9} value={body} onChange={(e) => setBody(e.target.value)} /></Field></> : writes ? <Field id="by-text" label={kind === "add" ? "Text of the new paragraph" : "New text"} wide><Textarea id="by-text" required rows={7} value={text} onChange={(e) => setText(e.target.value)} /></Field> : <div className="max-h-60 space-y-1 overflow-y-auto rounded-lg bg-[#F7FAF9] p-3 sm:col-span-2"><p className="whitespace-pre-line">{clause.no} {clause.text}</p>{goes.length > 0 && <p className="font-semibold text-red-800">The {goes.length} paragraph{goes.length === 1 ? "" : "s"} under it {goes.length === 1 ? "goes" : "go"} too:</p>}{goes.map((c) => <p key={c.id} className="whitespace-pre-line">{c.no} {c.text}</p>)}</div>}
           {(kind === "amend" || kind === "wording") && text !== clause.text && <div className="sm:col-span-2"><p className="mb-1 font-semibold">What changes</p><Compared c={{ kind, no, text, before: { no: clause.no, text: clause.text } }} /></div>}
           {kind !== "wording" && <>
             {kind !== "suspend" && <Field id="by-from" label="Proposed by"><select id="by-from" className={selectClass} value={from} onChange={(e) => setFrom(e.target.value as typeof from)}>{Object.entries(PROPOSERS).map(([k, label]) => <option key={k} value={k}>{k === "councils" ? "Two Permanent Local Councils" : label}</option>)}</select></Field>}

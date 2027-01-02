@@ -23,8 +23,11 @@ const find = (n: number): Change => { const c = listChanges().find((x) => x.id =
 const clauseOf = (list: Clause[], clause: string): Clause => { const c = list.find((x) => x.id === clause); if (!c) throw fail("NOT_FOUND", "This paragraph is no longer in the text. Reload the page."); return c; };
 const freeNumber = (list: Clause[], book: Book, no: string, own?: string) => { if (list.some((x) => x.book === book && x.no === no && x.id !== own)) throw fail("CONFLICT", `${BOOKS[book]} ${no} already exists. Choose another number.`); };
 
+/** What goes with an article or paragraph when it is removed. */
+const inside = (list: Clause[], about: Clause) => list.filter((c) => under(c, about)).map(({ no, text }) => ({ no, text }));
+
 /** Changes of one paragraph follow each other in time. */
-const inTurn = (clause: string, startsOn: string) => { const last = listChanges().filter((c) => c.clause === clause && c.state === "passed" && c.kind !== "suspend" && c.adopted !== false).map((c) => c.startsOn!).sort().pop(); if (last && startsOn < last) throw fail("BAD_REQUEST", `This paragraph already has a change that starts on ${showPartialDate(last)}. Choose that day or a later one.`); };
+const inTurn = (clause: string, startsOn: string) => { const last = listChanges().filter((c) => (c.clause === clause || (c.kind === "add" && clause.split("-")[0] === `n${c.id}`)) && c.state === "passed" && c.kind !== "suspend" && c.adopted !== false).map((c) => c.startsOn!).sort().pop(); if (last && startsOn < last) throw fail("BAD_REQUEST", `This paragraph already has a change that starts on ${showPartialDate(last)}. Choose that day or a later one.`); };
 
 const row = (c: Change) => ({ ...c, log: undefined, by: whoProposed(c), late: c.meetingOn && c.log[0] ? isLate(c, c.log[0].at.slice(0, 10)) : false, sendBy: c.kind === "wording" && !c.sentOn && c.startsOn ? addWorkingDays(c.startsOn, 5) : null });
 
@@ -49,12 +52,13 @@ export const bylawsRouter = router({
     const councils = input.from === "councils" ? input.councils.map((n) => { const c = councilFor(n); if (!c) throw fail("BAD_REQUEST", `${n} is not on the list of councils.`); return c; }) : [];
     if (input.kind !== "suspend") for (const c of councils) { const s = councilProfile(c.institute).status; if (s && s !== "permanent") throw fail("BAD_REQUEST", `${councilName(c)} is not a Permanent Local Council, so it can't propose a change (17.2.1).`); }
     if (input.kind === "suspend" && !maySuspend(about)) throw fail("BAD_REQUEST", "The rules on suspension can't be suspended (17.3.3 d).");
-    if (input.kind === "remove" && list.some((c) => under(c, about))) throw fail("BAD_REQUEST", `Paragraphs under ${about.no} come first: remove or renumber them before it.`);
     if (input.kind === "amend" && input.text === about.text && input.no === about.no) throw fail("BAD_REQUEST", "Nothing was changed in the text.");
     const keeps = input.kind === "remove" || input.kind === "suspend";
     if (!keeps) freeNumber(list, about.book, input.no, input.kind === "amend" ? about.id : undefined);
+    const also = input.kind === "remove" ? inside(list, about) : input.kind === "add" ? input.paragraphs.map((text, i) => ({ no: `${input.no}.${i + 1}`, text })) : [];
+    if (input.kind === "add") for (const p of also) freeNumber(list, about.book, p.no);
     const c = addChange({
-      kind: input.kind, clause: about.id, book: about.book, no: keeps ? about.no : input.no, text: keeps ? "" : input.text, before: input.kind === "add" ? null : { no: about.no, text: about.text },
+      ...(also.length ? { also } : {}), kind: input.kind, clause: about.id, book: about.book, no: keeps ? about.no : input.no, text: keeps ? "" : input.text, before: input.kind === "add" ? null : { no: about.no, text: about.text },
       reason: input.reason, from: input.from, councils: councils.map(councilName), meeting: input.meeting, meetingOn: input.meetingOn,
       state: "proposed", votes: null, decidedOn: null, startsOn: null, until: null, sentOn: null, adopted: null, adoptedOn: null, log: [{ at: new Date().toISOString(), by, what: "Proposal recorded" }],
     });
@@ -73,7 +77,11 @@ export const bylawsRouter = router({
       const list = latestBylaws(), about = clauseOf(list, c.clause);
       if (c.before && (about.text !== c.before.text || about.no !== c.before.no)) throw fail("CONFLICT", `${BOOKS[c.book]} ${about.no} was changed after this proposal was written. Withdraw it and propose it again on the present text.`);
       if (c.kind === "amend" || c.kind === "add") freeNumber(list, c.book, c.no, c.kind === "amend" ? about.id : undefined);
-      if (c.kind === "remove" && list.some((x) => under(x, about))) throw fail("CONFLICT", `There are paragraphs under ${about.no}. Remove or renumber them first.`);
+      if (c.kind === "add") for (const p of c.also ?? []) freeNumber(list, c.book, p.no);
+      if (c.kind === "remove") {
+        if (JSON.stringify(inside(list, about)) !== JSON.stringify(c.also ?? [])) throw fail("CONFLICT", `The paragraphs under ${about.no} were changed after this proposal was written. Withdraw it and propose it again on the present text.`);
+        for (const x of list) if (under(x, about)) inTurn(x.id, input.startsOn);
+      }
       if (c.kind === "amend" || c.kind === "remove") inTurn(c.clause, input.startsOn);
       if (c.kind === "suspend" && (!input.until || input.until < input.startsOn)) throw fail("BAD_REQUEST", "Choose the last day of the meeting; the suspension ends with it.");
     }

@@ -9,6 +9,11 @@ export const EDITION = "2026-27 edition, amended at the 3rd NGA on 25 October 20
 /** The list of amendments printed at the end of the 2026-27 edition. */
 export const EARLIER_EDITIONS = [["2023-05-01", "Adoption of the first Constitution and Bylaws"], ["2024-09-22", "Amended at the 1st NGA, Rashid Latif Medical College, Lahore"], ["2025-09-06", "Amended at the 2nd NGA, Shifa College of Medicine, Islamabad"], ["2026-10-25", "Amended at the 3rd NGA, Federal Medical College, Islamabad"]] as const;
 
+/** Pictures printed under a paragraph, by paragraph. */
+export const CLAUSE_PICTURES: Record<string, { file: string; alt: string }> = {
+  A4: { file: "motion-and-debate-maze.png", alt: "Flow chart of a motion in the plenary: the chair reads the motion and asks for a seconder, then for amendments, then for direct negatives and alternative motions, until it passes, fails or is voted on." },
+};
+
 export const KINDS = { amend: "Change a paragraph", add: "Add a paragraph", remove: "Remove a paragraph", suspend: "Suspend a paragraph", wording: "Correct wording or numbering" } as const;
 export type Kind = keyof typeof KINDS;
 export const KIND_DONE: Record<Kind, string> = { amend: "Changed", add: "Added", remove: "Removed", suspend: "Suspended", wording: "Wording corrected" };
@@ -19,6 +24,8 @@ export type Change = {
   /** The paragraph it is about; for a new one, the paragraph it comes after. */
   clause: string;
   book: Book; no: string; text: string; before: { no: string; text: string } | null;
+  /** Paragraphs that come with a new article, or go with a removed one. */
+  also?: Array<{ no: string; text: string }>;
   reason: string; from: keyof typeof PROPOSERS | "vpm"; councils: string[]; meeting: string; meetingOn: string;
   state: ProposalState; votes: { for: number; against: number; abstain: number } | null; decidedOn: string | null;
   /** First day it applies; a suspension also has a last day. */
@@ -32,12 +39,15 @@ const day = z.string().regex(/^(19|20)\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01]
 const clause = z.string().trim().min(1).max(60), no = z.string().trim().regex(/^\d+(\.\d+){0,5}$/, "Write the number like 7.2.1"), text = z.string().trim().max(12_000);
 export const proposalInput = z.object({
   kind: z.enum(["amend", "add", "remove", "suspend"]), clause, no, text,
+  /** The paragraphs of a new article, in order. */
+  paragraphs: z.array(z.string().trim().min(2).max(12_000)).max(80).default([]),
   reason: z.string().trim().min(10, "Write why, in at least a sentence").max(4_000),
   from: z.enum(["supco", "ebto", "councils"]), councils: z.array(z.string().trim().min(1).max(255)).max(2),
   meeting: z.string().trim().min(2, "Name the meeting").max(200), meetingOn: day,
 }).superRefine((p, ctx) => {
   const say = (path: string, message: string) => ctx.addIssue({ code: "custom", path: [path], message });
   if (["amend", "add"].includes(p.kind) && p.text.length < 2) say("text", "Write the new text");
+  if (p.paragraphs.length && (p.kind !== "add" || p.no.includes("."))) say("paragraphs", "Only a new article brings its own paragraphs");
   if (p.kind === "suspend" && p.from !== "councils") say("from", "A suspension is proposed by two Local Councils (17.3.1)");
   if (p.from === "councils" && new Set(p.councils).size !== 2) say("councils", "Choose two different councils");
 });
@@ -51,15 +61,24 @@ export const carried = (v: { for: number; against: number }) => twoThirds(v);
 export const maySuspend = (c: Clause) => !(c.book === "B" && (c.no === "17.3" || c.no.startsWith("17.3.")));
 export const under = (c: Pick<Clause, "book" | "no">, parent: Pick<Clause, "book" | "no">) => c.book === parent.book && c.no.startsWith(`${parent.no}.`);
 
+/** Where a new paragraph goes: the next free number under an article or paragraph, or the next article when there is no parent. */
+export function nextPlace(list: Clause[], book: Book, parent: string | null): { after: Clause; no: string } | null {
+  const ours = list.filter((c) => c.book === book), inside = parent === null ? ours : ours.filter((c) => c.no === parent || c.no.startsWith(`${parent}.`));
+  if (!inside.length) return null;
+  const depth = parent === null ? 1 : parent.split(".").length + 1;
+  const last = Math.max(0, ...inside.map((c) => c.no.split(".")).filter((n) => n.length === depth).map((n) => Number(n[depth - 1])));
+  return { after: inside[inside.length - 1], no: `${parent === null ? "" : `${parent}.`}${last + 1}` };
+}
+
 const applies = (c: Change, on: string) => c.state === "passed" && c.kind !== "suspend" && c.adopted !== false && c.startsOn !== null && c.startsOn <= on;
 /** The text as it stands on a day. */
 export function textOn(seed: Clause[], changes: Change[], on: string): Clause[] {
   let list = seed;
   for (const c of changes.filter((c) => applies(c, on)).sort((a, b) => a.startsOn!.localeCompare(b.startsOn!) || a.id - b.id)) {
-    if (c.kind === "remove") list = list.filter((x) => x.id !== c.clause);
+    if (c.kind === "remove") { const gone = list.find((x) => x.id === c.clause); if (gone) list = list.filter((x) => x !== gone && !under(x, gone)); }
     else if (c.kind === "add") {
       const at = list.findIndex((x) => x.id === c.clause);
-      list = [...list.slice(0, at + 1), { id: `n${c.id}`, book: c.book, no: c.no, text: c.text }, ...list.slice(at + 1)];
+      list = [...list.slice(0, at + 1), { id: `n${c.id}`, book: c.book, no: c.no, text: c.text }, ...(c.also ?? []).map((p, i) => ({ id: `n${c.id}-${i + 1}`, book: c.book, ...p })), ...list.slice(at + 1)];
     } else list = list.map((x) => (x.id === c.clause ? { ...x, no: c.no, text: c.text } : x));
   }
   return list;
