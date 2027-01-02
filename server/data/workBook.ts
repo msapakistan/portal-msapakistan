@@ -64,16 +64,16 @@ export function workBook(c: BookContext): Chapter[] {
   ]);
 
   add("Your first 30 days", "Start with these. Tick each one when it is done.", ci ? [
-    head("Week 1"), check("Sign in to the portal and change your password.", "Get your official email address from the national VPI (Annex 2.11.4).", "Read the bylaws: article 7 and Annex 2 first.", "Save the contacts of chapter 3."),
+    head("Week 1"), check("Sign in to the portal and change your password.", "Get your official email address from the national VPI (Annex 2.11.4).", "Read the bylaws: article 7 and Annex 2 first.", "Save the contacts of part 3."),
     head("Week 2"), check("Choose your team of two members, and email the list to vpi@msapakistan.org, copy to ebto@msapakistan.org. This is due two weeks after your appointment (Annex 2.9).", "Agree who does what in the team.", "Open an Instagram or Facebook page for your institute, with the official LC/CI logo from the VPPRC."),
     head("Week 3"), check("Visit the first classes with a five-minute presentation.", "Speak to a teacher who is likely to support you.", "Start the list of interested students."),
-    head("Week 4"), check("Hand in the first memberships and fees (chapter 5).", "Ask the college about its No Objection Certificate (chapter 10).", "Plan your first activity with the national VPA (chapter 6)."),
+    head("Week 4"), check("Hand in the first memberships and fees (part 5).", "Ask the college about its No Objection Certificate (part 10).", "Plan your first activity with the national VPA (part 6)."),
     head("My goals for this term"), box("Three things I want to reach, and how I will know", 120),
   ] : [
-    head("Week 1"), check("Sign in to the portal and change your password.", "Take over the handover file, the email account and the social media of the council.", "Read the bylaws: articles 7, 8.7, 15 and 16, and Annexes 1 and 2.", "Write to the national VPI, and save the contacts of chapter 3."),
-    head("Week 2"), check("Check which posts are free, and open the calls (chapter 4).", "Check with the national VPF what the council still owes.", "Check the membership list with your VPM."),
+    head("Week 1"), check("Sign in to the portal and change your password.", "Take over the handover file, the email account and the social media of the council.", "Read the bylaws: articles 7, 8.7, 15 and 16, and Annexes 1 and 2.", "Write to the national VPI, and save the contacts of part 3."),
+    head("Week 2"), check("Check which posts are free, and open the calls (part 4).", "Check with the national VPF what the council still owes.", "Check the membership list with your VPM."),
     head("Week 3"), check("Hold the first meeting of your board: goals, tasks, meeting days.", "Name one or two people for the Local Supervising Council (bylaws 7.9).", "Meet the head of the college or the patron, and check that the NOC is on file."),
-    head("Week 4"), check("Fill in the calendar of events for the next two months (bylaws 7.8).", "Plan the membership drive and the orientation seminar.", "Hand in what is due: see the calendar in chapter 8."),
+    head("Week 4"), check("Fill in the calendar of events for the next two months (bylaws 7.8).", "Plan the membership drive and the orientation seminar.", "Hand in what is due: see the calendar in part 8."),
     head("My goals for this term"), box("Three things I want to reach, and how I will know", 120),
   ]);
 
@@ -110,7 +110,7 @@ export function workBook(c: BookContext): Chapter[] {
     text("Bylaws 7.6.5 to 7.6.11."),
     !ci && head("When an official is not active"),
     !ci && text("After one month without work and without a valid reason, an official other than the President can lose the post. Follow these steps:"),
-    !ci && check("Talk to the person first. This is advice, not a rule.", "Send a written warning at least seven days before, and give the chance to explain (chapter 14 has a text).", "Ask for the removal in the portal, under Resignations and Removals.", "Open the post again."),
+    !ci && check("Talk to the person first. This is advice, not a rule.", "Send a written warning at least seven days before, and give the chance to explain (part 14 has a text).", "Ask for the removal in the portal, under Resignations and Removals.", "Open the post again."),
     !ci && text("Bylaws 7.6.12 to 7.6.14."),
     !ci && head("Your Local Supervising Council"),
     !ci && text("One or two people, preferably former LC Presidents or experienced officials. They guide and oversee the board and hold no other post in it (bylaws 7.9)."),
@@ -217,7 +217,7 @@ export function workBook(c: BookContext): Chapter[] {
     votes && head("Other votes you take part in"),
     votes && list("Votes of no confidence: 1 vote for each council, through you. Three LC Presidents together can start one by email to supco@msapakistan.org (bylaws 11.13).", "Presidents' sessions, called by the National President with at least a week's notice (bylaws 8.9).", "Online votes between assemblies, if your council could vote at the last NGA (bylaws 8.7.15)."),
     type === "permanent" && head("Rights that only a Permanent LC has"),
-    type === "permanent" && list("Propose a change to the bylaws together with a second Permanent LC, at least three weeks before the NGA (bylaws 17.2).", "Vote through another Permanent LC on bylaw changes when you can't attend. Both must have voting rights. Write to that council and to the Secretary General; chapter 14 has the text (bylaws 8.7.14).", "Support a proposal for a new standing committee: it needs six Permanent LCs (bylaws 10.2.3)."),
+    type === "permanent" && list("Propose a change to the bylaws together with a second Permanent LC, at least three weeks before the NGA (bylaws 17.2).", "Vote through another Permanent LC on bylaw changes when you can't attend. Both must have voting rights. Write to that council and to the Secretary General; part 14 has the text (bylaws 8.7.14).", "Support a proposal for a new standing committee: it needs six Permanent LCs (bylaws 10.2.3)."),
     !ci && text("Any two Local Councils together can ask to suspend a paragraph of the bylaws, with their reasons in writing (bylaws 17.3)."),
     sheet([["Motion or candidate", 4.4], [votes ? "We vote" : "Our view", 1.6], ["Result", 1.6]], 8),
   ]);
@@ -228,12 +228,12 @@ export function workBook(c: BookContext): Chapter[] {
       check("Coordinator Institute for at least one month", `At least ${MIN_MEMBERS} registered members`, "NOC signed by the head, principal or dean of the college", "A cabinet with the structure of MSA-Pakistan", `At least 70% of the posts filled: ${MIN_POSTS} of ${COUNCIL_POST_IDS.length}`),
       text("Bylaws 7.2.1 and Annex 2.8. When all five are met and the Executive Board approves, you are a Candidate LC. The NGA then votes on the next step, Temporary LC."),
       head("The order that works best"), text("Memberships first, then the NOC, then the cabinet (Annex 2.11.27 and 2.11.32)."),
-      head("Getting the NOC"), check("Find a teacher who supports you.", "Ask for a meeting with the head of the college.", "Bring the official presentation, the names of colleges that already take part, and the text in chapter 14.", "Ask the Executive Board for a letter, or for someone to speak to the college, if you need it.", "Check that the NOC is on the college's letterhead, signed, stamped and dated.", "Email a scan to vpi@msapakistan.org."),
+      head("Getting the NOC"), check("Find a teacher who supports you.", "Ask for a meeting with the head of the college.", "Bring the official presentation, the names of colleges that already take part, and the text in part 14.", "Ask the Executive Board for a letter, or for someone to speak to the college, if you need it.", "Check that the NOC is on the college's letterhead, signed, stamped and dated.", "Email a scan to vpi@msapakistan.org."),
       sheet([["Member count on", 2], ["Number", 1.4], ["Posts filled", 1.4], ["Note", 4]], 6), box("What holds us back, and who can help", 80) ] },
     candidate: { title: "Becoming a Temporary LC", lead: "Two thirds of the votes at the NGA.", blocks: [
       text("A Candidate LC becomes a Temporary LC with a two-thirds majority at the NGA (bylaws 7.2.2). Send the application two weeks before (Annex 1.5). The national VPI reports on it, and the Executive Board presents it."),
       head("What the review looks at"), list("Your part in MSA-Pakistan so far", "How well your goals and activities fit", "Number of students, faculties and active members", "Activities, trainings and exchanges", "Papers that show your status and your work", "What you can still contribute", "Work with other councils, and how conflicts were handled"), text("Bylaws 7.4.2."),
-      head("Be ready"), check(`At least ${MIN_MEMBERS} members, and the list up to date`, "NOC on file", "Every post filled, or as many as possible", "All reports handed in", "All fees transferred", "A short record of your activities with photos and numbers", "A letter of support from the college (chapter 14)", "A speaker who answers questions at the NGA", "Talks with the Permanent and Temporary LCs: they vote"),
+      head("Be ready"), check(`At least ${MIN_MEMBERS} members, and the list up to date`, "NOC on file", "Every post filled, or as many as possible", "All reports handed in", "All fees transferred", "A short record of your activities with photos and numbers", "A letter of support from the college (part 14)", "A speaker who answers questions at the NGA", "Talks with the Permanent and Temporary LCs: they vote"),
       box("Our case in five sentences", 110), sheet([["LC that votes", 3], ["Spoken with", 2.4], ["Date", 1.4], ["Questions they have", 3]], 8) ] },
     temporary: { title: "Becoming a Permanent LC", lead: "After one year, and within three.", blocks: [
       text("After one year as a Temporary LC, the Executive Board looks at five points (bylaws 7.2.3):"),
@@ -272,7 +272,7 @@ export function workBook(c: BookContext): Chapter[] {
     ci ? text("If you graduate or leave, one of your assistants can take over, with the approval of the Executive Board (Annex 2.11.8). When your institute becomes a Candidate LC, it gets a cabinet with a President.")
       : text("You stay in office until the next President is appointed, while the other officials end with the term (bylaws 7.6.1)."),
     !ci && head("Choosing the next President"),
-    !ci && check("The Executive Board emails the dates for your council (bylaws 7.6.10).", "Open the call on all social media of the council. It names the papers and the addresses (bylaws 7.6.2); chapter 14 has the text.", "Interview with the Executive Board and the Supervising Council (bylaws 7.6.3).", "The new President opens the calls for all other posts (bylaws 7.6.5).", "If no one can follow you yet, you can move to the Local Supervising Council and help to find a solution (bylaws 7.9.4)."),
+    !ci && check("The Executive Board emails the dates for your council (bylaws 7.6.10).", "Open the call on all social media of the council. It names the papers and the addresses (bylaws 7.6.2); part 14 has the text.", "Interview with the Executive Board and the Supervising Council (bylaws 7.6.3).", "The new President opens the calls for all other posts (bylaws 7.6.5).", "If no one can follow you yet, you can move to the Local Supervising Council and help to find a solution (bylaws 7.9.4)."),
     head("What you hand over"),
     check("This book", "Email account and social media, with new passwords", "Membership list and receipts", "Account book, balance and open payments", "NOC and other papers of the college", "Reports, NEFs and NRFs that are still open", "Contacts at the college, partners and patrons", "Equipment, banners and stamps"),
     note("Never write passwords in this book. Change them together at the handover."),

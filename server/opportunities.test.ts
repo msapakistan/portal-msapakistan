@@ -129,7 +129,7 @@ describe("who may open what", () => {
   it("closes the work of officials to members, and leaves the rest open", async () => {
     for (const m of access.MODULE_LIST) access.setModuleEnabled(m.id, true);
     const member = make("m");
-    for (const area of ["finance", "governance", "meetings", "projects", "chapters", "nef", "nga", "audit", "cards"]) expect([area, access.accessLevel(member, area)]).toEqual([area, "none"]);
+    for (const area of ["finance", "governance", "meetings", "projects", "nef", "nga", "audit", "cards"]) expect([area, access.accessLevel(member, area)]).toEqual([area, "none"]);
     for (const area of ["recruitment", "activities", "events", "training", "elections", "documents", "communications"]) expect([area, access.accessLevel(member, area)]).toEqual([area, "view"]);
     await expect(as(member).meetings.list()).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(as(member).governance.sections()).resolves.toBeDefined();

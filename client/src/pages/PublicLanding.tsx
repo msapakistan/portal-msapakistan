@@ -48,7 +48,7 @@ const FEATURES = [
 const STEPS = [
   { num: "01", title: "Sign Up", desc: "Create your organization account in 2 minutes" },
   { num: "02", title: "Configure", desc: "Set up branding, modules, and governance rules" },
-  { num: "03", title: "Import", desc: "Bulk import your members, chapters, and data" },
+  { num: "03", title: "Import", desc: "Bulk import your members, councils and activities" },
   { num: "04", title: "Launch", desc: "Go live with your branded portal in under a week" },
 ];
 

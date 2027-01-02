@@ -544,7 +544,7 @@ class GoogleDriveEngine {
   private getMockAwardsData(): Record<string, unknown>[] {
     return [
       { id: 1, title: "Best Research Paper 2025", category: "research", recipients: 1, frequency: "annual" },
-      { id: 2, title: "Outstanding Chapter President", category: "leadership", recipients: 1, frequency: "annual" },
+      { id: 2, title: "Outstanding LC President", category: "leadership", recipients: 1, frequency: "annual" },
       { id: 3, title: "Community Health Champion", category: "community", recipients: 1, frequency: "annual" },
       { id: 4, title: "Volunteer of the Year", category: "volunteer", recipients: 1, frequency: "annual" },
     ];

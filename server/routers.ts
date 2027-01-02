@@ -1233,18 +1233,7 @@ export const appRouter = router({
   nef: nefRouter,
   nrf: nrfRouter,
 
-  // ============ MEMBER CHAPTER/PROJECT/TRAINING ROUTES ============
-  chapters: router({
-    list: protectedProcedure.input(z.object({ type: z.string().optional(), status: z.string().optional(), limit: z.number().optional() }).optional()).query(async ({ input }) => {
-      const { chaptersEngine } = await import("./config/chaptersEngine");
-      return chaptersEngine.list(input ?? {});
-    }),
-    get: protectedProcedure.input(z.object({ chapterId: z.number() })).query(async ({ input }) => {
-      const { chaptersEngine } = await import("./config/chaptersEngine");
-      return chaptersEngine.get(input.chapterId);
-    }),
-  }),
-
+  // ============ MEMBER PROJECT/TRAINING ROUTES ============
   projects: router({
     list: protectedProcedure.input(z.object({ status: z.string().optional(), limit: z.number().optional() }).optional()).query(async ({ input }) => {
       const { projectsEngine } = await import("./config/projectsEngine");
@@ -2365,22 +2354,6 @@ export const appRouter = router({
       }),
     }),
 
-    // ── Chapters (§21-27) ──────────────────────────────────────────────
-    chapters: router({
-      list: officialModuleProcedure("config").input(z.object({ type: z.string().optional(), status: z.string().optional(), limit: z.number().optional() }).optional()).query(async ({ input }) => {
-        const { chaptersEngine } = await import("./config/chaptersEngine");
-        return chaptersEngine.list(input ?? {});
-      }),
-      stats: officialModuleProcedure("config").query(async () => {
-        const { chaptersEngine } = await import("./config/chaptersEngine");
-        return chaptersEngine.getStats();
-      }),
-      create: officialModuleProcedure("config").input(z.object({ name: z.string(), shortName: z.string().optional(), city: z.string().optional(), province: z.string().optional(), type: z.string().optional() })).mutation(async ({ ctx, input }) => {
-        const { chaptersEngine } = await import("./config/chaptersEngine");
-        return chaptersEngine.create({ ...input, createdBy: ctx.user?.id });
-      }),
-    }),
-
     // ── Local Councils (§21-27) ─────────────────────────────────────
     lc: router({
       list: officialModuleProcedure("config").input(z.object({ status: z.string().optional(), city: z.string().optional(), limit: z.number().optional() }).optional()).query(async ({ input }) => {
@@ -3094,22 +3067,6 @@ export const appRouter = router({
       create: officialModuleProcedure("config").input(z.object({ title: z.string(), description: z.string().optional(), type: z.string().optional(), startDate: z.date(), endDate: z.date(), venue: z.string().optional(), city: z.string().optional(), mode: z.string().optional(), maxCapacity: z.number().optional(), fee: z.number().optional() })).mutation(async ({ ctx, input }) => {
         const { eventsEngine } = await import("./config/eventsEngine");
         return eventsEngine.create({ ...input, createdBy: ctx.user?.id });
-      }),
-    }),
-
-    // ── Chapters Module (§21-27) ────────────────────────────────────────
-    chapters: router({
-      list: officialModuleProcedure("config").input(z.object({ type: z.string().optional(), status: z.string().optional(), limit: z.number().optional() }).optional()).query(async ({ input }) => {
-        const { chaptersEngine } = await import("./config/chaptersEngine");
-        return chaptersEngine.list(input ?? {});
-      }),
-      stats: officialModuleProcedure("config").query(async () => {
-        const { chaptersEngine } = await import("./config/chaptersEngine");
-        return chaptersEngine.getStats();
-      }),
-      create: officialModuleProcedure("config").input(z.object({ name: z.string(), shortName: z.string().optional(), city: z.string().optional(), province: z.string().optional(), type: z.string().optional() })).mutation(async ({ ctx, input }) => {
-        const { chaptersEngine } = await import("./config/chaptersEngine");
-        return chaptersEngine.create({ ...input, createdBy: ctx.user?.id });
       }),
     }),
 

@@ -33,7 +33,6 @@ export const ACCESS_AREAS: AccessArea[] = [
   { id: "events", label: "Events", description: "Conferences, assemblies and other events", module: "events", members: "open" },
   { id: "projects", label: "Projects", description: "Projects, tasks and milestones", module: "projects", members: "closed" },
   { id: "training", label: "Training", description: "Courses and enrolment", module: "training", members: "open" },
-  { id: "chapters", label: "Chapters", description: "Standing of each local council", module: "chapters", members: "closed" },
   { id: "meetings", label: "Meetings", description: "Schedules, agendas and minutes", module: "meetings", members: "closed" },
   { id: "governance", label: "Governance", description: "Bylaws, motions and decisions", module: "governance", aliases: ["governance-config"], members: "closed" },
   { id: "plenary", label: "Plenary", description: "Plenary sessions and quorum", module: "governance" },

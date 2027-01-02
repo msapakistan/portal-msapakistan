@@ -7,7 +7,6 @@
 
 import { activitiesEngine } from "./activitiesEngine";
 import { eventsEngine } from "./eventsEngine";
-import { chaptersEngine } from "./chaptersEngine";
 import { projectsEngine } from "./projectsEngine";
 import { trainingEngine } from "./trainingEngine";
 import { meetingsEngine } from "./meetingsEngine";
@@ -93,8 +92,8 @@ const ACTIVITIES_DATA = [
 
 const EVENTS_DATA = [
   { title: "Annual MSAP National Conference 2026", type: "conference", city: "Islamabad", description: "3-day national conference on medical education, research, and leadership." },
-  { title: "Inter-University Medical Quiz", type: "competition", city: "Lahore", description: "National-level medical quiz competition between all chapters." },
-  { title: "MSAP Leadership Summit", type: "summit", city: "Karachi", description: "Leadership development summit for chapter presidents." },
+  { title: "Inter-University Medical Quiz", type: "competition", city: "Lahore", description: "National-level medical quiz competition between all councils." },
+  { title: "MSAP Leadership Summit", type: "summit", city: "Karachi", description: "Leadership development summit for LC Presidents." },
   { title: "World Health Day Observance", type: "observance", city: "All Cities", description: "Simultaneous events across all local councils." },
   { title: "Research Paper Presentation Day", type: "academic", city: "Peshawar", description: "Students present original research papers with faculty panel." },
   { title: "Medical Art & Photography Exhibition", type: "cultural", city: "Multan", description: "Showcasing medical illustrations and clinical photography." },
@@ -133,7 +132,7 @@ const VOLUNTEER_DATA = [
 
 const AWARDS_DATA = [
   { title: "Best Research Paper — National Conference 2025", category: "research", description: "Awarded for outstanding original research presented at the national conference." },
-  { title: "Outstanding Chapter President Award", category: "leadership", description: "Recognizing exceptional chapter leadership and growth." },
+  { title: "Outstanding LC President Award", category: "leadership", description: "Recognizing exceptional council leadership and growth." },
   { title: "Community Health Champion", category: "community", description: "For significant community health impact through MSAP activities." },
   { title: "Best Medical Education Initiative", category: "education", description: "Innovative contribution to medical education quality." },
   { title: "MSAP Volunteer of the Year", category: "volunteer", description: "Outstanding volunteer service and dedication." },
@@ -214,19 +213,6 @@ export async function seedMockData(): Promise<boolean> {
     });
   }
   console.log(`[MockData]   ✓ ${EVENTS_DATA.length} events`);
-
-  // ── Chapters (Local Councils + Regional + Standing Committees) ──
-  for (const lc of LOCAL_COUNCILS) {
-    const type = lc.institutionIdx >= 0 ? "permanent" : (lc.region === "National" ? "candidate" : "temporary");
-    await chaptersEngine.create({
-      name: lc.name,
-      shortName: lc.shortCode,
-      city: lc.city,
-      province: lc.region,
-      type,
-    });
-  }
-  console.log(`[MockData]   ✓ ${LOCAL_COUNCILS.length} chapters/councils`);
 
   // ── Projects ──
   for (const p of PROJECTS_DATA) {

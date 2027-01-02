@@ -137,7 +137,7 @@ export default function AdminPrivacy() {
             <SelectItem value="all">All Scopes</SelectItem>
             <SelectItem value="public">Public</SelectItem>
             <SelectItem value="org_only">Org Only</SelectItem>
-            <SelectItem value="chapter_only">Chapter Only</SelectItem>
+            <SelectItem value="chapter_only">Own council only</SelectItem>
             <SelectItem value="leadership_only">Leadership Only</SelectItem>
             <SelectItem value="private">Private</SelectItem>
           </SelectContent>
@@ -218,7 +218,7 @@ export default function AdminPrivacy() {
                 onChange={(e) =>
                   setNewPolicy((p) => ({ ...p, field: e.target.value }))
                 }
-                placeholder="email, phone, chapter..."
+                placeholder="email, phone, council..."
                 className="mt-1"
               />
             </div>
@@ -238,7 +238,7 @@ export default function AdminPrivacy() {
                 <SelectContent>
                   <SelectItem value="public">Public</SelectItem>
                   <SelectItem value="org_only">Organization Only</SelectItem>
-                  <SelectItem value="chapter_only">Chapter Only</SelectItem>
+                  <SelectItem value="chapter_only">Own council only</SelectItem>
                   <SelectItem value="leadership_only">
                     Leadership Only
                   </SelectItem>

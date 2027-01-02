@@ -528,7 +528,7 @@ function BylawsTab({ aiEnabled }: { aiEnabled: boolean }) {
                     <span className="font-medium text-[#1B355E]">{b.title}{b.edition ? ` (${b.edition})` : ""}</span>
                     {b.isActive && <Badge className={STATUS_STYLE.active}>Active</Badge>}
                   </div>
-                  <p className="text-xs text-[#5D7086]">{b.structure.length} chapter(s) indexed · {Math.round(b.length / 1000)}k characters</p>
+                  <p className="text-xs text-[#5D7086]">{b.structure.length} section(s) indexed · {Math.round(b.length / 1000)}k characters</p>
                   <div className="mt-2 flex flex-wrap gap-2">
                     {!b.isActive && <Button size="sm" variant="outline" onClick={() => setActive.mutate({ id: b.id })}>Make active</Button>}
                     {aiEnabled && <Button size="sm" variant="outline" disabled={aiIndex.isPending} onClick={() => aiIndex.mutate({ id: b.id })}><Sparkles className="mr-1 h-4 w-4" aria-hidden /> AI index</Button>}
@@ -536,7 +536,7 @@ function BylawsTab({ aiEnabled }: { aiEnabled: boolean }) {
                   </div>
                   {b.structure.length > 0 && (
                     <details className="mt-2">
-                      <summary className="cursor-pointer text-sm text-[#106E5B]">Chapters</summary>
+                      <summary className="cursor-pointer text-sm text-[#106E5B]">Sections</summary>
                       <ul className="mt-1 space-y-1 text-sm">
                         {b.structure.map((c, i) => (
                           <li key={i}><strong>{c.part} {c.number}</strong> {c.title}{c.articles.length ? ` — ${c.articles.join("; ")}` : ""}</li>
@@ -576,7 +576,7 @@ function BylawsTab({ aiEnabled }: { aiEnabled: boolean }) {
       <Card>
         <CardHeader>
           <CardTitle className="text-[#1B355E]">Add an edition</CardTitle>
-          <CardDescription>Paste the full text or upload a .txt file. Headings such as "Chapter 8" and "Article 8.4" are indexed automatically.</CardDescription>
+          <CardDescription>Paste the full text or upload a .txt file. Headings such as "Part 8" and "Article 8.4" are indexed automatically.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           <Field id="ccc-b-title" label="Title">

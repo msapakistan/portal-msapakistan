@@ -203,7 +203,7 @@ const BYLAW_SECTIONS: PublicBylawSection[] = [
     id: "B-7",
     number: "7",
     title: "LOCAL COUNCILS",
-    content: "Local Councils (LCs) are the grassroots chapters of MSA-Pakistan at each medical institution. LCs may be Permanent, Temporary, or Candidate status. Each LC has its own leadership structure and operates under the national governance framework.",
+    content: "Local Councils (LCs) are the councils of MSA-Pakistan at each medical institution. LCs may be Permanent, Temporary, or Candidate status. Each LC has its own leadership structure and operates under the national governance framework.",
     level: "bylaws",
     children: [],
   },

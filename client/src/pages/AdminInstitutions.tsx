@@ -155,7 +155,7 @@ export default function AdminInstitutions() {
               <Building className="h-12 w-12 mx-auto mb-3 opacity-30" />
               <p className="font-medium">No institutions found</p>
               <p className="text-sm mt-1">
-                Add academic institutions to track chapters and members.
+                Add academic institutions to track councils and members.
               </p>
             </div>
           ) : (

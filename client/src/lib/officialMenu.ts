@@ -69,7 +69,6 @@ export const OFFICIAL_MENU: MenuGroup[] = [
       { module: "recruitment", label: "Opportunities", description: "Open positions and opportunities, and their applications", path: "/admin/opportunities", icon: Briefcase },
       { module: null, label: "Resignations and Removals", description: "Resign, ask for a removal, and decide the cases waiting for you", path: "/admin/departures", icon: UserMinus },
       { module: "officials", label: "Official Accounts", description: "Add officials and give them access", path: "/admin/officials", icon: UserCog },
-      { module: "chapters", label: "Chapters", description: "Standing of each local council", path: "/admin/chapters", icon: Building },
     ],
   },
   {

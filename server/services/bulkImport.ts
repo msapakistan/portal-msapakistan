@@ -8,7 +8,7 @@
 import { eq } from "drizzle-orm";
 import { MySqlTable } from "drizzle-orm/mysql-core";
 import { councilName, type LocalCouncilEntry } from "@shared/localCouncils";
-import { activities, activityReports, chapters, events, projects } from "../../drizzle/schema.modules";
+import { activities, activityReports, events, projects } from "../../drizzle/schema.modules";
 import { importJobs, trainingCourses } from "../../drizzle/schema.platform";
 import { getDb } from "../db";
 import { parseDate, parseTable } from "./memberImport";
@@ -429,15 +429,6 @@ export const KINDS = {
     existing: () => byColumn(trainingCourses, "title", "title"),
     table: trainingCourses,
     toRow: (v, userId) => ({ ...v, type: v.type ?? "self_paced", status: v.status ?? "draft", createdBy: userId }),
-  },
-  chapters: {
-    label: "Chapters",
-    hint: "The Chapters page keeps each council's standing and history. The LC mapping sheet works here too.",
-    fields: [{ key: "name", label: "Name", type: "text", required: true, example: "MSA-Pakistan EMC LC", also: ["lcname", "chaptername", "localcouncil"] }, { key: "shortName", label: "Code", type: "text", example: "E1", also: ["lccode", "shortname", "code"] }, city, { key: "province", label: "Province", type: "text", example: "Punjab" }, { key: "type", label: "Standing", type: ["permanent", "temporary", "candidate", "coordinator_institute"], example: "Permanent", also: ["type"] }, { key: "status", label: "Status", type: ["active", "suspended", "terminated", "pending_renewal"], example: "Active" }],
-    key: (v) => norm(v.name),
-    existing: () => byColumn(chapters, "name", "name"),
-    table: chapters,
-    toRow: (v, userId) => ({ ...v, type: v.type ?? "candidate", status: v.status ?? "active", createdBy: userId }),
   },
 } satisfies Record<string, Kind>;
 

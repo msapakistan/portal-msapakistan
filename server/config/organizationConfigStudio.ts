@@ -77,7 +77,7 @@ export const GOVERNANCE_CONFIG_DEFINITIONS: ConfigEntry[] = [
     value: "Local Council",
     domain: "Terminology",
     label: "Local Body Name",
-    description: "Name for local chapters/councils",
+    description: "Name for local councils",
     type: "string",
     defaultValue: "Local Council",
   },

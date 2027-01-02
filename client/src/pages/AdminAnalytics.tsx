@@ -66,7 +66,7 @@ export default function AdminAnalytics() {
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             {[
               { label: "Member Growth", value: `${metrics.memberGrowth ?? 0}%`, icon: TrendingUp, color: "text-emerald-600" },
-              { label: "Chapter Health", value: `${metrics.chapterHealth ?? 0}%`, icon: BarChart3, color: "text-blue-600" },
+              { label: "Council Health", value: `${metrics.chapterHealth ?? 0}%`, icon: BarChart3, color: "text-blue-600" },
               { label: "Event Participation", value: `${metrics.eventParticipation ?? 0}%`, icon: Calendar, color: "text-orange-600" },
               { label: "Pending Applications", value: metrics.pendingApplications ?? 0, icon: FileText, color: "text-red-600" },
             ].map((stat) => (

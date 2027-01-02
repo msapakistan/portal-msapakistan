@@ -414,7 +414,7 @@ export default function AdminPageBuilder() {
             </CardHeader>
             <CardContent>
               <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
-                {["Landing Page", "About Us", "Event Page", "Contact Page", "Membership Info", "Chapter Profile", "Blog Post", "Thank You Page"].map(template => (
+                {["Landing Page", "About Us", "Event Page", "Contact Page", "Membership Info", "Council Profile", "Blog Post", "Thank You Page"].map(template => (
                   <button key={template} className="rounded-xl border border-[#E7F4F0] bg-[#F6F9F8] p-4 text-left transition-all hover:border-[#138A73] hover:bg-[#E7F4F0]"
                     onClick={() => {
                       setSelectedPage({ id: uid(), slug: template.toLowerCase().replace(/ /g, "-"), title: template, sections: [{ id: uid(), columns: [{ id: uid(), width: "100%", widgets: [{ id: uid(), type: "heading", settings: { text: template, tag: "h1", color: "#1B355E" } }] }], settings: {} }], status: "draft" });

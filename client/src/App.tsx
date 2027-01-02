@@ -71,7 +71,6 @@ const Nef = lazy(() => import("./pages/Nef"));
 const Nrf = lazy(() => import("./pages/Nrf"));
 const AdminCertificatesHome = lazy(() => import("./pages/AdminCertificatesHome"));
 const AdminPartnerships = lazy(() => import("./pages/AdminPartnerships"));
-const AdminChapters = lazy(() => import("./pages/AdminChapters"));
 const AdminProjects = lazy(() => import("./pages/AdminProjects"));
 const AdminTraining = lazy(() => import("./pages/AdminTraining"));
 const AdminCourse = lazy(() => import("./pages/AdminCourse"));
@@ -116,7 +115,6 @@ const AdminBulkData = lazy(() => import("./pages/AdminBulkData"));
 const AdminMemberInvites = lazy(() => import("./pages/AdminMemberInvites"));
 const NgaPortal = lazy(() => import("./pages/NgaPortal"));
 const MemberPlenary = lazy(() => import("./pages/MemberPlenary"));
-const MemberChapters = lazy(() => import("./pages/MemberChapters"));
 const MemberProjects = lazy(() => import("./pages/MemberProjects"));
 const MemberTraining = lazy(() => import("./pages/MemberTraining"));
 const CoursePage = lazy(() => import("./pages/CoursePage"));
@@ -139,6 +137,8 @@ function Router() {
       <Route path={"/verify"} component={VerifyCard} />
       <Route path="/privacy-policy" component={PrivacyPolicy} />
       <Route path="/privacy"><Redirect to="/privacy-policy" /></Route>
+      {/* MSA-Pakistan has councils, not chapters; old links still lead somewhere. */}
+      <Route path="/admin/chapters"><Redirect to="/admin/councils" replace /></Route>
       <Route path="/vote/:token" component={CouncilVote} />
       {/* SSO Callback from WordPress */}
       <Route path={"/sso/callback"} component={SSOCallback} />
@@ -224,11 +224,6 @@ function Router() {
       <Route path={"/nga/elections/:id"}>
         <MemberLayout>
           <Election />
-        </MemberLayout>
-      </Route>
-      <Route path={"/chapters"}>
-        <MemberLayout>
-          <MemberChapters />
         </MemberLayout>
       </Route>
       <Route path={"/projects"}>
@@ -530,11 +525,6 @@ function Router() {
       <Route path={"/admin/partnerships"}>
         <OfficialLayout>
           <AdminPartnerships />
-        </OfficialLayout>
-      </Route>
-      <Route path={"/admin/chapters"}>
-        <OfficialLayout>
-          <AdminChapters />
         </OfficialLayout>
       </Route>
       <Route path={"/admin/projects"}>

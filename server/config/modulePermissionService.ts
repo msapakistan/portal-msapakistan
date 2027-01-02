@@ -30,7 +30,6 @@ import { registerSnapshotStore } from "../services/snapshotStore";
 export const MODULE_LIST = [
   { id: "activities",   label: "Activities",   description: "Health camps, workshops, blood drives, etc." },
   { id: "events",       label: "Events",       description: "Conferences, competitions, summits, etc." },
-  { id: "chapters",     label: "Chapters/LCs", description: "Local councils and regional chapters" },
   { id: "members",      label: "Membership Management", description: "Member records, profiles, verification, and membership history" },
   { id: "recruitment",  label: "Recruitment", description: "Local Council vacancies, applications, interviews, and appointments" },
   { id: "finance",      label: "Finance",      description: "Budgets, expenses, transactions" },

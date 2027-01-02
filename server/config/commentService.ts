@@ -48,8 +48,6 @@ const ENTITY_MODULE_MAP: Record<string, string> = {
   voting: "governance",
   document: "documents",
   documents: "documents",
-  chapter: "chapters",
-  chapters: "chapters",
   project: "projects",
   projects: "projects",
   training: "training",

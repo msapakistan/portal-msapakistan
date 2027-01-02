@@ -453,11 +453,11 @@ export const DEFAULT_PERMISSIONS = [
   { key: "member.directory", name: "Access Member Directory", category: "membership" },
 
   // Chapter management
-  { key: "chapter.view", name: "View Chapters", category: "chapter" },
-  { key: "chapter.create", name: "Create Chapters", category: "chapter" },
-  { key: "chapter.edit", name: "Edit Chapters", category: "chapter" },
-  { key: "chapter.delete", name: "Delete Chapters", category: "chapter" },
-  { key: "chapter.admin", name: "Administer Chapter", category: "chapter" },
+  { key: "chapter.view", name: "View Councils", category: "chapter" },
+  { key: "chapter.create", name: "Create Councils", category: "chapter" },
+  { key: "chapter.edit", name: "Edit Councils", category: "chapter" },
+  { key: "chapter.delete", name: "Delete Councils", category: "chapter" },
+  { key: "chapter.admin", name: "Administer Council", category: "chapter" },
 
   // Activity management
   { key: "activity.view", name: "View Activities", category: "activity" },
@@ -592,8 +592,8 @@ export const DEFAULT_ROLES: Array<{
   },
   {
     name: "chapter_admin",
-    displayName: "Chapter Administrator",
-    description: "Administers a specific chapter",
+    displayName: "Council Administrator",
+    description: "Administers a specific council",
     scope: "chapter",
     isSystem: false,
     hierarchyLevel: 40,

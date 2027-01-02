@@ -218,7 +218,7 @@ export async function renderWorkBook(r: BookRequest): Promise<Buffer> {
     next();
     const start = doc.bufferedPageRange().count;
     doc.y = TOP + 4;
-    doc.font("bold").fontSize(10).fillColor(GREEN).text(`Chapter ${i + 1}`, X, doc.y, { width: WIDTH });
+    doc.font("bold").fontSize(10).fillColor(GREEN).text(`Part ${i + 1}`, X, doc.y, { width: WIDTH });
     doc.font("head").fontSize(22).fillColor(NAVY).text(c.title, X, doc.y + 1, { width: WIDTH });
     if (c.lead) doc.font("text").fontSize(10.5).fillColor(SOFT).text(c.lead, X, doc.y + 2, { width: WIDTH });
     doc.rect(X, doc.y + 7, 46, 3).fill(GREEN);

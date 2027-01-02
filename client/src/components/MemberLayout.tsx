@@ -30,7 +30,6 @@ import {
   Bell,
   BookOpen,
   Briefcase,
-  Building,
   Calendar,
   ClipboardCheck,
   FilePlus2,
@@ -87,7 +86,6 @@ const navItems: NavItem[] = [
   { icon: DollarSign, label: "Expense claims", path: "/finance", module: "finance", audience: "role" },
   { icon: FolderKanban, label: "Projects", path: "/projects", module: "projects", audience: "role" },
   { icon: Calendar, label: "Meetings", path: "/meetings", module: "meetings", audience: "role" },
-  { icon: Building, label: "Chapters", path: "/chapters", module: "chapters", audience: "role" },
   // Only for NGA delegates and voting members.
   { icon: Flag, label: "NGA Portal", path: "/nga", module: "governance", audience: "delegate" },
   { icon: Scale, label: "Plenary", path: "/plenary", module: "governance", audience: "delegate", hidden: true },

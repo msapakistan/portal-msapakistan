@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Loader2, Calendar, FileText, Users, DollarSign, MessageSquare, FolderKanban, BarChart3, Building, Activity, TrendingUp, Clock, CheckCircle2 } from "lucide-react";
+import { Loader2, Calendar, FileText, Users, DollarSign, MessageSquare, FolderKanban, BarChart3, Activity, TrendingUp, Clock, CheckCircle2 } from "lucide-react";
 import { AccessDenied } from "@/components/AccessDenied";
 
 function StatCard({ icon: Icon, label, value, color }: { icon: any; label: string; value: number | string; color?: string }) {
@@ -55,7 +55,6 @@ export default function AdminModules() {
   const actStats = trpc.enterprise.activities.stats.useQuery();
   const docStats = trpc.enterprise.documents.stats.useQuery();
   const evtStats = trpc.enterprise.events.stats.useQuery();
-  const chStats = trpc.enterprise.chapters.stats.useQuery();
   const finSummary = trpc.enterprise.finance.summary.useQuery();
   const projStats = trpc.enterprise.projects.stats.useQuery();
   const commStats = trpc.enterprise.communications.stats.useQuery();
@@ -77,7 +76,6 @@ export default function AdminModules() {
   const act = actStats.data;
   const doc = docStats.data;
   const evt = evtStats.data;
-  const ch = chStats.data;
   const fin = finSummary.data;
   const proj = projStats.data;
   const comm = commStats.data;
@@ -90,7 +88,7 @@ export default function AdminModules() {
             <Activity className="h-8 w-8 text-[#106E5B]" />
             Platform Modules
           </h1>
-          <p className="text-[#66788D]">Manage all platform modules — activities, documents, events, chapters, finance, communications, and projects</p>
+          <p className="text-[#66788D]">Manage all platform modules — activities, documents, events, finance, communications, and projects</p>
         </div>
 
         <Tabs defaultValue="overview" className="space-y-6">
@@ -99,7 +97,6 @@ export default function AdminModules() {
             <TabsTrigger value="activities" className="gap-1.5 text-xs"><Activity className="h-3.5 w-3.5" />Activities</TabsTrigger>
             <TabsTrigger value="documents" className="gap-1.5 text-xs"><FileText className="h-3.5 w-3.5" />Documents</TabsTrigger>
             <TabsTrigger value="events" className="gap-1.5 text-xs"><Calendar className="h-3.5 w-3.5" />Events</TabsTrigger>
-            <TabsTrigger value="chapters" className="gap-1.5 text-xs"><Building className="h-3.5 w-3.5" />Chapters</TabsTrigger>
             <TabsTrigger value="finance" className="gap-1.5 text-xs"><DollarSign className="h-3.5 w-3.5" />Finance</TabsTrigger>
             <TabsTrigger value="communications" className="gap-1.5 text-xs"><MessageSquare className="h-3.5 w-3.5" />Communications</TabsTrigger>
             <TabsTrigger value="projects" className="gap-1.5 text-xs"><FolderKanban className="h-3.5 w-3.5" />Projects</TabsTrigger>
@@ -119,7 +116,6 @@ export default function AdminModules() {
                 <StatCard icon={Activity} label="Activities" value={act?.total ?? 0} />
                 <StatCard icon={FileText} label="Documents" value={Object.values(doc ?? {}).reduce((a: number, b: any) => a + (b as number), 0)} />
                 <StatCard icon={Calendar} label="Events" value={evt?.total ?? 0} />
-                <StatCard icon={Building} label="Chapters" value={ch?.total ?? 0} />
               </div>
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <StatCard icon={DollarSign} label="Transactions" value={fin?.transactions ?? 0} color="bg-amber-500/10" />
@@ -131,7 +127,6 @@ export default function AdminModules() {
                 <ModuleSection title="Activities" description="Workshops, seminars, NEF/NRF, community service" icon={Activity} count={act?.total ?? 0} />
                 <ModuleSection title="Documents" description="Policy library, versioning, approval workflows" icon={FileText} count={Object.values(doc ?? {}).reduce((a: number, b: any) => a + (b as number), 0)} color="bg-blue-500/10" />
                 <ModuleSection title="Events" description="Conferences, assemblies, check-in, certificates" icon={Calendar} count={evt?.total ?? 0} color="bg-indigo-500/10" />
-                <ModuleSection title="Chapters" description="LC management, lifecycle, leadership, compliance" icon={Building} count={ch?.total ?? 0} color="bg-violet-500/10" />
                 <ModuleSection title="Finance" description="Budgets, expenses, procurement, financial controls" icon={DollarSign} count={fin?.transactions ?? 0} color="bg-amber-500/10" />
                 <ModuleSection title="Communications" description="Announcements, notifications, templates, email queue" icon={MessageSquare} count={(comm?.sent ?? 0) + (comm?.queued ?? 0)} color="bg-pink-500/10" />
                 <ModuleSection title="Projects" description="Project management, tasks, milestones, governance" icon={FolderKanban} count={proj?.projects ?? 0} color="bg-cyan-500/10" />
@@ -211,32 +206,6 @@ export default function AdminModules() {
                   <p>✅ Registration with waitlists and capacity management</p>
                   <p>✅ QR/manual check-in</p>
                   <p>✅ Certificate generation based on attendance</p>
-                </div>
-              </CardContent>
-            </Card>
-          </TabsContent>
-
-          {/* Chapters Tab */}
-          <TabsContent value="chapters">
-            <Card className="card-cinematic">
-              <CardHeader>
-                <CardTitle className="text-lg text-[#1B355E] flex items-center gap-2"><Building className="h-5 w-5 text-[#106E5B]" />Chapter Management</CardTitle>
-                <CardDescription>LC lifecycle, leadership, compliance, terms</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="grid gap-4 sm:grid-cols-5 mb-4">
-                  <div className="text-center p-3 rounded-lg bg-[#F0FAF7]"><p className="text-2xl font-bold text-[#1B355E]">{ch?.total ?? 0}</p><p className="text-xs text-[#66788D]">Total</p></div>
-                  <div className="text-center p-3 rounded-lg bg-green-50"><p className="text-2xl font-bold text-green-700">{ch?.permanent ?? 0}</p><p className="text-xs text-[#66788D]">Permanent</p></div>
-                  <div className="text-center p-3 rounded-lg bg-blue-50"><p className="text-2xl font-bold text-blue-700">{ch?.temporary ?? 0}</p><p className="text-xs text-[#66788D]">Temporary</p></div>
-                  <div className="text-center p-3 rounded-lg bg-amber-50"><p className="text-2xl font-bold text-amber-700">{ch?.candidate ?? 0}</p><p className="text-xs text-[#66788D]">Candidate</p></div>
-                  <div className="text-center p-3 rounded-lg bg-red-50"><p className="text-2xl font-bold text-red-700">{ch?.suspended ?? 0}</p><p className="text-xs text-[#66788D]">Suspended</p></div>
-                </div>
-                <div className="space-y-2 text-xs text-[#66788D]">
-                  <p>✅ Chapter types: permanent, temporary, candidate, coordinator_institute</p>
-                  <p>✅ Chapter lifecycle: application → assessment → recognition → renewal/suspension</p>
-                  <p>✅ Leadership assignment with terms and succession</p>
-                  <p>✅ Financial status tracking and debt management</p>
-                  <p>✅ Compliance scoring</p>
                 </div>
               </CardContent>
             </Card>
