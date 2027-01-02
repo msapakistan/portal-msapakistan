@@ -257,11 +257,12 @@ function Assignment({ lesson: l, task, courseId, preview }: { lesson: Lesson; ta
 }
 
 export function Finished({ course }: { course: CourseData }) {
-  if (!course.completedAt) return null;
+  // An official can give the certificate before the end.
+  if (!course.completedAt && !course.certificateUrl) return null;
   return (
     <div className="flex flex-wrap items-center gap-4 rounded-xl bg-[#1B355E] p-5 text-white">
       <Award className="h-9 w-9 shrink-0 text-[#7FE0CB]" aria-hidden />
-      <div className="min-w-0 flex-1 basis-56"><p className="font-bold">You have finished this course</p><p className="text-sm text-white/80">{!course.certificate ? "Well done." : course.certificateUrl ? `Certificate ${course.certificateNumber}. You also find it under My achievements.` : "Your certificate appears here as soon as the National Office has added this term's signatures."}</p></div>
+      <div className="min-w-0 flex-1 basis-56"><p className="font-bold">{course.completedAt ? "You have finished this course" : "Your certificate is ready"}</p><p className="text-sm text-white/80">{!course.certificate ? "Well done." : course.certificateUrl ? `Certificate ${course.certificateNumber}. You also find it under My achievements.` : "Your certificate appears here as soon as the National Office has added this term's signatures."}</p></div>
       {course.certificateUrl && <div className="flex flex-wrap gap-2"><Button asChild className="bg-white text-[#1B355E] hover:bg-[#E7F4F0]"><a href={course.certificateUrl} target="_blank" rel="noopener noreferrer">Open certificate</a></Button><Button asChild variant="outline" className="border-white/40 bg-transparent text-white hover:bg-white/10 hover:text-white"><a href={course.certificateUrl.replace("&inline=1", "")}>Download</a></Button></div>}
     </div>
   );

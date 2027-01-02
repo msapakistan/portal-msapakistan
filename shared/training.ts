@@ -144,7 +144,10 @@ export type LessonRecord = {
   extra?: number;
   submission?: Submission;
 };
-export type CourseCertificate = { number: string; token: string; name: string; course: string; length: number; issuedAt: string; cancelledAt: string | null };
+/** `given` when an official issued it before the course was finished: by whom, how far the learner was, and the day printed on it. */
+export type CourseCertificate = { number: string; token: string; name: string; course: string; length: number; issuedAt: string; cancelledAt: string | null; given?: { by: string; done: number; total: number; on: string } };
+/** The day a certificate names. Finishing the course later doesn't change a certificate already given. */
+export const certificateDay = (c: CourseCertificate, completedAt: string | null): string => c.given?.on ?? completedAt ?? c.issuedAt;
 export type LearnerRecord = { courseId: number; userId: number; enrolmentId: number; enrolledAt: string; lessons: Record<string, LessonRecord>; completedAt: string | null; certificate: CourseCertificate | null };
 
 /** Ready to go on: done, or an assignment that is with its marker. */

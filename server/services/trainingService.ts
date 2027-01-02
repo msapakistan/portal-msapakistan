@@ -11,7 +11,7 @@ import { desc, eq, inArray, like, sql } from "drizzle-orm";
 import { COMMITTEES } from "@shared/activities";
 import { signersOf } from "@shared/certificates";
 import {
-  CODE_DIGITS, CODE_LETTERS, courseCertificateCode, courseCertificateNumber, courseLook, type CourseLook, lessonsOf, progressOf, showLength, videoSeconds,
+  certificateDay, CODE_DIGITS, CODE_LETTERS, courseCertificateCode, courseCertificateNumber, courseLook, type CourseLook, lessonsOf, progressOf, showLength, videoSeconds,
   type CourseCertificate, type CourseInput, type CourseModule, type LearnerRecord,
 } from "@shared/training";
 import { portalSnapshots } from "../../drizzle/schema";
@@ -176,14 +176,26 @@ async function uniqueCode(r: LearnerRecord): Promise<string> {
 }
 
 /** Null until the signatures of the term are saved; the next visit to the course tries again. */
-async function newCertificate(course: Course, r: LearnerRecord): Promise<CourseCertificate | null> {
-  const name = accounts.findUserById(r.userId)?.name?.trim(), at = new Date(r.completedAt!);
+async function newCertificate(course: Course, r: LearnerRecord, on = r.completedAt!): Promise<CourseCertificate | null> {
+  const name = accounts.findUserById(r.userId)?.name?.trim(), at = new Date(on);
   if (!name || !certificateReady(at)) return null;
   return {
     number: courseCertificateNumber(course, await uniqueCode(r)), token: randomBytes(18).toString("base64url"),
     name, course: course.title, length: videoSeconds(course), issuedAt: new Date().toISOString(), cancelledAt: null,
   };
 }
+
+/** An official gives the certificate at any stage of the course. */
+export const giveCertificate = (course: Course, userId: number, by: string) => changeRecord(course, userId, async (r) => {
+  if (r.certificate) throw new TrainingError(r.certificate.cancelledAt ? "This member's certificate was cancelled. Make it valid again instead." : "This member already has the certificate of this course.");
+  if (!course.certificate) throw new TrainingError("This course gives no certificate. Turn certificates on in the course's settings first.");
+  const on = r.completedAt ?? new Date().toISOString(), { done, total } = progressOf(course, r.lessons);
+  if (!certificateReady(new Date(on))) throw new TrainingError("This term has no signatures yet. Add them under Certificate design first.");
+  const certificate = await newCertificate(course, r, on);
+  if (!certificate) throw new TrainingError("This member's account has no name, so the certificate can't be printed.");
+  r.certificate = r.completedAt ? certificate : { ...certificate, given: { by, done, total, on } };
+  return r.certificate;
+});
 
 const day = (d: string) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Karachi" });
 export async function drawCourseCertificate(course: Course, completedAt: string, c: Pick<CourseCertificate, "name" | "course" | "length" | "issuedAt"> & Partial<CourseCertificate>): Promise<Buffer> {
@@ -225,7 +237,7 @@ export async function certificatesOfLearner(userId: number): Promise<Array<{ tit
   const ids = db
     ? (await db.select({ id: trainingEnrollments.courseId }).from(trainingEnrollments).where(eq(trainingEnrollments.userId, userId)).limit(500)).map((r) => r.id)
     : memory.courses.map((c) => c.id);
-  return (await recordsOfLearner(userId, Array.from(new Set(ids)))).flatMap((r) => (r.certificate && !r.certificate.cancelledAt && r.completedAt ? [{ title: r.certificate.course, completedAt: r.completedAt, certificate: r.certificate }] : []));
+  return (await recordsOfLearner(userId, Array.from(new Set(ids)))).flatMap((r) => (r.certificate && !r.certificate.cancelledAt ? [{ title: r.certificate.course, completedAt: certificateDay(r.certificate, r.completedAt), certificate: r.certificate }] : []));
 }
 
 /** Every video a course uses. Fails rather than guess when the courses can't be read. */

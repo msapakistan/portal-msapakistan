@@ -35,6 +35,7 @@ import { memberOfBoard } from "../councilMembersRouter";
 import { drawCertificate, findCertificate } from "../services/certificateService";
 import { checkCertificate } from "../activityCertificatesRouter";
 import { drawCourseCertificate, findCourseCertificate } from "../services/trainingService";
+import { certificateDay } from "@shared/training";
 import { registerTrainingVideo } from "../services/trainingVideo";
 import { mayWatch } from "../trainingRouter";
 import { registerCertificateExport } from "../certificateExport";
@@ -245,7 +246,7 @@ async function startServer() {
         res.status(410).send("This certificate has been cancelled.");
         return;
       }
-      const pdf = "activity" in found ? await drawCertificate(found.activity, found.row) : await drawCourseCertificate(found.course, found.record.completedAt ?? found.certificate.issuedAt, found.certificate);
+      const pdf = "activity" in found ? await drawCertificate(found.activity, found.row) : await drawCourseCertificate(found.course, certificateDay(found.certificate, found.record.completedAt), found.certificate);
       res.setHeader("Content-Type", "application/pdf");
       res.setHeader("Content-Disposition", `${req.query.inline ? "inline" : "attachment"}; filename="${found.certificate.number}.pdf"`);
       res.setHeader("Content-Length", String(pdf.length));

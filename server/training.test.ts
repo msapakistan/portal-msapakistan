@@ -179,6 +179,32 @@ describe("taking a course", () => {
     expect((await as(boss).admin.training.sampleCertificate({ id })).slice(0, 28)).toBe("data:application/pdf;base64,");
   });
 
+  it("lets an official give the certificate before the course is finished", async () => {
+    const id = await publish([reading, task]), give = () => as(boss).admin.training.giveCertificate({ courseId: id, userId: member.id });
+    await expect(give()).rejects.toThrow(/no signatures/);
+    await sign();
+    await expect(as(member).admin.training.giveCertificate({ courseId: id, userId: member.id })).rejects.toThrow();
+    await expect(as(boss).admin.training.giveCertificate({ courseId: id, userId: boss.id })).rejects.toThrow(/Join the course/);
+    await give();
+    await expect(give()).rejects.toThrow(/already has/);
+    const mine = await as(member).training.open({ id });
+    expect(mine).toMatchObject({ completedAt: null, progress: { done: 0 }, certificateUrl: expect.stringContaining("/api/certificate-pdf") });
+    expect(noticesFor(member.id)).toHaveLength(1);
+    expect(await as(null).certificate.verify({ number: mine.certificateNumber! })).toMatchObject({ valid: true, cancelled: false, name: "Person M" });
+    expect((await memberRecord(member as never, () => false)).certificates[0]).toMatchObject({ title: "First aid", url: mine.certificateUrl });
+    expect((await as(boss).admin.training.learners({ id })).learners[0].certificate).toMatchObject({ given: { by: "Person B", done: 0, total: 2 } });
+    // Learning goes on: work can still be sent back, and finishing keeps the certificate.
+    await as(member).training.read({ courseId: id, lessonId: "read" });
+    for (const score of [20, 80]) {
+      await as(member).training.handIn({ courseId: id, lessonId: "task", text: "Mine", link: "", file: null });
+      const [{ at: sentAt }] = (await as(boss).admin.training.learners({ id })).handedIn;
+      await as(boss).admin.training.mark({ courseId: id, userId: member.id, lessonId: "task", score, feedback: "More", sentAt });
+    }
+    expect(await as(member).training.open({ id })).toMatchObject({ completedAt: expect.any(String), certificateNumber: mine.certificateNumber });
+    await as(boss).admin.training.setCertificate({ courseId: id, userId: member.id, cancelled: true });
+    await expect(give()).rejects.toThrow(/was cancelled/);
+  });
+
   it("keeps seats, learners and the officials' pages protected", async () => {
     const id = await publish([reading], { seats: 1 });
     await expect(as(person("second@example.com")).training.join({ id })).rejects.toThrow(/seats/);

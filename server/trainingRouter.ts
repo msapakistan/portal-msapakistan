@@ -241,7 +241,7 @@ export const adminTrainingRouter = router({
         const u = accounts.findUserById(r.userId), tries = all.flatMap((l) => (l.kind === "quiz" && r.lessons[l.id]?.attempts?.length ? [{ l, r: r.lessons[l.id] }] : []));
         return {
           userId: r.userId, name: u?.name?.trim() || "Former member", membershipId: u?.membershipId ?? null, council: u?.localCouncil ?? u?.institution ?? null,
-          joinedAt: r.enrolledAt, completedAt: r.completedAt, progress: progressOf(course, r.lessons), certificate: r.certificate && { number: r.certificate.number, cancelledAt: r.certificate.cancelledAt, url: store.courseCertificateUrl(r.certificate) },
+          joinedAt: r.enrolledAt, completedAt: r.completedAt, progress: progressOf(course, r.lessons), certificate: r.certificate && { number: r.certificate.number, cancelledAt: r.certificate.cancelledAt, given: r.certificate.given ?? null, url: store.courseCertificateUrl(r.certificate) },
           quizzes: tries.map(({ l, r: q }) => ({ lessonId: l.id, title: l.title, tries: q.attempts!.length, best: Math.max(...q.attempts!.map((a) => a.score)), passed: Boolean(q.doneAt), stuck: !q.doneAt && attemptsLeft(l, q) === 0 })),
         };
       }).sort((a, b) => a.name.localeCompare(b.name)),
@@ -266,7 +266,7 @@ export const adminTrainingRouter = router({
       const s = r.lessons[lesson.id]?.submission;
       if (!s) throw new store.TrainingError("Nothing was handed in.");
       if (s.at !== input.sentAt) throw new store.TrainingError("The member has handed in a newer version. Reload the page.");
-      if (r.certificate && !passed) throw new store.TrainingError("This member already has the certificate of this course.");
+      if (r.certificate && !r.certificate.given && !passed) throw new store.TrainingError("This member already has the certificate of this course.");
       Object.assign(s, { status: passed ? "passed" : "returned", score: input.score, feedback: input.feedback, by: ctx.user!.name?.trim() || "National Office", markedAt: new Date().toISOString() });
       if (passed) r.lessons[lesson.id].doneAt ??= s.markedAt!;
       else {
@@ -275,13 +275,19 @@ export const adminTrainingRouter = router({
       }
     }));
     void logAuditForUser(ctx.user!, "training.assignment_marked", { category: "admin", entityType: "training_course", entityId: course.id, after: { member: input.userId, lesson: lesson.title, score: input.score, passed } });
-    const more = record.certificate ? " You have finished the course, and your certificate is ready." : "";
+    const more = record.completedAt && record.certificate ? " You have finished the course, and your certificate is ready." : "";
     sendNotice(ctx.user!, { userIds: [input.userId], email: automaticEmails(), title: `Your assignment: ${lesson.title}`.slice(0, 200), body: `${passed ? `You passed this assignment of the course "${course.title}" with ${input.score}%.${more}` : `Your assignment of the course "${course.title}" needs changes. You can hand it in again.`}${input.feedback ? `\n\n${input.feedback}` : ""}` });
   }),
   moreAttempts: staff.input(learner).mutation(async ({ ctx, input }) => {
     const course = await existing(input.courseId);
     await say(() => store.changeRecord(course, input.userId, (r) => { const q = r.lessons[input.lessonId]; if (q?.attempts) q.extra = (q.extra ?? 0) + 1; }));
     void logAuditForUser(ctx.user!, "training.attempt_given", { category: "admin", entityType: "training_course", entityId: course.id, after: { member: input.userId } });
+  }),
+  giveCertificate: staff.input(z.object({ courseId: id, userId: id })).mutation(async ({ ctx, input }) => {
+    const course = await existing(input.courseId);
+    const { result } = await say(() => store.giveCertificate(course, input.userId, ctx.user!.name?.trim() || "National Office"));
+    void logAuditForUser(ctx.user!, "certificate.issued", { category: "admin", entityType: "training_course", entityId: course.id, after: { member: input.userId, number: result.number, lessonsDone: result.given?.done ?? null, lessons: result.given?.total ?? null } });
+    sendNotice(ctx.user!, { userIds: [input.userId], email: automaticEmails(), title: `Your certificate: ${course.title}`.slice(0, 200), body: `The National Office has issued your certificate for the course "${course.title}". Its number is ${result.number}. You find it on the course's page and under My achievements.` });
   }),
   setCertificate: staff.input(z.object({ courseId: id, userId: id, cancelled: z.boolean() })).mutation(async ({ ctx, input }) => {
     const course = await existing(input.courseId);
