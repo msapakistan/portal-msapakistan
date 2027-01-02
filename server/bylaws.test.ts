@@ -72,7 +72,7 @@ describe("the constitution and bylaws", () => {
     await expect(as(boss).propose({ ...base, kind: "add", clause: "B2.1", no: "2.9", paragraphs: ["No."] })).rejects.toThrow("Only a new article");
   });
   it("prints the motion and debate maze", async () => {
-    expect((await bylawsPdf("2027-08-03")).toString("latin1")).toContain("/Width 622");
+    expect((await bylawsPdf("2027-08-03")).toString("latin1")).toContain("/Width 2400");
   });
   it("refuses a vote on a text that changed since", async () => {
     const one = await as(boss).propose(base), two = await as(boss).propose({ ...base, text: "Another seat." });

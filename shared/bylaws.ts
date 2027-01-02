@@ -11,7 +11,7 @@ export const EARLIER_EDITIONS = [["2023-05-01", "Adoption of the first Constitut
 
 /** Pictures printed under a paragraph, by paragraph. */
 export const CLAUSE_PICTURES: Record<string, { file: string; alt: string }> = {
-  A4: { file: "motion-and-debate-maze.png", alt: "Flow chart of a motion in the plenary: the chair reads the motion and asks for a seconder, then for amendments, then for direct negatives and alternative motions, until it passes, fails or is voted on." },
+  A4: { file: "motion-and-debate-maze.png", alt: "Flow chart of a motion in the plenary: the chair reads the motion and asks for a seconder, then for amendments, then for direct negatives and alternative motions, until it passes, fails or is voted on. A motion without a seconder fails; one without a direct negative passes without a vote." },
 };
 
 export const KINDS = { amend: "Change a paragraph", add: "Add a paragraph", remove: "Remove a paragraph", suspend: "Suspend a paragraph", wording: "Correct wording or numbering" } as const;

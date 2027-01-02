@@ -67,7 +67,7 @@ export async function renderBylaws(day: string): Promise<Buffer> {
     const set = () => doc.font(title ? "head" : "text").fontSize(size).fillColor(title ? NAVY : INK);
     if (title) doc.y += 9;
     const lines = text.split("\n"), first = set().heightOfString(lines[0], { width, lineGap: 2 });
-    room(CLAUSE_PICTURES[c.id] ? 360 : title ? 60 : Math.min(first, 30));
+    room(CLAUSE_PICTURES[c.id] ? BOTTOM - TOP : title ? 60 : Math.min(first, 30));
     const y = doc.y;
     doc.font(title ? "head" : "bold").fontSize(title ? size : 8.8).fillColor(title ? NAVY : GREEN).text(c.no, X, y, { width: wide - 4, lineBreak: false });
     // Text fills the page and goes on at the top of the next one.
