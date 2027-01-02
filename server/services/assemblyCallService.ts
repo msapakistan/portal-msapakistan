@@ -3,8 +3,10 @@
  * accounts of its Organizing Committee. Everything stays under its assembly,
  * so the records of earlier ones can always be opened again.
  */
-import { randomBytes } from "crypto";
-import { OC_POSITION, type Call, type Registration } from "@shared/assemblyCall";
+import { randomBytes, randomUUID } from "crypto";
+import { eq } from "drizzle-orm";
+import { portalSnapshots } from "../../drizzle/schema";
+import { OC_POSITION, type Call, type PackageFile, type Registration } from "@shared/assemblyCall";
 import { listSessions } from "../config/cccEngine";
 import * as accounts from "./memberAccountService";
 import { registerSnapshotStore } from "./snapshotStore";
@@ -13,13 +15,37 @@ export type CommitteeAccount = { id: number; sessionId: number; userId: number; 
 /** The Credential Form of a council (8.1.15), as it stood when it was sent. */
 export type CredentialForm = { sessionId: number; council: string; at: string; by: string; people: Array<{ name: string; membershipId: string; role: string }> };
 
-const initial = () => ({ nextId: 1, calls: [] as Call[], registrations: [] as Registration[], committee: [] as CommitteeAccount[], forms: [] as CredentialForm[] });
+const initial = () => ({ nextId: 1, calls: [] as Call[], registrations: [] as Registration[], committee: [] as CommitteeAccount[], forms: [] as CredentialForm[], packages: [] as Array<PackageFile & { sessionId: number }> });
 let state = initial();
 const save = registerSnapshotStore("assembly-registrations", () => state, (saved: Partial<typeof state>) => { state = { ...initial(), ...saved }; });
-export function resetAssemblyCallsForTests(): void { state = initial(); }
+export function resetAssemblyCallsForTests(): void { state = initial(); memory.clear(); }
 
 export const callOf = (sessionId: number): Call | null => state.calls.find((c) => c.sessionId === sessionId) ?? null;
 export function saveCall(call: Call): void { state = { ...state, calls: [...state.calls.filter((c) => c.sessionId !== call.sessionId), call] }; save(); }
+
+// Each file of an Invitation Package is a row of its own, read only when someone opens it.
+const memory = new Map<string, string>(), key = (id: string) => `assembly-package:${id}`;
+const database = async () => (await import("../db")).getDb();
+export const packageOf = (sessionId: number): PackageFile[] => state.packages.filter((f) => f.sessionId === sessionId).map(({ sessionId: _, ...f }) => f);
+export const packageFile = (id: string) => state.packages.find((f) => f.id === id) ?? null;
+/** Keeps a file, given in base64. */
+export async function addPackageFile(f: Omit<PackageFile, "id"> & { sessionId: number }, data: string): Promise<void> {
+  const id = randomUUID(), db = await database();
+  if (db) await db.insert(portalSnapshots).values({ name: key(id), data }); else memory.set(key(id), data);
+  state = { ...state, packages: [...state.packages, { ...f, id }] };
+  save();
+}
+export async function packageData(id: string): Promise<string | null> {
+  const db = await database();
+  if (!db) return memory.get(key(id)) ?? null;
+  return (await db.select({ data: portalSnapshots.data }).from(portalSnapshots).where(eq(portalSnapshots.name, key(id))).limit(1))[0]?.data ?? null;
+}
+export async function removePackageFile(id: string): Promise<void> {
+  state = { ...state, packages: state.packages.filter((f) => f.id !== id) };
+  save();
+  const db = await database();
+  if (db) await db.delete(portalSnapshots).where(eq(portalSnapshots.name, key(id))); else memory.delete(key(id));
+}
 
 export const registrationsOf = (sessionId: number): Registration[] => state.registrations.filter((r) => r.sessionId === sessionId);
 export const registration = (id: number): Registration | null => state.registrations.find((r) => r.id === id) ?? null;

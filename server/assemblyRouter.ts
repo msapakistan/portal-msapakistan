@@ -1,9 +1,10 @@
 /** Registration for an NGA or SGA: the call to members, the observer form, the council's answer, and the desk of the Organizing Committee. */
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { boardsNeeded, callInput, committeeInput, isOpen, memberInput, OBSERVER_KINDS, observerInput, OC_POSITION, REGISTRATION_STATE, type Registration, type Say } from "@shared/assemblyCall";
+import { boardsNeeded, callInput, committeeInput, isOpen, MAX_PACKAGE_FILES, memberInput, OBSERVER_KINDS, observerInput, OC_POSITION, packageFits, packageInput, packageProblem, packageTitle, REGISTRATION_STATE, type Registration, type Say } from "@shared/assemblyCall";
 import { canStartEdit, isCouncilBoard } from "@shared/councilAccess";
 import { showPartialDate } from "@shared/councilProfile";
+import { UPLOAD_TYPES, uploadType } from "@shared/councilToolkit";
 import { accountTypeOf, hasFullAccess } from "@shared/officialPositions";
 import { inOffice } from "@shared/registry";
 import { ENV } from "./_core/env";
@@ -51,6 +52,14 @@ const facts = (s: ReturnType<typeof session>) => ({ id: s.id, kind: s.kind ?? "n
 const councilLabel = (institute: string | null) => { const c = institute && councilFor(institute); return c ? councilName(c) : ""; };
 const mine = (u: User, sessionId: number) => store.registrationsOf(sessionId).filter((r) => r.userId === u.id).pop() ?? null;
 
+/** A file of an Invitation Package as a data URL, for someone who may see the package of this assembly. */
+async function openPackage(fileId: string, sees: (sessionId: number) => boolean) {
+  const f = store.packageFile(fileId), data = f && sees(f.sessionId) ? await store.packageData(f.id) : null;
+  if (!f || !data) throw fail("NOT_FOUND", "This file is no longer there.");
+  return `data:${UPLOAD_TYPES[f.format]};base64,${data}`;
+}
+const packageId = z.object({ id: z.string().uuid() });
+
 /** Everyone who comes for a council: the members it accepted and the voting delegates it named. */
 function participants(institute: string, sessionId: number) {
   const voting = delegationOf(institute, sessionId), people = new Map<number, string>();
@@ -74,7 +83,7 @@ export const assemblyRouter = router({
     const s = coming(), call = s && store.callOf(s.id), r = s && mine(me, s.id), oc = store.committeeSession(me.id), council = councilFor(me.localCouncil ?? me.institution);
     const decider = council && headOf(council.institute) ? `the President or Coordinator of ${councilName(council)}` : "the national office";
     return {
-      today: today(), assembly: s && facts(s), call: call ?? null, open: Boolean(s && isOpen(call ?? null, today())),
+      today: today(), assembly: s && facts(s), call: call ?? null, package: s && call ? store.packageOf(s.id) : [], open: Boolean(s && isOpen(call ?? null, today())),
       may: { register: me.role !== "superadmin" && me.officialPosition !== OC_POSITION, desk: open() && (isOffice(me) || oc !== null), council: open() && isCouncilBoard(me) },
       me: { name: nameOf(me), phone: me.phone ?? "", council: council ? councilName(council) : "", votes: council !== null && councilProfile(council.institute).status !== "observer", active: me.role !== "user" || me.membershipStatus === "Active", decider },
       registration: r && { id: r.id, ref: r.ref, state: r.state, at: r.at, note: r.note, wantsVote: r.wantsVote, reason: r.reason },
@@ -167,7 +176,7 @@ export const assemblyRouter = router({
   desk: desk.query(({ ctx: { me }, input }) => {
     const s = session(input.sessionId), live = s.status !== "concluded";
     return {
-      assembly: facts(s), call: store.callOf(s.id), mayCall: live && isOffice(me), mayAccounts: live && hasFullAccess(me), hasCommittee: store.committeeOf(s.id).some((c) => !c.archivedAt),
+      assembly: facts(s), call: store.callOf(s.id), package: store.packageOf(s.id), mayCall: live && isOffice(me), mayAccounts: live && hasFullAccess(me), hasCommittee: store.committeeOf(s.id).some((c) => !c.archivedAt),
       registrations: store.registrationsOf(s.id).map((r) => ({ ...r, councilName: councilLabel(r.council), membershipId: r.userId ? accounts.findUserById(r.userId)?.membershipId ?? "" : "", answers: live ? answersBoards(me, r) : [], mayAnswer: live && r.state !== "withdrawn" && answersCouncil(me, r) })).reverse(),
       forms: store.formsOf(s.id).map((f) => ({ council: councilLabel(f.council) || f.council, at: f.at, by: f.by, people: f.people })),
       committee: isOffice(me) ? store.committeeOf(s.id).map(({ userId: _, ...c }) => c) : [],
@@ -181,8 +190,30 @@ export const assemblyRouter = router({
     log(me, "call_saved", s.id, { opensOn: call.opensOn, closesOn: call.closesOn, observers: call.observers });
     if (!tell) return { told: 0 };
     const userIds = accounts.listMembersForBulkEdit().filter((m) => m.membershipStatus === "Active").map((m) => m.id);
-    if (userIds.length) sendNotice({ name: nameOf(me) }, { title: `${s.title}: registration`.slice(0, 200), body: `Members can register from ${showPartialDate(call.opensOn)} to ${showPartialDate(call.closesOn)} under NGA / SGA Registration. Your council's President or Coordinator confirms who joins the delegation.`, userIds, email: false });
+    if (userIds.length) sendNotice({ name: nameOf(me) }, { title: `${s.title}: registration`.slice(0, 200), body: `Members can register from ${showPartialDate(call.opensOn)} to ${showPartialDate(call.closesOn)} under NGA / SGA Registration. Your council's President or Coordinator confirms who joins the delegation.${store.packageOf(s.id).length ? ` The ${packageTitle(s.kind ?? "nga")} is on the same page.` : ""}`, userIds, email: false });
     return { told: userIds.length };
+  }),
+
+  /** The Invitation Package. Those who open the call add and remove its files; everyone who can register reads them. */
+  package: router({
+    add: desk.input(packageInput).mutation(async ({ ctx: { me }, input }) => {
+      const s = running(input.sessionId), size = Buffer.byteLength(input.data, "base64"), problem = packageProblem(input.name, size);
+      if (!isOffice(me)) throw fail("FORBIDDEN", "Only the Executive Board and the officials of the assembly add to the Invitation Package.");
+      if (problem) throw fail("BAD_REQUEST", problem);
+      if (!packageFits(input.name, Buffer.from(input.data.slice(0, 12), "base64").toString("latin1"))) throw fail("BAD_REQUEST", "The content of this file doesn't fit its name. Open it, save it again and retry.");
+      if (store.packageOf(s.id).length >= MAX_PACKAGE_FILES) throw fail("BAD_REQUEST", `A package can have ${MAX_PACKAGE_FILES} files at most. Remove one first.`);
+      await store.addPackageFile({ sessionId: s.id, name: input.name, format: uploadType(input.name)!, size, by: nameOf(me), on: today() }, input.data);
+      log(me, "package_added", s.id, { file: input.name });
+    }),
+    remove: signedIn.input(packageId).mutation(async ({ ctx: { me }, input }) => {
+      const f = store.packageFile(input.id);
+      if (!f) throw fail("NOT_FOUND", "This file was already removed.");
+      if (!isOffice(me)) throw fail("FORBIDDEN", "Only the Executive Board and the officials of the assembly change the Invitation Package.");
+      running(f.sessionId);
+      await store.removePackageFile(f.id);
+      log(me, "package_removed", f.sessionId, { file: f.name });
+    }),
+    open: signedIn.input(packageId).mutation(({ ctx: { me }, input }) => openPackage(input.id, (n) => mayOpen(me, n) || (coming()?.id === n && store.callOf(n) !== null))),
   }),
 
   /** The EBTO chooses the committee (Constitution 6.7); the super admin or the President opens its accounts, for this assembly only. */
@@ -213,7 +244,7 @@ export const assemblyRouter = router({
   observer: router({
     info: rateLimitedProcedure(120, 15 * 60_000).query(() => {
       const s = coming(), call = s && store.callOf(s.id);
-      return s && call?.observers ? { assembly: facts(s), call: { opensOn: call.opensOn, closesOn: call.closesOn, about: call.about, fees: call.fees }, open: isOpen(call, today()) } : null;
+      return s && call?.observers ? { assembly: facts(s), call: { opensOn: call.opensOn, closesOn: call.closesOn, about: call.about, fees: call.fees }, package: store.packageOf(s.id), open: isOpen(call, today()) } : null;
     }),
     register: rateLimitedProcedure(5, 15 * 60_000).input(observerInput).mutation(({ input }) => {
       const s = coming(), call = s && store.callOf(s.id);
@@ -224,6 +255,7 @@ export const assemblyRouter = router({
       const r = store.addRegistration({ ...given, sessionId: s.id, who: "observer", userId: null, council: null, wantsVote: false, state: "waiting", oc: null, eb: null, note: "", paid: false, arrived: false }, `${input.name} (observer form)`);
       return { ref: r.ref };
     }),
+    openPackage: rateLimitedProcedure(40, 15 * 60_000).input(packageId).mutation(({ input }) => openPackage(input.id, (n) => coming()?.id === n && Boolean(store.callOf(n)?.observers))),
     status: rateLimitedProcedure(20, 15 * 60_000).input(z.object({ ref: z.string().trim().toUpperCase().max(20), email: z.string().trim().toLowerCase().max(255) })).mutation(({ input }) => {
       const s = coming(), r = s && store.registrationsOf(s.id).find((x) => x.who === "observer" && x.ref === input.ref && x.email === input.email);
       if (!r) throw fail("NOT_FOUND", "No form matches this reference and email.");

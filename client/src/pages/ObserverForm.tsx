@@ -28,7 +28,7 @@ export default function ObserverForm() {
         {q.error && <p role="alert" className="text-red-700">{q.error.message}</p>}
         {q.isLoading && <div className="h-64 animate-pulse rounded-xl bg-white" />}
         {q.isSuccess && !d && <p className={`${card} ${soft}`}>No observer registration is open at the moment.</p>}
-        {d && <AssemblyFacts {...d} />}
+        {d && <AssemblyFacts {...d} guest />}
         {send.data ? (
           <section className={`${card} space-y-2`} role="status"><h2 className="text-base font-bold">We have your registration</h2><p>Your reference is <strong className="text-lg tabular-nums">{send.data.ref}</strong>. Write it down: with it and your email you can see the answer on this page.</p><p className={soft}>You take part only after your registration is accepted.</p></section>
         ) : d && !d.open ? <p className={`${card} ${soft}`}>{todayHere() < d.call.opensOn ? `The form opens on ${showPartialDate(d.call.opensOn)}.` : "The form is closed."}</p> : d && (

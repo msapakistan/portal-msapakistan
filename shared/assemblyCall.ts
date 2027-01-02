@@ -1,5 +1,6 @@
 /** Who registers for an NGA or SGA: members through their council, everyone else with the observer form (bylaws 8.1.14 to 8.1.25). */
 import { z } from "zod";
+import { startsLike, UPLOAD_TYPES, uploadType, type UploadType } from "./councilToolkit";
 
 /** 8.1.19, and staff of an institute (8.1.17 d). "both": the Organizing Committee and the Executive Board approve (8.1.20); the rest the Board alone (8.1.16). */
 export const OBSERVER_KINDS = {
@@ -37,6 +38,20 @@ export const callInput = z.object({
 }).refine((c) => c.closesOn >= c.opensOn, { path: ["closesOn"], message: "The last day can't be before the first" });
 export type CallInput = z.infer<typeof callInput>;
 export type Call = Omit<CallInput, "tell">;
+
+/** The Invitation Package of an assembly: the files that people read before they register. 10 MB stays inside what a database takes in one piece. */
+export const MAX_PACKAGE_MB = 10, MAX_PACKAGE_FILES = 6;
+export const PACKAGE_ACCEPT = Object.keys(UPLOAD_TYPES).map((e) => `.${e}`).join(",") + ",.jpeg";
+export type PackageFile = { id: string; name: string; format: UploadType; /** In bytes. */ size: number; by: string; on: string };
+export const packageTitle = (kind: "nga" | "sga") => `${kind.toUpperCase()} Invitation Package`;
+/** What is wrong with a file before it is sent, or null. */
+export const packageProblem = (name: string, size: number): string | null =>
+  !uploadType(name) ? "Use a PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), PNG or JPEG file." : !size ? "This file is empty." : size > MAX_PACKAGE_MB * 1024 * 1024 ? `The file must be under ${MAX_PACKAGE_MB} MB.` : null;
+export const packageFits = (name: string, head: string): boolean => { const type = uploadType(name); return type !== null && startsLike(type, head); };
+export const packageInput = z.object({
+  sessionId: z.number().int().positive(), name: z.string().trim().min(1).max(160),
+  data: z.string().max(Math.ceil((MAX_PACKAGE_MB * 1024 * 1024 * 4) / 3) + 4, `The file must be under ${MAX_PACKAGE_MB} MB.`).regex(/^[A-Za-z0-9+/]+=*$/, "Could not read that file."),
+});
 
 const reason = z.string().trim().min(10, "Write at least a sentence on why you want to take part").max(2_000), needs = z.string().trim().max(500).default("");
 export const memberInput = z.object({ wantsVote: z.boolean(), phone: z.string().trim().max(40).default(""), reason, needs });

@@ -88,6 +88,35 @@ describe("registration for an assembly", () => {
     expect(await as(vpm).answerObserver({ id: adviser.id, as: "eb", yes: true })).toEqual({ done: true });
     await expect(as(null).observer.status({ ref, email: "someone@example.org" })).rejects.toThrow("No form matches");
   });
+  it("shows the Invitation Package to those who can register, and lets only the officials change it", async () => {
+    const pdf = Buffer.from("%PDF-1.7 example").toString("base64"), file = { sessionId: at, name: "Invitation.pdf", data: pdf };
+    await as(vpm).package.add(file);
+    const [f] = (await as(vpm).desk({ sessionId: at })).package;
+    expect(f).toMatchObject({ name: "Invitation.pdf", format: "pdf", size: 16 });
+    // Before the call nobody else sees it.
+    expect((await as(member).home()).package).toEqual([]);
+    await expect(as(member).package.open({ id: f.id })).rejects.toThrow("no longer there");
+    await call({ observers: false });
+    expect((await as(member).home()).package).toEqual([f]);
+    expect(await as(member).package.open({ id: f.id })).toBe(`data:application/pdf;base64,${pdf}`);
+    await expect(as(null).package.open({ id: f.id })).rejects.toThrow();
+    await expect(as(null).observer.openPackage({ id: f.id })).rejects.toThrow("no longer there");
+    await call();
+    expect((await as(null).observer.info())?.package).toEqual([f]);
+    expect(await as(null).observer.openPackage({ id: f.id })).toContain(pdf);
+    for (const u of [member, head]) { await expect(as(u).package.add(file)).rejects.toThrow("Only the officials"); await expect(as(u).package.remove({ id: f.id })).rejects.toThrow("Only the Executive Board"); }
+    await expect(as(vpm).package.add({ ...file, name: "Invitation.exe" })).rejects.toThrow("Use a PDF");
+    await expect(as(vpm).package.add({ ...file, name: "Invitation.docx" })).rejects.toThrow("doesn't fit its name");
+    for (let i = 1; i < 6; i++) await as(vpm).package.add(file);
+    await expect(as(vpm).package.add(file)).rejects.toThrow("6 files at most");
+    await as(vpm).package.remove({ id: f.id });
+    await expect(as(member).package.open({ id: f.id })).rejects.toThrow("no longer there");
+    await api(boss).ccc.session.start({ id: at }); await api(boss).ccc.session.conclude({ id: at });
+    const [left] = (await as(vpm).desk({ sessionId: at })).package;
+    await expect(as(vpm).package.remove({ id: left.id })).rejects.toThrow("was concluded");
+    expect(await as(vpm).package.open({ id: left.id })).toContain(pdf);
+    await expect(as(member).package.open({ id: left.id })).rejects.toThrow("no longer there");
+  });
   it("gives a committee its own accounts for one assembly, archived when it ends", async () => {
     await call();
     await expect(as(vpm).addCommittee({ sessionId: at, name: "One", email: "oc@example.org", role: "Member", chosenOn: "2027-02-01" })).rejects.toThrow();

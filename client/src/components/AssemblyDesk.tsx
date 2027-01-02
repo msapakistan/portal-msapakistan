@@ -6,6 +6,7 @@ import { boardsNeeded, callInput, committeeInput, OBSERVER_KINDS, OC_ROLES, REGI
 import { showPartialDate } from "@shared/councilProfile";
 import type { AppRouter } from "../../../server/routers";
 import { StateBadge } from "@/components/AssemblyRegister";
+import { InvitationPackage } from "@/components/InvitationPackage";
 import { Field, primary, selectClass, todayHere } from "@/components/registry/parts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -38,6 +39,7 @@ export function AssemblyDesk() {
       {list.data!.length > 1 && <div className="sm:w-80"><Field id="ad-which" label="Assembly"><select id="ad-which" className={selectClass} value={at} onChange={(e) => setPicked(Number(e.target.value))}>{list.data!.map((s) => <option key={s.id} value={s.id}>{s.title}{s.status === "concluded" ? " (archived)" : ""}</option>)}</select></Field></div>}
       {d.assembly.status === "concluded" && <p className="rounded-lg bg-amber-50 px-4 py-2 text-amber-900">{d.assembly.title} was concluded. Its records are archived: you can read and download them.</p>}
       {(d.mayCall || d.call) && <CallCard key={`c${at}-${JSON.stringify(d.call)}`} d={d} />}
+      <InvitationPackage key={`p${at}`} kind={d.assembly.kind} files={d.package} manage={d.mayCall ? { sessionId: d.assembly.id, called: d.call !== null, observers: d.call?.observers ?? false } : undefined} />
       <People d={d} />
       <Forms d={d} />
       {(d.mayAccounts || d.committee.length > 0) && <Committee key={`o${at}`} d={d} />}

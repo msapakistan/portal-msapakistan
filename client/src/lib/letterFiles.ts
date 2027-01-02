@@ -73,3 +73,9 @@ export async function openDataUrl(read: () => Promise<string>): Promise<void> {
     throw e;
   }
 }
+
+/** Saves a file the server sends as a data URL under its own name. */
+export function downloadDataUrl(dataUrl: string, name: string): void {
+  const blob = blobOf(dataUrl);
+  download(blob, blob.type, name);
+}

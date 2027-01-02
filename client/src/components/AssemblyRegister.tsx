@@ -3,9 +3,10 @@ import { Flag } from "lucide-react";
 import { Link } from "wouter";
 import { toast } from "sonner";
 import type { inferRouterOutputs } from "@trpc/server";
-import { memberInput } from "@shared/assemblyCall";
+import { memberInput, packageTitle, type PackageFile } from "@shared/assemblyCall";
 import { showPartialDate } from "@shared/councilProfile";
 import type { AppRouter } from "../../../server/routers";
+import { PackageFiles } from "@/components/InvitationPackage";
 import { Field, primary } from "@/components/registry/parts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,13 +20,14 @@ const LABEL = { waiting: "Waiting for an answer", accepted: "Accepted", declined
 export const StateBadge = ({ state }: { state: keyof typeof TONE }) => <span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${TONE[state]}`}>{LABEL[state]}</span>;
 
 /** When, where and until when, above every registration form. */
-export function AssemblyFacts({ assembly: a, call }: { assembly: { title: string; venue: string; on: string }; call: { opensOn: string; closesOn: string; about: string; fees: string } }) {
+export function AssemblyFacts({ assembly: a, call, package: files, guest }: { guest?: boolean; package: PackageFile[]; assembly: { kind: "nga" | "sga"; title: string; venue: string; on: string }; call: { opensOn: string; closesOn: string; about: string; fees: string } }) {
   return (
     <section className={`${card} space-y-3`}>
       <div><h2 className="text-xl font-extrabold">{a.title}</h2><p className={soft}>{[a.on && showPartialDate(a.on), a.venue].filter(Boolean).join(", ")}</p></div>
       <p><strong>Registration:</strong> {showPartialDate(call.opensOn)} to {showPartialDate(call.closesOn)}</p>
       {call.about && <p className="whitespace-pre-line break-words leading-relaxed">{call.about}</p>}
       {call.fees && <p className="whitespace-pre-line break-words"><strong>Fee:</strong> {call.fees}</p>}
+      {files.length > 0 && <div className="space-y-2"><h3 className="font-bold">{packageTitle(a.kind)}</h3><PackageFiles files={files} guest={guest} /></div>}
     </section>
   );
 }
@@ -39,7 +41,7 @@ export function AssemblyRegister({ home: h }: { home: AssemblyHome }) {
   const r = h.registration, live = r && r.state !== "withdrawn", early = h.today < h.call.opensOn;
   return (
     <div className="space-y-4 text-sm text-[#1B355E]">
-      <AssemblyFacts assembly={h.assembly} call={h.call} />
+      <AssemblyFacts assembly={h.assembly} call={h.call} package={h.package} />
       {live ? (
         <section className={`${card} space-y-2`}>
           <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-base font-bold">Your registration</h3><StateBadge state={r.state} /></div>
