@@ -42,7 +42,8 @@ const OfficialsManagement = lazy(() => import("./pages/OfficialsManagement"));
 const AdminGovernanceConfig = lazy(() => import("./pages/AdminGovernanceConfig"));
 const AdminModulePermissions = lazy(() => import("./pages/AdminModulePermissions"));
 const AdminGovernanceDashboard = lazy(() => import("./pages/AdminGovernanceDashboard"));
-const GovernanceTransparency = lazy(() => import("./pages/GovernanceTransparency"));
+const Bylaws = lazy(() => import("./pages/Bylaws"));
+const PublicBylaws = lazy(() => import("./pages/Bylaws").then((m) => ({ default: m.PublicBylaws })));
 const AdminModules = lazy(() => import("./pages/AdminModules"));
 const AdminCertificateDesign = lazy(() => import("./pages/AdminCertificateDesign"));
 const AdminCertificates = lazy(() => import("./pages/AdminCertificates"));
@@ -364,7 +365,17 @@ function Router() {
           <OfficialsManagement />
         </OfficialLayout>
       </Route>
-      <Route path={"/governance"} component={GovernanceTransparency} />
+      <Route path={"/governance"} component={PublicBylaws} />
+      <Route path={"/bylaws"}>
+        <MemberLayout>
+          <Bylaws />
+        </MemberLayout>
+      </Route>
+      <Route path={"/admin/bylaws"}>
+        <OfficialLayout>
+          <Bylaws />
+        </OfficialLayout>
+      </Route>
       <Route path={"/admin/modules"}>
         <OfficialLayout>
           <AdminModules />

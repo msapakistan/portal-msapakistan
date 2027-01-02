@@ -1,0 +1,101 @@
+/** The Constitution and Bylaws by paragraph, and how motions change them (bylaws 17). */
+import { z } from "zod";
+import { twoThirds } from "./departures";
+
+export const BOOKS = { C: "Constitution", B: "Bylaws", A: "Annexes" } as const;
+export type Book = keyof typeof BOOKS;
+export type Clause = { id: string; book: Book; no: string; text: string };
+export const EDITION = "2026-27 edition, amended at the 3rd NGA on 25 October 2026";
+/** The list of amendments printed at the end of the 2026-27 edition. */
+export const EARLIER_EDITIONS = [["2023-05-01", "Adoption of the first Constitution and Bylaws"], ["2024-09-22", "Amended at the 1st NGA, Rashid Latif Medical College, Lahore"], ["2025-09-06", "Amended at the 2nd NGA, Shifa College of Medicine, Islamabad"], ["2026-10-25", "Amended at the 3rd NGA, Federal Medical College, Islamabad"]] as const;
+
+export const KINDS = { amend: "Change a paragraph", add: "Add a paragraph", remove: "Remove a paragraph", suspend: "Suspend a paragraph", wording: "Correct wording or numbering" } as const;
+export type Kind = keyof typeof KINDS;
+export const KIND_DONE: Record<Kind, string> = { amend: "Changed", add: "Added", remove: "Removed", suspend: "Suspended", wording: "Wording corrected" };
+export const PROPOSERS = { supco: "Supervising Council", ebto: "Executive Board and Team of Officials", councils: "Two Local Councils" } as const;
+export type ProposalState = "proposed" | "passed" | "failed" | "withdrawn";
+export type Change = {
+  id: number; kind: Kind;
+  /** The paragraph it is about; for a new one, the paragraph it comes after. */
+  clause: string;
+  book: Book; no: string; text: string; before: { no: string; text: string } | null;
+  reason: string; from: keyof typeof PROPOSERS | "vpm"; councils: string[]; meeting: string; meetingOn: string;
+  state: ProposalState; votes: { for: number; against: number; abstain: number } | null; decidedOn: string | null;
+  /** First day it applies; a suspension also has a last day. */
+  startsOn: string | null; until: string | null;
+  /** Wording corrections: sent to SupCo, EBTO, LCs and CIs, and what the NGA said of them (17.2.9). */
+  sentOn: string | null; adopted: boolean | null; adoptedOn: string | null;
+  log: Array<{ at: string; by: string; what: string }>;
+};
+
+const day = z.string().regex(/^(19|20)\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, "Choose a date");
+const clause = z.string().trim().min(1).max(60), no = z.string().trim().regex(/^\d+(\.\d+){0,5}$/, "Write the number like 7.2.1"), text = z.string().trim().max(12_000);
+export const proposalInput = z.object({
+  kind: z.enum(["amend", "add", "remove", "suspend"]), clause, no, text,
+  reason: z.string().trim().min(10, "Write why, in at least a sentence").max(4_000),
+  from: z.enum(["supco", "ebto", "councils"]), councils: z.array(z.string().trim().min(1).max(255)).max(2),
+  meeting: z.string().trim().min(2, "Name the meeting").max(200), meetingOn: day,
+}).superRefine((p, ctx) => {
+  const say = (path: string, message: string) => ctx.addIssue({ code: "custom", path: [path], message });
+  if (["amend", "add"].includes(p.kind) && p.text.length < 2) say("text", "Write the new text");
+  if (p.kind === "suspend" && p.from !== "councils") say("from", "A suspension is proposed by two Local Councils (17.3.1)");
+  if (p.from === "councils" && new Set(p.councils).size !== 2) say("councils", "Choose two different councils");
+});
+export type ProposalInput = z.infer<typeof proposalInput>;
+export const wordingInput = z.object({ clause, no, text: text.min(2, "Write the text"), reason: z.string().trim().min(3, "Say what was corrected").max(1_000) });
+const count = z.number().int().min(0).max(1_000);
+export const voteInput = z.object({ id: z.number().int().positive(), for: count, against: count, abstain: count, quorum: z.literal(true, "A vote counts only with a quorum (17.1.2)"), decidedOn: day, startsOn: day, until: day.nullable() });
+
+export const carried = (v: { for: number; against: number }) => twoThirds(v);
+/** Paragraphs that rule on suspension can't themselves be suspended (17.3.3 d). */
+export const maySuspend = (c: Clause) => !(c.book === "B" && (c.no === "17.3" || c.no.startsWith("17.3.")));
+export const under = (c: Pick<Clause, "book" | "no">, parent: Pick<Clause, "book" | "no">) => c.book === parent.book && c.no.startsWith(`${parent.no}.`);
+
+const applies = (c: Change, on: string) => c.state === "passed" && c.kind !== "suspend" && c.adopted !== false && c.startsOn !== null && c.startsOn <= on;
+/** The text as it stands on a day. */
+export function textOn(seed: Clause[], changes: Change[], on: string): Clause[] {
+  let list = seed;
+  for (const c of changes.filter((c) => applies(c, on)).sort((a, b) => a.startsOn!.localeCompare(b.startsOn!) || a.id - b.id)) {
+    if (c.kind === "remove") list = list.filter((x) => x.id !== c.clause);
+    else if (c.kind === "add") {
+      const at = list.findIndex((x) => x.id === c.clause);
+      list = [...list.slice(0, at + 1), { id: `n${c.id}`, book: c.book, no: c.no, text: c.text }, ...list.slice(at + 1)];
+    } else list = list.map((x) => (x.id === c.clause ? { ...x, no: c.no, text: c.text } : x));
+  }
+  return list;
+}
+export const END = "9999-12-31";
+export const suspensionsOn = (changes: Change[], on: string) => changes.filter((c) => c.kind === "suspend" && c.state === "passed" && c.startsOn! <= on && c.until! >= on);
+
+/** Monday to Friday. */
+export function addWorkingDays(from: string, n: number): string {
+  const d = new Date(`${from}T00:00:00Z`);
+  while (n > 0) { d.setUTCDate(d.getUTCDate() + 1); if (d.getUTCDay() % 6) n--; }
+  return d.toISOString().slice(0, 10);
+}
+/** Proposals are due three weeks before the meeting (17.2.2, Annex 1.6); a suspension may come up during it. */
+export const isLate = (c: { kind: Kind; meetingOn: string }, today: string) => c.kind !== "suspend" && Date.parse(c.meetingOn) - Date.parse(today) < 21 * 86_400_000;
+
+export type Piece = { text: string; kind: "same" | "out" | "in" };
+/** Word by word, what was taken out and what was put in. */
+export function compare(before: string, after: string): Piece[] {
+  const a = before.split(/(\s+)/).filter(Boolean), b = after.split(/(\s+)/).filter(Boolean);
+  let head = 0, tail = 0;
+  while (head < a.length && head < b.length && a[head] === b[head]) head++;
+  while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
+  const x = a.slice(head, a.length - tail), y = b.slice(head, b.length - tail), out: Piece[] = [];
+  const put = (text: string, kind: Piece["kind"]) => { const last = out[out.length - 1]; if (last?.kind === kind) last.text += text; else if (text) out.push({ text, kind }); };
+  put(a.slice(0, head).join(""), "same");
+  if (x.length * y.length > 1_500_000) { put(x.join(""), "out"); put(y.join(""), "in"); }
+  else {
+    const best = Array.from({ length: x.length + 1 }, () => new Uint16Array(y.length + 1));
+    for (let i = x.length - 1; i >= 0; i--) for (let j = y.length - 1; j >= 0; j--) best[i][j] = x[i] === y[j] ? best[i + 1][j + 1] + 1 : Math.max(best[i + 1][j], best[i][j + 1]);
+    for (let i = 0, j = 0; i < x.length || j < y.length;) {
+      if (i < x.length && j < y.length && x[i] === y[j]) { put(x[i], "same"); i++; j++; }
+      else if (i < x.length && (j === y.length || best[i + 1][j] >= best[i][j + 1])) put(x[i++], "out");
+      else put(y[j++], "in");
+    }
+  }
+  put(a.slice(a.length - tail).join(""), "same");
+  return out;
+}

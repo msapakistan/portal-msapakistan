@@ -1,0 +1,88 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { addWorkingDays, compare } from "../shared/bylaws";
+import { DEFAULT_COUNCILS } from "../shared/localCouncils";
+import type { TrpcContext } from "./_core/context";
+import * as access from "./config/modulePermissionService";
+import { appRouter } from "./routers";
+import { bylawsOn, bylawsPdf, latestBylaws, resetBylawsForTests } from "./services/bylawsService";
+import { councilProfile, resetLocalCouncilsForTests, saveCouncilProfile } from "./services/localCouncilService";
+import * as accounts from "./services/memberAccountService";
+
+type Account = ReturnType<typeof accounts.upsertUser>;
+const as = (u: Account | null) => appRouter.createCaller({ user: u as TrpcContext["user"], req: { protocol: "https", headers: {}, socket: { remoteAddress: "127.0.0.1" } } as TrpcContext["req"], res: {} as TrpcContext["res"] }).bylaws;
+const make = (name: string, more: object = {}) => accounts.upsertUser({ openId: `t:${name}`, name, email: `${name}@example.com`, role: "user", membershipStatus: "Active", ...more } as never);
+const [A, B] = DEFAULT_COUNCILS, lc = (c: typeof A) => `MSA-Pakistan ${c.short} LC`;
+const base = { kind: "amend" as const, clause: "B1.3", no: "1.3", text: "The Association is established in Islamabad.", reason: "The seat has moved, as an example.", from: "ebto" as const, councils: [] as string[], meeting: "4th NGA", meetingOn: "2027-08-01" };
+const vote = (id: number, more: object = {}) => ({ id, for: 20, against: 10, abstain: 3, quorum: true as const, decidedOn: "2027-08-02", startsOn: "2027-08-05", until: null, ...more });
+const text = (id: string, on: string) => bylawsOn(on).find((c) => c.id === id)?.text;
+let boss: Account, vpm: Account, member: Account;
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-08-03T08:00:00Z") });
+  accounts.resetMemberStoreForTests(); access.resetAllPermissions(); resetLocalCouncilsForTests(); resetBylawsForTests();
+  [boss, vpm, member] = [make("boss", { role: "superadmin" }), make("vpm", { role: "official", officialPosition: "vpm" }), make("member")];
+});
+afterEach(() => { vi.useRealTimers(); });
+
+describe("the constitution and bylaws", () => {
+  it("starts from the whole 2026-27 edition, each paragraph once", async () => {
+    const all = latestBylaws();
+    expect(new Set(all.map((c) => c.id)).size).toBe(all.length);
+    expect([all.filter((c) => c.book === "C" && !c.no.includes(".")).length, all.filter((c) => c.book === "B" && !c.no.includes(".")).length, all.filter((c) => c.book === "A" && !c.no.includes(".")).length]).toEqual([11, 19, 7]);
+    expect(text("B17.2.6", "2027-01-01")).toBe("All bylaw change proposals require a two-thirds (⅔) majority to be accepted.");
+    expect((await as(null).book({ on: null })).may).toEqual({ work: false, correct: false });
+  });
+  it("changes the text from the first day, once two thirds voted for it", async () => {
+    const { id } = await as(boss).propose(base);
+    expect((await as(member).book({ on: null })).changes).toEqual([]);
+    expect(await as(boss).vote(vote(id, { for: 19 }))).toEqual({ ok: false });
+    const again = await as(boss).propose(base);
+    expect(await as(boss).vote(vote(again.id))).toEqual({ ok: true });
+    expect([text("B1.3", "2027-08-04"), text("B1.3", "2027-08-05")]).toEqual(["The Association is established in Lahore, Punjab Province of Pakistan.", base.text]);
+    const seen = (await as(member).book({ on: null })).changes;
+    expect(seen.map((c) => [c.state, c.votes?.for, c.log.length])).toEqual([["passed", 20, 0]]);
+    await expect(as(boss).vote(vote(again.id))).rejects.toThrow("already decided");
+    await expect(as(member).propose(base)).rejects.toThrow();
+  });
+  it("adds and removes paragraphs, and keeps numbers unique", async () => {
+    await expect(as(boss).propose({ ...base, kind: "add", clause: "B1.3", no: "1.2" })).rejects.toThrow("already exists");
+    const added = await as(boss).propose({ ...base, kind: "add", clause: "B1.3", no: "1.4", text: "A new paragraph." }), gone = await as(boss).propose({ ...base, kind: "remove", clause: "B1.2" });
+    await as(boss).vote(vote(added.id)); await as(boss).vote(vote(gone.id));
+    expect(latestBylaws().filter((c) => c.book === "B" && c.no.startsWith("1.")).map((c) => c.no)).toEqual(["1.1", "1.3", "1.4"]);
+    await expect(as(boss).propose({ ...base, kind: "remove", clause: "B1" })).rejects.toThrow("come first");
+  });
+  it("refuses a vote on a text that changed since", async () => {
+    const one = await as(boss).propose(base), two = await as(boss).propose({ ...base, text: "Another seat." });
+    await as(boss).vote(vote(one.id));
+    await expect(as(boss).vote(vote(two.id))).rejects.toThrow("was changed after this proposal");
+  });
+  it("suspends a paragraph for the meeting, when two councils ask", async () => {
+    const ask = { ...base, kind: "suspend" as const, from: "councils" as const, councils: [lc(A), lc(B)], text: "" };
+    await expect(as(boss).propose({ ...ask, clause: "B17.3.2" })).rejects.toThrow("can't be suspended");
+    await expect(as(boss).propose({ ...ask, councils: [lc(A), lc(A)] })).rejects.toThrow("two different councils");
+    const { id } = await as(boss).propose(ask);
+    await expect(as(boss).vote(vote(id, { startsOn: "2027-08-02" }))).rejects.toThrow("last day of the meeting");
+    await as(boss).vote(vote(id, { startsOn: "2027-08-02", until: "2027-08-04" }));
+    expect((await as(null).book({ on: null })).suspended.map((s) => s.clause)).toEqual(["B1.3"]);
+    await as(boss).resume({ id });
+    expect((await as(null).book({ on: null })).suspended).toEqual([]);
+    saveCouncilProfile(A.institute, { ...councilProfile(A.institute), status: "candidate" });
+    await expect(as(boss).propose({ ...base, from: "councils", councils: [lc(A), lc(B)] })).rejects.toThrow("not a Permanent Local Council");
+  });
+  it("lets only the VPM correct wording, until the NGA decides", async () => {
+    const fix = { clause: "B1.2", no: "1.2", text: "The official abbreviation shall be ‘MSA-Pakistan’.", reason: "Closing quotation mark" };
+    await expect(as(make("vpa", { role: "official", officialPosition: "vpa" })).correct(fix)).rejects.toThrow("Only the Vice-President for Members");
+    expect(await as(vpm).correct(fix)).toEqual({ sendBy: "2027-08-10" });
+    expect(text("B1.2", "2027-08-03")).toBe(fix.text);
+    const [c] = (await as(boss).book({ on: null })).changes;
+    await as(vpm).sent({ id: c.id });
+    await as(boss).adopt({ id: c.id, yes: false });
+    expect(text("B1.2", "2027-08-03")).toBe("The official abbreviation shall be ‘MSA-Pakistan.");
+  });
+  it("compares two texts word by word, counts working days and prints", async () => {
+    expect(compare("one two three", "one 2 three four")).toEqual([{ text: "one ", kind: "same" }, { text: "two", kind: "out" }, { text: "2", kind: "in" }, { text: " three", kind: "same" }, { text: " four", kind: "in" }]);
+    expect(compare("a b", "a b")).toEqual([{ text: "a b", kind: "same" }]);
+    expect(addWorkingDays("2027-01-01", 5)).toBe("2027-01-08");
+    expect((await bylawsPdf("2027-08-03")).subarray(0, 5).toString()).toBe("%PDF-");
+  }, 20_000);
+});

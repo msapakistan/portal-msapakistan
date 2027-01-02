@@ -89,6 +89,7 @@ const navItems: NavItem[] = [
   { icon: Flag, label: "NGA Portal", path: "/nga", module: "governance", audience: "delegate" },
   { icon: Scale, label: "Plenary", path: "/plenary", module: "governance", audience: "delegate", hidden: true },
   { icon: Vote, label: "Voting", path: "/voting", module: "governance", audience: "delegate", hidden: true },
+  { icon: Scale, label: "Bylaws", path: "/bylaws", module: null, audience: "everyone" },
   { icon: Info, label: "About MSA-Pakistan", path: "/guide", module: null, audience: "everyone" },
   { icon: LifeBuoy, label: "Help and feedback", path: "/help", module: null, audience: "everyone" },
   { icon: ShieldAlert, label: "Report a concern", path: "/report-concern", module: null, audience: "everyone" },

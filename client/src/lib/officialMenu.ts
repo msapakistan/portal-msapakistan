@@ -1,6 +1,6 @@
 /** Every official page once: the side menu and the home page both read this list. Grouped by the work, everyday tasks first. */
 import {
-  Accessibility, Award, BarChart3, Bell, Briefcase, Bug, Building, Building2, Calendar, ClipboardCheck, ClipboardList, Cloud, Contact, DollarSign, FilePlus2, FileText, FileTextIcon, Flag, Gavel, GitBranch,
+  Accessibility, Award, BarChart3, BookOpen, Bell, Briefcase, Bug, Building, Building2, Calendar, ClipboardCheck, ClipboardList, Cloud, Contact, DollarSign, FilePlus2, FileText, FileTextIcon, Flag, Gavel, GitBranch,
   GraduationCap, Handshake, IdCard, Languages, Layout, LayoutDashboard, LifeBuoy, Lock, Megaphone, MessageSquare, Package, Plane, Rocket, Scale, ScrollText, Server, Settings, Shield, ShieldCheck, Smartphone,
   Table2, ToggleRight, UserCog, UserMinus, UserPlus, Users, Vote, type LucideIcon,
 } from "lucide-react";
@@ -100,6 +100,7 @@ export const OFFICIAL_MENU: MenuGroup[] = [
       { module: "nga", label: "Decisions", path: "/admin/nga/decisions", icon: Gavel },
       { module: "nga", label: "Minutes", path: "/admin/nga/minutes", icon: FileText },
       { module: "plenary", label: "Plenary", description: "Plenary sessions, quorum and resolutions", path: "/admin/plenary", icon: Gavel },
+      { module: null, label: "Constitution and Bylaws", description: "The text in force, motions to change it, and the history of changes", path: "/admin/bylaws", icon: BookOpen },
       { module: "governance", label: "Governance", description: "Positions, terms and the governance overview", path: "/admin/governance", icon: Scale },
     ],
   },
