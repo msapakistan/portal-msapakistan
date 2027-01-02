@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import type { inferRouterOutputs } from "@trpc/server";
-import { type DocumentStatus, type Standing } from "@shared/registry";
+import { signerContact, type DocumentStatus, type SignerContact, type Standing } from "@shared/registry";
 import type { AppRouter } from "../../../../server/routers";
 import SignatureEditor from "@/components/SignatureEditor";
 import { PicturePick } from "@/components/SignatoryFields";
@@ -52,10 +52,27 @@ export function PersonPick({ id, label, value, onPick, hint }: { id: string; lab
   );
 }
 
+/** The email address and phone number under a person's signature. Only they can change theirs. */
+function ContactForm({ now }: { now: SignerContact }) {
+  const utils = trpc.useUtils(), [f, setF] = useState(now);
+  const save = trpc.registry.saveContact.useMutation({ onSuccess: () => { toast.success("Your contact details were saved."); void utils.registry.invalidate(); }, onError: (e) => toast.error(e.message) });
+  return (
+    <form className="space-y-3 rounded-lg border border-[#D9E4E1] p-3" onSubmit={(e) => { e.preventDefault(); const ready = signerContact.safeParse(f); if (!ready.success) return void toast.error(ready.error.issues[0].message); save.mutate(ready.data); }}>
+      <div><h3 className="text-sm font-bold text-[#1B355E]">Contact details under your signature</h3><p className="text-xs text-[#5D7086]">Everyone who gets the document can read them. Leave a box empty to leave it out.</p></div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field id="own-email" label="Email"><Input id="own-email" type="email" maxLength={190} value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
+        <Field id="own-phone" label="Contact number"><Input id="own-phone" type="tel" maxLength={30} placeholder="+92 300 0000000" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
+      </div>
+      <Button className={primary} disabled={save.isPending}>Save contact details</Button>
+    </form>
+  );
+}
+
 /** The signature (and stamp) a person puts on the documents they sign. */
 export function SignatureDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const utils = trpc.useUtils();
   const own = trpc.registry.signature.useQuery(undefined, { enabled: open, retry: false });
+  const contact = trpc.registry.contact.useQuery(undefined, { enabled: open, retry: false });
   const [stamp, setStamp] = useState<string | null>();
   const [fresh, setFresh] = useState(false);
   const save = trpc.registry.saveSignature.useMutation({
@@ -67,9 +84,10 @@ export function SignatureDialog({ open, onClose }: { open: boolean; onClose: () 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
-        <DialogHeader><DialogTitle>Your signature</DialogTitle><DialogDescription>It is printed on documents that you sign yourself. Documents you already signed keep the signature they have.</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle className="px-5 sm:px-0">Your signature and contact details</DialogTitle><DialogDescription>It is printed on documents that you sign yourself. Documents you already signed keep the signature they have.</DialogDescription></DialogHeader>
         {own.isLoading ? <div className="h-40 animate-pulse rounded-xl bg-[#F3F8F6]" /> : (
           <div className="space-y-4">
+            {contact.data && <ContactForm now={contact.data} />}
             <PicturePick id="own-stamp" label="Stamp of your office (optional)" value={shownStamp} onChange={setStamp} maxSide={600} />
             {saved && !fresh ? (
               <div className="space-y-3"><img src={saved} alt="Your saved signature" className="h-24 max-w-full rounded border border-[#D9E4E1] bg-white object-contain p-2" />

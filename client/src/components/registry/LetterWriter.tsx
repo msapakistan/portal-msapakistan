@@ -6,10 +6,14 @@ import { joinSpans, readLetter, writeLine, type Align, type Line, type Span } fr
 import bold from "@/assets/msap/letter-fonts/Montserrat-Bold.ttf?url";
 import boldItalic from "@/assets/msap/letter-fonts/Montserrat-BoldItalic.ttf?url";
 import italic from "@/assets/msap/letter-fonts/Montserrat-Italic.ttf?url";
+import extra from "@/assets/msap/letter-fonts/Montserrat-ExtraBold.ttf?url";
+import light from "@/assets/msap/letter-fonts/Montserrat-Light.ttf?url";
+import medium from "@/assets/msap/letter-fonts/Montserrat-Medium.ttf?url";
+import semi from "@/assets/msap/letter-fonts/Montserrat-SemiBold.ttf?url";
 import regular from "@/assets/msap/letter-fonts/Montserrat-Regular.ttf?url";
 
 /** Montserrat, the official font of letters, as in the PDF. */
-const FACES = ([[regular, 400, "normal"], [italic, 400, "italic"], [bold, 700, "normal"], [boldItalic, 700, "italic"]] as const).map(([url, weight, style]) => `@font-face{font-family:"MSAP Letter";src:url(${url});font-weight:${weight};font-style:${style};font-display:swap}`).join("");
+const FACES = ([[light, 300, "normal"], [medium, 500, "normal"], [semi, 600, "normal"], [extra, 800, "normal"], [regular, 400, "normal"], [italic, 400, "italic"], [bold, 700, "normal"], [boldItalic, 700, "italic"]] as const).map(([url, weight, style]) => `@font-face{font-family:"MSAP Letter";src:url(${url});font-weight:${weight};font-style:${style};font-display:swap}`).join("");
 
 const escape = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const inline = (spans: Span[]) => spans.map((s) => [s.bold && "b", s.italic && "i", s.underline && "u"].filter(Boolean).reduce((html, t) => `<${t}>${html}</${t}>`, escape(s.text))).join("");
@@ -87,14 +91,14 @@ export function LetterWriter({ value, onChange, title, to, detail, on, number, o
             <svg role="img" aria-label="MSA Pakistan" className="w-28 shrink-0 sm:w-36" viewBox={`${LOGO_BOX.x} ${LOGO_BOX.y} ${LOGO_BOX.w} ${LOGO_BOX.h}`}>{LOGO_PATHS.map(([colour, d], i) => <path key={i} d={d} fill={colour} />)}</svg>
             <div className="text-right text-xs text-[#5D7086]"><svg role="img" aria-label="Bismillah" className="mb-2 ml-auto w-20 sm:w-24" viewBox={`0 0 ${BISMILLAH_BOX.w} ${BISMILLAH_BOX.h}`}><g transform={`translate(0 ${BISMILLAH_BOX.h}) scale(1 -1)`} fill="#106E5B">{BISMILLAH_PATHS.map((d, i) => <path key={i} d={d} />)}</g></svg>Medical Students&apos; Association of Pakistan<br />msapakistan.org</div>
           </div>
-          {(office || term) && <div className="pt-3 text-center">{office && <p className="break-words font-bold text-[#1B355E]">{office}</p>}{term && <p className="text-xs font-bold text-[#106E5B]">Term {term}</p>}</div>}
-          <div className="flex flex-wrap justify-between gap-2 py-3 text-xs"><span>Reference: {number ?? "given when it is sent for signing"}</span><span>Date: {showPartialDate(on)}</span></div>
-          {heading ?? <div className="mb-4 mt-2"><p className="break-words font-bold">{to || "Addressed to"}</p>{detail && <p className="break-words text-sm text-[#5D7086]">{detail}</p>}<p className="mt-4 break-words text-xl font-bold text-[#1B355E]">{title || "Subject"}</p></div>}
+          {(office || term) && <div className="pt-3 text-center">{office && <p className="break-words font-extrabold text-[#1B355E]">{office}</p>}{term && <p className="text-xs font-semibold text-[#106E5B]">Term {term}</p>}</div>}
+          <div className="flex flex-wrap justify-between gap-2 py-3 text-xs"><span className="font-light">Reference: <span className="font-semibold">{number ?? "given when it is sent for signing"}</span></span><span className="font-light">Date: <span className="font-semibold">{showPartialDate(on)}</span></span></div>
+          {heading ?? <div className="mb-4 mt-2"><p className="break-words font-semibold">{to || "Addressed to"}</p>{detail && <p className="break-words text-sm text-[#5D7086]">{detail}</p>}<p className="mt-4 break-words text-xl font-extrabold text-[#1B355E]">{title || "Subject"}</p></div>}
           <div ref={box} id={label} contentEditable suppressContentEditableWarning role="textbox" aria-multiline="true" aria-label="Text of the letter" spellCheck
-            className="min-h-72 break-words rounded-md text-[15px] leading-[1.65] outline-none ring-offset-4 focus-visible:ring-2 focus-visible:ring-[#9CCFC1] [&_b]:font-bold [&_h3]:mt-2 [&_h3]:text-lg [&_h3]:font-bold [&_h3]:text-[#1B355E] [&_ol]:list-decimal [&_ol]:pl-7 [&_p]:min-h-[0.9em] [&_strong]:font-bold [&_ul]:list-disc [&_ul]:pl-7 [&_ul]:marker:text-[#106E5B]"
+            className="min-h-72 break-words rounded-md text-[15px] leading-[1.65] outline-none ring-offset-4 focus-visible:ring-2 focus-visible:ring-[#9CCFC1] [&_b]:font-bold [&_h3]:mt-2 [&_h3]:text-lg [&_h3]:font-extrabold [&_h3]:text-[#1B355E] [&_ol]:list-decimal [&_ol]:pl-7 [&_p]:min-h-[0.9em] [&_strong]:font-bold [&_ul]:list-disc [&_ul]:pl-7 [&_ul]:marker:text-[#106E5B]"
             onFocus={() => { document.execCommand("defaultParagraphSeparator", false, "p"); look(); }} onInput={read} onKeyUp={look} onMouseUp={look}
             onPaste={(e) => { e.preventDefault(); document.execCommand("insertHTML", false, toHtml(e.clipboardData.getData("text/plain").trim().replace(/\\|\*|\+\+/g, (m) => m.replace(/./g, "\\$&")))); read(); }} />
-          <div className="mt-8 border-t border-dashed border-[#C9D6D2] pt-3">{signing ?? <p className="text-xs text-[#5D7086]">The signatures, the stamp and the QR code are added here when it is signed.</p>}</div>
+          <div className="mt-8 border-t border-dashed border-[#C9D6D2] pt-3">{signing ?? <p className="text-xs text-[#5D7086]">The signatures, the stamp and the contact details are added here when it is signed, and the QR code on the right under the date.</p>}</div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 bg-gradient-to-r from-[#1B355E] to-[#138A73] px-5 py-3 text-xs text-white sm:px-[10%]"><svg role="img" aria-label="MSA Pakistan" className="h-11 shrink-0" viewBox={`${LOGO_BOX.x} ${LOGO_BOX.y} ${LOGO_BOX.w} ${LOGO_BOX.h}`} fill="currentColor">{LOGO_PATHS.map(([, p], i) => <path key={i} d={p} />)}</svg><span className="text-right"><strong className="block">Medical Students Nationwide</strong>msapakistan.org</span></div>
       </div>

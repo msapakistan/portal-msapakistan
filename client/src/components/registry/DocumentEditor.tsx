@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { DOCUMENT_TYPES, documentInput, GROUPS, isService, officeLine, SERVICE_TYPES, SIGNED_BY, signedInput, STARTING_TEXT, type DocumentInput, type DocumentType, type ServiceGroup } from "@shared/registry";
+import { DOCUMENT_TYPES, documentInput, GROUPS, isService, officeLine, SERVICE_TYPES, SIGNED_BY, signedInput, STARTING_TEXT, type DocumentInput, type DocumentType, type ServiceGroup, type SignerContact } from "@shared/registry";
 import { OFFICIAL_POSITION_LABELS } from "@shared/officialPositions";
 import LetterPreview from "@/components/LetterPreview";
 import { Button } from "@/components/ui/button";
@@ -15,18 +15,18 @@ import { Field, PersonPick, primary, readPdf, selectClass, SignatureDialog, toda
 const blank = (type: DocumentType, term: string, mail: boolean): DocumentInput => ({ type, on: todayHere(), term, title: STARTING_TEXT[type].title, body: STARTING_TEXT[type].body, recipient: { name: "", detail: "", userId: null, email: "" }, mail, position: "", council: "", group: isService(type) ? "council" : null, partnerId: null, from: null, until: null, signerId: null });
 
 /** The end of the letter: who signs, with the signature and stamp when it is the person writing it. */
-function SignPlace({ own, mine, who, by, stamp, onStamp, onPen }: { own: { signature: string | null; stamp: string | null } | null; mine: boolean; who: { name: string; position: string } | null; by: string; stamp: boolean; onStamp: (on: boolean) => void; onPen: () => void }) {
+function SignPlace({ own, mine, contact, who, by, stamp, onStamp, onPen }: { own: { signature: string | null; stamp: string | null } | null; mine: boolean; contact: SignerContact | null; who: { name: string; position: string } | null; by: string; stamp: boolean; onStamp: (on: boolean) => void; onPen: () => void }) {
   return (
     <div className="space-y-3 text-xs text-[#5D7086]">
       <div className="w-56 max-w-full">
         <div className="flex h-16 items-end gap-2">{own?.signature && <img src={own.signature} alt="Your signature" className="max-h-16 max-w-[65%] object-contain" />}{stamp && own?.stamp && <img src={own.stamp} alt="Your stamp" className="h-14 w-14 object-contain" />}</div>
-        <div className="border-t border-[#5D7086] pt-1"><strong className="block break-words text-sm text-[#23344E]">{who?.name ?? by}</strong>{who?.position}</div>
+        <div className="border-t border-[#5D7086] pt-1"><strong className="block break-words text-sm text-[#23344E]">{who?.name ?? by}</strong><span className="block font-medium">{who?.position}</span>{contact && [contact.email, contact.phone].filter(Boolean).map((t) => <span key={t} className="block break-all font-light text-[#23344E]">{t}</span>)}</div>
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        {mine && <Button type="button" size="sm" variant="outline" onClick={onPen}>{own ? "Change signature or stamp" : "Add your signature and stamp"}</Button>}
+        {mine && <Button type="button" size="sm" variant="outline" onClick={onPen}>{own ? "Change signature, stamp or contact details" : "Add your signature and contact details"}</Button>}
         <label className="flex items-center gap-2 text-sm text-[#1B355E]"><input type="checkbox" checked={stamp} onChange={(e) => onStamp(e.target.checked)} /> Print the stamp</label>
       </div>
-      <p>{mine ? "Your signature is printed only after you sign." : "The signatures are printed when each person has signed."} The QR code is added then too.</p>
+      <p>{mine ? "Your signature is printed only after you sign." : "The signatures are printed when each person has signed."} The QR code is added then too, on the right under the date.</p>
     </div>
   );
 }
@@ -161,7 +161,7 @@ export function DocumentEditor({ home, id, type, start, chosen, signed = false, 
           <div className="flex flex-wrap gap-2 sm:col-span-2"><Button type="submit" className={primary} disabled={save.isPending || register.isPending}>{signed ? "Add to the register" : "Save draft"}</Button>{choosing && <><Button type="button" variant="outline" disabled={working} onClick={() => check() && setPlace(true)}>Place signatures now</Button><Button type="button" variant="outline" disabled={working} onClick={() => void sendNow(false)}>Send to officials for approval</Button></>}{!signed && !choosing && iSign && <Button type="button" variant="outline" disabled={signing || signature.isLoading} onClick={() => { if (!signature.data) setPen(true); else if (check()) setSure(true); }}>Save and sign</Button>}{!signed && <Button type="button" variant="outline" disabled={preview.isPending} onClick={() => { const doc = check(); if (doc) preview.mutate(doc); }}>Show the PDF</Button>}</div>
         </form>
         {!signed && <div className="min-w-0 space-y-2">
-          <LetterWriter office={office} term={d.type === "completion" ? home.term : d.term} signing={<SignPlace own={iSign ? signature.data ?? null : null} mine={iSign} who={picked[0] ?? (iSign ? home.me : rule === "own" ? signer : null)} by={SIGNED_BY[rule]} stamp={!d.noStamp} onStamp={(on) => set({ noStamp: !on })} onPen={() => setPen(true)} />} value={d.body} onChange={(body) => set({ body })} title={d.title} to={d.recipient.name} detail={d.recipient.detail} on={d.on} heading={mou ? <div className="mb-4 mt-2 space-y-1 text-center"><p className="text-xl font-bold text-[#1B355E]">MEMORANDUM OF UNDERSTANDING</p><p className="text-sm text-[#5D7086]">between</p><p className="font-bold">Medical Students&apos; Association of Pakistan (MSA-Pakistan)</p><p className="text-sm text-[#5D7086]">and</p><p className="break-words font-bold">{home.partners.find((p) => p.id === d.partnerId)?.name ?? "Partner"}</p><p className="break-words pt-2 text-sm font-bold text-[#106E5B]">{d.title}</p></div> : undefined} />
+          <LetterWriter office={office} term={d.type === "completion" ? home.term : d.term} signing={<SignPlace own={iSign ? signature.data ?? null : null} mine={iSign} contact={iSign ? home.me.contact : null} who={picked[0] ?? (iSign ? home.me : rule === "own" ? signer : null)} by={SIGNED_BY[rule]} stamp={!d.noStamp} onStamp={(on) => set({ noStamp: !on })} onPen={() => setPen(true)} />} value={d.body} onChange={(body) => set({ body })} title={d.title} to={d.recipient.name} detail={d.recipient.detail} on={d.on} heading={mou ? <div className="mb-4 mt-2 space-y-1 text-center"><p className="text-xl font-bold text-[#1B355E]">MEMORANDUM OF UNDERSTANDING</p><p className="text-sm text-[#5D7086]">between</p><p className="font-bold">Medical Students&apos; Association of Pakistan (MSA-Pakistan)</p><p className="text-sm text-[#5D7086]">and</p><p className="break-words font-bold">{home.partners.find((p) => p.id === d.partnerId)?.name ?? "Partner"}</p><p className="break-words pt-2 text-sm font-bold text-[#106E5B]">{d.title}</p></div> : undefined} />
           {service && <p className="text-xs text-[#5D7086]">{"{name}, {position}, {council} and {term}"} are filled in by themselves.</p>}
         </div>}
       </div>

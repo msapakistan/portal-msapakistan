@@ -1,6 +1,6 @@
 /** The register of official letters and MOUs, each official's own signature, and the partners. */
 import { randomBytes, timingSafeEqual } from "crypto";
-import { DOCUMENT_TYPES, type DocumentInput, type DocumentType, type IssuerTable, type OfficialDocument, type Partner, type PartnerInput, type ServiceGroup, type Signer } from "@shared/registry";
+import { DOCUMENT_TYPES, type DocumentInput, type DocumentType, type IssuerTable, type OfficialDocument, type Partner, type PartnerInput, type ServiceGroup, type Signer, type SignerContact } from "@shared/registry";
 import { portalBaseUrl } from "./documentService";
 import { readEvidence, saveEvidence } from "./memberEditRequestService";
 import { letterTermFor } from "./letterDesignService";
@@ -9,8 +9,8 @@ import { registerSnapshotStore } from "./snapshotStore";
 import { readTestPhaseFrom } from "./testPhase";
 
 type Own = { signature: string; stamp: string | null; /** The person lets the super admin print them during the test period. */ lend?: boolean };
-type State = { nextId: number; documents: OfficialDocument[]; partners: Partner[]; table: IssuerTable; signatures: Record<number, Own>; counters: Record<string, number>; /** While it runs, the super admin may sign on behalf of officials. */ testPeriod: boolean; /** Letters written while "email it" was ticked by default were untied from it once. */ mailIsAsked?: boolean };
-const initial = (): State => ({ nextId: 1, documents: [], partners: [], table: {}, signatures: {}, counters: {}, testPeriod: true, mailIsAsked: true });
+type State = { nextId: number; documents: OfficialDocument[]; partners: Partner[]; table: IssuerTable; signatures: Record<number, Own>; /** What each official prints under their signature. */ contacts: Record<number, SignerContact>; counters: Record<string, number>; /** While it runs, the super admin may sign on behalf of officials. */ testPeriod: boolean; /** Letters written while "email it" was ticked by default were untied from it once. */ mailIsAsked?: boolean };
+const initial = (): State => ({ nextId: 1, documents: [], partners: [], table: {}, signatures: {}, contacts: {}, counters: {}, testPeriod: true, mailIsAsked: true });
 let state = initial();
 const save = registerSnapshotStore("official-documents", () => state, (saved: Partial<State>) => {
   state = { ...initial(), ...saved };
@@ -83,6 +83,11 @@ export function lendSignature(userId: number, lend: boolean): void {
   const own = ownSignature(userId);
   if (!own) return;
   state = { ...state, signatures: { ...state.signatures, [userId]: { ...own, lend } } };
+  save();
+}
+export const savedContact = (userId: number): SignerContact | null => state.contacts[userId] ?? null;
+export function saveContact(userId: number, contact: SignerContact): void {
+  state = { ...state, contacts: { ...state.contacts, [userId]: contact } };
   save();
 }
 export async function picture(key: string | null, cache?: Map<string, Buffer | null>): Promise<Buffer | null> {

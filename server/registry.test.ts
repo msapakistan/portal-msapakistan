@@ -260,6 +260,23 @@ describe("signing on behalf and email", () => {
     await expect(as(root).registry.signFor({ id: later, userId: pres.id })).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 
+  it("prints the contact details each official chose, and a phone number only from them", async () => {
+    const r = await ready(vpe), p = await ready(pres), admin = as(make("Root", { role: "superadmin" })).registry;
+    expect(await r.contact()).toEqual({ email: "Ext@example.com", phone: "" });
+    expect(await as(make("Plain", { phone: "0300 1111111" })).registry.contact()).toEqual({ email: "", phone: "" });
+    await expect(r.saveContact({ email: "office@example.com", phone: "call me" })).rejects.toThrow();
+    const { id } = await r.save({ id: null, document: letter() });
+    await r.send({ ids: [id] });
+    await r.saveContact({ email: "office@example.com", phone: "+92 300 0000000" });
+    await r.sign({ ids: [id] });
+    expect(findDocument(id)!.signers[0].contact).toEqual({ email: "office@example.com", phone: "+92 300 0000000" });
+    // On behalf of someone: their details, as they left them.
+    await p.saveContact({ email: "", phone: "" });
+    const { id: other } = await admin.save({ id: null, document: letter({ signerIds: [pres.id] }) });
+    await admin.send({ ids: [other] });
+    await admin.signFor({ id: other, userId: pres.id });
+    expect(findDocument(other)!.signers[0].contact).toEqual({ email: "", phone: "" });
+  });
   it("lets the super admin choose who signs in the test period, and prints a signature only when its owner allowed it", async () => {
     const r = await ready(vpe), p = await ready(pres), admin = as(make("Root", { role: "superadmin" })).registry;
     // Only the super admin chooses.

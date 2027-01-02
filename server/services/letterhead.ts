@@ -16,12 +16,12 @@ type Doc = InstanceType<typeof PDFDocument>;
 const books = new WeakMap<Doc, BookPages>();
 const SHEET = { W, H, X, WIDTH, TOP, BOTTOM };
 
-/** A new document with the official font, Montserrat, as "text", "bold", "italic", "boldItalic" and "head", and the logo on its first page. With `book`, its title pages come before; `only` stops after them. */
+/** A new document with the official font, Montserrat, as "light", "text", "medium", "semi", "bold", "italic", "boldItalic" and "head", and the logo on its first page. With `book`, its title pages come before; `only` stops after them. */
 export function openLetterhead(title: string, subject: string, book: BookPages | null = null, only = false): { doc: Doc; finished: Promise<Buffer>; room: (height: number) => void } {
   const doc = new PDFDocument({ size: [W, H], margins: { top: TOP, bottom: 0, left: X, right: X }, bufferPages: true, info: { Title: title, Author: "MSA-Pakistan", Subject: subject } });
   const chunks: Buffer[] = [];
   const finished = new Promise<Buffer>((resolve, reject) => { doc.on("data", (b: Buffer) => chunks.push(b)); doc.on("end", () => resolve(Buffer.concat(chunks))); doc.on("error", reject); });
-  for (const [key, file, plain] of [["text", "Regular", "Helvetica"], ["bold", "Bold", "Helvetica-Bold"], ["italic", "Italic", "Helvetica-Oblique"], ["boldItalic", "BoldItalic", "Helvetica-BoldOblique"], ["head", "ExtraBold", "Helvetica-Bold"]]) {
+  for (const [key, file, plain] of [["light", "Light", "Helvetica"], ["text", "Regular", "Helvetica"], ["medium", "Medium", "Helvetica"], ["semi", "SemiBold", "Helvetica-Bold"], ["bold", "Bold", "Helvetica-Bold"], ["italic", "Italic", "Helvetica-Oblique"], ["boldItalic", "BoldItalic", "Helvetica-BoldOblique"], ["head", "ExtraBold", "Helvetica-Bold"]]) {
     const found = path.join(MSAP_ASSETS_DIR, "letter-fonts", `Montserrat-${file}.ttf`);
     doc.registerFont(key, fs.existsSync(found) ? found : plain);
   }
@@ -44,7 +44,7 @@ export function openLetterhead(title: string, subject: string, book: BookPages |
   doc.save().translate(W - X - 78, 46 + BISMILLAH_BOX.h * b).scale(b, -b);
   for (const p of BISMILLAH_PATHS) doc.path(p).fill(GREEN);
   doc.restore();
-  doc.font("text").fontSize(8.5).fillColor(SOFT).text("Medical Students' Association of Pakistan", X, 80, { width: WIDTH, align: "right" }).text("msapakistan.org", { width: WIDTH, align: "right" });
+  doc.font("semi").fontSize(8.3).fillColor(NAVY).text("Medical Students' Association of Pakistan", X, 80, { width: WIDTH, align: "right" }).font("text").fontSize(8.3).fillColor(SOFT).text("msapakistan.org", { width: WIDTH, align: "right" });
   doc.moveTo(X, 114).lineTo(W - X, 114).lineWidth(0.8).strokeColor(RULE).stroke();
   return { doc, finished, room };
 }
@@ -79,8 +79,8 @@ export function closeLetterhead(doc: Doc, footer: string | null, watermark: stri
     doc.save().translate(X, H - FOOT + 8).scale(k).translate(-LOGO_BOX.x, -LOGO_BOX.y);
     for (const [, p] of LOGO_PATHS) doc.path(p).fill("#FFFFFF");
     doc.restore();
-    doc.font("bold").fontSize(9).fillColor("#FFFFFF").text("Medical Students Nationwide", X, H - FOOT + 14, { width: WIDTH, align: "right", lineBreak: false });
-    doc.font("text").fontSize(8.5).text("msapakistan.org", X, H - FOOT + 27, { width: WIDTH, align: "right", lineBreak: false });
+    doc.font("semi").fontSize(9).fillColor("#FFFFFF").text("Medical Students Nationwide", X, H - FOOT + 14, { width: WIDTH, align: "right", lineBreak: false });
+    doc.font("light").fontSize(8.5).text("msapakistan.org", X, H - FOOT + 27, { width: WIDTH, align: "right", lineBreak: false });
   }
   if (book) { doc.switchToPage(count - 1); doc.removeAllListeners("pageAdded"); doc.addPage(); backPage(doc, book, SHEET); }
   doc.end();
@@ -163,14 +163,14 @@ export function reportWriter(doc: Doc, room: (height: number) => void) {
   const table = (t: ReportTable) => {
     const total = t.columns.reduce((s, c) => s + c.width, 0), widths = t.columns.map((c) => (c.width / total) * WIDTH);
     const line = (cells: string[], header = false) => {
-      doc.font(header ? "bold" : "text").fontSize(9.2);
+      doc.font(header ? "semi" : "text").fontSize(9.2);
       const height = Math.min(Math.max(...cells.map((c, i) => doc.heightOfString(c || " ", { width: widths[i] - 10 }))) + 9, BOTTOM - TOP - 30);
       if (doc.y + height > BOTTOM) { doc.addPage(); doc.y = TOP; if (!header) line(t.columns.map((c) => c.label), true); }
       const y = doc.y;
       if (header) doc.rect(X, y, WIDTH, height).fill("#E7F4F0");
       let x = X;
       cells.forEach((c, i) => {
-        doc.font(header || /^(VALID|INVALID)$/.test(c) ? "bold" : "text").fontSize(9.2).fillColor(c === "INVALID" ? "#A3202C" : header || c === "VALID" ? GREEN : INK).text(c, x + 5, y + 4.5, { width: widths[i] - 10, height: height - 6, ellipsis: true });
+        doc.font(header || /^(VALID|INVALID)$/.test(c) ? "semi" : "text").fontSize(9.2).fillColor(c === "INVALID" ? "#A3202C" : header || c === "VALID" ? GREEN : INK).text(c, x + 5, y + 4.5, { width: widths[i] - 10, height: height - 6, ellipsis: true });
         x += widths[i];
       });
       doc.moveTo(X, y + height).lineTo(X + WIDTH, y + height).lineWidth(0.5).strokeColor(RULE).stroke();

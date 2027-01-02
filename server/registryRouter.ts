@@ -5,7 +5,7 @@ import { councilPostOf, termKey } from "@shared/councilPosts";
 import { personKey } from "@shared/councilProfile";
 import { pakistanDay } from "@shared/letterTerms";
 import { accountTypeOf, hasFullAccess, isLocalPosition, OFFICIAL_POSITION_LABELS, type OfficialPosition } from "@shared/officialPositions";
-import { behalfLine, completionProblem, DOCUMENT_TYPES, documentInput, documentType, fillText, inOffice, isService, ISSUER_POSITIONS, PARTNER_KINDS, partnerInput, pdfFile, seesAll, signedInput, term, termBefore, typesFor, type DocumentType, type OfficialDocument, type ServiceGroup, type Signer } from "@shared/registry";
+import { behalfLine, completionProblem, DOCUMENT_TYPES, documentInput, documentType, fillText, inOffice, isService, ISSUER_POSITIONS, PARTNER_KINDS, partnerInput, pdfFile, seesAll, signedInput, term, termBefore, typesFor, type DocumentType, type OfficialDocument, type ServiceGroup, type Signer, signerContact, type SignerContact } from "@shared/registry";
 import { websiteCsv, type WebsiteType } from "@shared/websiteImport";
 import { protectedProcedure, rateLimitedProcedure, router } from "./_core/trpc";
 import { logAuditForUser } from "./config/auditService";
@@ -76,7 +76,9 @@ function signsTypes(u: User): DocumentType[] {
   return position ? typesFor({ role: "official", officialPosition: position }, store.issuerTable()) : [];
 }
 
-const entry = (u: User, as: Signer["as"], position = positionOf(u)): Signer => ({ userId: u.id, name: nameOf(u), position, as, signature: null, stamp: null, at: null });
+/** Until an official chooses, the email of their account is printed. A phone number only ever comes from them. */
+const contactOf = (u: User | undefined): SignerContact => (u && (store.savedContact(u.id) ?? (inOffice(u) ? { email: u.email ?? "", phone: "" } : null))) || { email: "", phone: "" };
+const entry = (u: User, as: Signer["as"], position = positionOf(u)): Signer => ({ userId: u.id, name: nameOf(u), position, as, signature: null, stamp: null, at: null, contact: contactOf(u) });
 const must = (u: User | undefined, message: string): User => { if (!eligible(u)) throw fail("BAD_REQUEST", message); return u; };
 /** Who has to sign, by the rule of the document's type. */
 function signatories(d: OfficialDocument): Signer[] {
@@ -211,7 +213,7 @@ const pictureFile = (name: string, data: string) => {
 
 export const registryRouter = router({
   home: official.query(({ ctx: { me } }) => ({
-    types: mine(me), full: hasFullAccess(me), all: seesAll(me), term: currentTerm(), pastTerm: termBefore(currentTerm()), me: { id: me.id, name: nameOf(me), position: positionOf(me), vpm: me.officialPosition === "vpm" }, signature: Boolean(store.ownSignature(me.id)), superAdmin: me.role === "superadmin", testPeriod: store.testPeriod(),
+    types: mine(me), full: hasFullAccess(me), all: seesAll(me), term: currentTerm(), pastTerm: termBefore(currentTerm()), me: { id: me.id, name: nameOf(me), position: positionOf(me), vpm: me.officialPosition === "vpm", contact: contactOf(me) }, signature: Boolean(store.ownSignature(me.id)), superAdmin: me.role === "superadmin", testPeriod: store.testPeriod(),
     documents: store.listDocuments().filter((d) => sees(d, me)).map((d) => row(d, me)),
     partners: seesAll(me) || mine(me).includes("mou") ? store.listPartners().map((p) => ({ id: p.id, name: p.name, email: p.email ?? "" })) : [],
   })),
@@ -318,7 +320,7 @@ export const registryRouter = router({
     for (const { id: docId } of docs) {
       const d = store.findDocument(docId);
       if (!d || !waits(d, me)) continue;
-      const at = new Date().toISOString(), signers = d.signers.map((s) => (s.userId === me.id && !s.at ? { ...s, signature: own.signature, stamp: own.stamp, at } : s));
+      const at = new Date().toISOString(), signers = d.signers.map((s) => (s.userId === me.id && !s.at ? { ...s, signature: own.signature, stamp: own.stamp, at, contact: contactOf(me) } : s));
       if (await putSignatures(me, d, signers, "Signed", cache)) finished += 1;
       log(me, "signed", d);
     }
@@ -332,7 +334,7 @@ export const registryRouter = router({
     const at = new Date().toISOString(), theirs = store.ownSignature(input.userId), lent = Boolean(theirs?.lend);
     // Their own signature and stamp are printed only if they allowed it themselves.
     const own = lent ? theirs : store.ownSignature(me.id);
-    const signers = d.signers.map((s) => (s === who ? { ...s, signature: own?.signature ?? null, stamp: lent ? own?.stamp ?? null : null, at, behalf: { id: me.id, name: nameOf(me) } } : s));
+    const signers = d.signers.map((s) => (s === who ? { ...s, signature: own?.signature ?? null, stamp: lent ? own?.stamp ?? null : null, at, contact: contactOf(accounts.findUserById(input.userId)), behalf: { id: me.id, name: nameOf(me) } } : s));
     const finished = await putSignatures(me, d, signers, behalfLine(who));
     log(me, "signed_on_behalf", d, { onBehalfOf: who.name, position: who.position, officialId: who.userId, withTheirSignature: lent });
     tell(me, [who.userId], "A document was signed on your behalf", `${d.title}. ${behalfLine(who)}.${lent ? " Your saved signature was printed on it, as you allowed. You can stop this where you save your signature." : ""}`);
@@ -428,6 +430,12 @@ export const registryRouter = router({
   signature: signedIn.query(async ({ ctx: { me } }) => {
     const own = store.ownSignature(me.id), show = async (key: string | null) => { const b = await store.picture(key); return b && `data:image/${b[0] === 0xff ? "jpeg" : "png"};base64,${b.toString("base64")}`; };
     return own && { signature: await show(own.signature), stamp: await show(own.stamp), lend: Boolean(own.lend), testPeriod: store.testPeriod() };
+  }),
+  /** What is printed under my signature. */
+  contact: signedIn.query(({ ctx: { me } }) => contactOf(me)),
+  saveContact: signedIn.input(signerContact).mutation(({ ctx: { me }, input }) => {
+    store.saveContact(me.id, input);
+    void logAuditForUser(me, "document.contact_saved", { category: "admin", entityType: "user", entityId: me.id });
   }),
   /** A person decides this for their own signature only. */
   lendSignature: signedIn.input(z.object({ on: z.boolean() })).mutation(({ ctx: { me }, input }) => {

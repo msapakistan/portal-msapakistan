@@ -107,7 +107,13 @@ export type SignedInput = z.infer<typeof signedInput>;
 
 export const SIGNER_ROLES = { signer: "Signatory", invited: "Invited signatory", contact: "Contact person" } as const;
 export type SignerRole = keyof typeof SIGNER_ROLES;
-export type Signer = { userId: number | null; name: string; position: string; as: SignerRole; signature: string | null; stamp: string | null; at: string | null; /** The super admin who signed in this person's place, during the test period. */ behalf?: { id: number; name: string } | null };
+export type Signer = { userId: number | null; name: string; position: string; as: SignerRole; signature: string | null; stamp: string | null; at: string | null; /** The super admin who signed in this person's place, during the test period. */ behalf?: { id: number; name: string } | null; /** Printed under the signature. */ contact?: SignerContact };
+/** How to reach an official, as printed under their signature. Empty is not printed. */
+export const signerContact = z.object({
+  email: z.union([z.literal(""), z.email("The email address is not complete").max(190)]),
+  phone: z.string().trim().max(30).regex(/^(\+?[\d\s()-]{7,30})?$/, "Write the number with digits, such as +92 300 0000000"),
+});
+export type SignerContact = z.infer<typeof signerContact>;
 export const behalfLine = (s: Pick<Signer, "name" | "behalf">): string => `Signed by the Super Admin on behalf of ${s.name}`;
 export const DOCUMENT_STATUS = { draft: "Draft", signing: "Waiting for signatures", final: "Signed", cancelled: "Cancelled" } as const;
 export type DocumentStatus = keyof typeof DOCUMENT_STATUS;
