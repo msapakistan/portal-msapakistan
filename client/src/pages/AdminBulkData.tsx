@@ -242,8 +242,8 @@ export default function AdminBulkData() {
         </CardContent>
       </Card>
 
-      <Card className="overflow-hidden">
-        <div className="overflow-x-auto">
+      <Card className="overflow-clip">
+        <div className="overflow-clip">
           <Table>
             <TableHeader>
               <TableRow className="bg-[#F6F9F8]">

@@ -83,10 +83,13 @@
 }
 
 
-.msap-page > *,
-.msap-membership-form > * {
-  position: relative;
-  z-index: 1;
+/* In the base layer, so that "sticky" and "z-50" on a header win over it. */
+@layer base {
+  .msap-page > *,
+  .msap-membership-form > * {
+    position: relative;
+    z-index: 1;
+  }
 }
 
 

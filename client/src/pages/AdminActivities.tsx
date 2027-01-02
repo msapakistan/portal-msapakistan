@@ -92,7 +92,7 @@ export default function AdminActivities() {
       {query.isLoading && <div className="h-64 animate-pulse rounded-xl bg-white" />}
       {query.data && (
         <>
-          <div className="overflow-x-auto rounded-xl border border-[#D9E4E1] bg-white">
+          <div className="overflow-clip rounded-xl border border-[#D9E4E1] bg-white">
             <Table>
               <TableHeader><TableRow><TableHead>Activity</TableHead><TableHead>Date</TableHead><TableHead>Level</TableHead><TableHead>Committee</TableHead><TableHead>Councils</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
               <TableBody>

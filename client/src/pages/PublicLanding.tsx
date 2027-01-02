@@ -69,7 +69,7 @@ export default function PublicLanding() {
   const [, navigate] = useLocation();
 
   return (
-    <div className="min-h-screen overflow-hidden">
+    <div className="min-h-screen overflow-clip">
       {/* ═══════════════ NAV ═══════════════ */}
       <header className="sticky top-0 z-50 border-b border-[#D9E4E1] bg-white/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">

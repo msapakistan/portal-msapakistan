@@ -80,7 +80,7 @@ export default function AdminCouncilMembers() {
             <TermSelect terms={termsOf(rows.map((m) => m.term))} value={term} onChange={setTerm} />
             <span className="text-sm text-[#5D7086]" role="status">{shown.length} of {rows.length} members</span>
           </div>
-          <Card className="overflow-hidden py-0">
+          <Card className="overflow-clip py-0">
             <Table>
               <TableHeader><TableRow className="bg-[#F6F9F8]">{["Member", "Programme", "Joined", "Status"].map((h) => <TableHead key={h} className="font-semibold text-[#1B355E]">{h}</TableHead>)}</TableRow></TableHeader>
               <TableBody>

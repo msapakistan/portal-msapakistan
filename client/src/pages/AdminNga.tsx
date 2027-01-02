@@ -3,6 +3,7 @@
  * Everything here reads and writes the same NGA session store as CCC Review,
  * so it works without the database. The sidebar link picks the tab.
  */
+import { STICKY_HEAD, TableBox } from "@/components/ui/table";
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -182,9 +183,9 @@ function DelegationWeights({ roster }: { roster: { lcName: string; lcType: strin
         <CardTitle className="text-base text-[#1B355E]">Delegations and election votes (§8.7)</CardTitle>
         <CardDescription>From the voter lists filed below. One vote per delegate, up to the limit of the council's category.</CardDescription>
       </CardHeader>
-      <CardContent className="overflow-x-auto">
+      <CardContent><TableBox>
         <table className="w-full text-sm">
-          <thead>
+          <thead className={STICKY_HEAD}>
             <tr className="border-b border-[#E7F4F0] text-left text-[#5D7086]">
               <th className="py-2 pr-3 font-semibold">Council</th>
               <th className="py-2 pr-3 font-semibold">Type</th>
@@ -202,7 +203,7 @@ function DelegationWeights({ roster }: { roster: { lcName: string; lcType: strin
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></TableBox>
       </CardContent>
     </Card>
   );

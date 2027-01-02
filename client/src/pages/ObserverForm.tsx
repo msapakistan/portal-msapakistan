@@ -22,7 +22,7 @@ export default function ObserverForm() {
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   return (
     <div className="min-h-screen bg-[#F3F8F6] text-sm text-[#1B355E]">
-      <header className="border-b border-[#D9E4E1] bg-white"><div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-3 sm:px-6"><Link href="/" aria-label="Home"><MSAPLogo className="h-10 w-auto" /></Link><Link href="/login" className="font-semibold text-[#106E5B] hover:underline">Member sign in</Link></div></header>
+      <header className="sticky top-0 z-40 border-b border-[#D9E4E1] bg-white"><div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-3 sm:px-6"><Link href="/" aria-label="Home"><MSAPLogo className="h-10 w-auto" /></Link><Link href="/login" className="font-semibold text-[#106E5B] hover:underline">Member sign in</Link></div></header>
       <main className="mx-auto max-w-3xl space-y-4 px-4 py-8 sm:px-6">
         <div><h1 className="text-2xl font-extrabold">Observer registration</h1><p className={`mt-1 ${soft}`}>For people who are not members of MSA-Pakistan. Members register in the portal after signing in.</p></div>
         {q.error && <p role="alert" className="text-red-700">{q.error.message}</p>}

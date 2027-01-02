@@ -119,7 +119,7 @@ function Page({ data: d, mayEdit }: { data: Data; mayEdit: boolean }) {
         )}
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-[#D9E4E1] bg-white">
+      <div className="overflow-clip rounded-xl border border-[#D9E4E1] bg-white">
         <Table>
           <TableHeader><TableRow>{mayEdit && <TableHead className="w-10"><Checkbox aria-label="Select everyone shown" checked={all} onCheckedChange={() => setPicked(all ? new Set() : new Set(shown.map((p) => p.id)))} /></TableHead>}<TableHead>Name</TableHead><TableHead>Role</TableHead><TableHead>Certificate</TableHead><TableHead className="text-right">Actions</TableHead></TableRow></TableHeader>
           <TableBody>

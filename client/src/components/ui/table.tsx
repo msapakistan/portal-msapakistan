@@ -2,18 +2,52 @@ import * as React from "react";
 
 import { cn } from "@/lib/utils";
 
-function Table({ className, ...props }: React.ComponentProps<"table">) {
+/** Keeps the column names in view: below the top bar of the page, or at the top of the box when the table scrolls in one. */
+export const STICKY_HEAD =
+  "sticky top-0 z-10 bg-white shadow-[0_1px_0_#D9E4E1] group-data-[fits=true]/table:top-14 print:static";
+
+/**
+ * The box around a table. A table that fits scrolls with the page. A wider one scrolls sideways
+ * in the box, and the box then stays lower than the screen, because names can only stick inside it.
+ * Anything around it needs overflow-clip instead of overflow-hidden, or nothing sticks.
+ */
+export function TableBox({ className, ...props }: React.ComponentProps<"div">) {
+  const box = React.useRef<HTMLDivElement>(null);
+  const [fits, setFits] = React.useState(false);
+  React.useLayoutEffect(() => {
+    const el = box.current, table = el?.querySelector("table");
+    if (!el || !table) return;
+    const look = () => setFits(table.offsetWidth <= el.offsetWidth);
+    look();
+    const watch = new ResizeObserver(look);
+    watch.observe(el);
+    watch.observe(table);
+    return () => watch.disconnect();
+  }, []);
   return (
     <div
+      ref={box}
       data-slot="table-container"
-      className="relative w-full overflow-x-auto"
-    >
+      data-fits={fits}
+      className={cn(
+        "group/table relative w-full print:max-h-none",
+        fits ? "overflow-visible" : "max-h-[calc(100dvh-6rem)] overflow-auto",
+        className
+      )}
+      {...props}
+    />
+  );
+}
+
+function Table({ className, ...props }: React.ComponentProps<"table">) {
+  return (
+    <TableBox>
       <table
         data-slot="table"
         className={cn("w-full caption-bottom text-sm", className)}
         {...props}
       />
-    </div>
+    </TableBox>
   );
 }
 
@@ -21,7 +55,7 @@ function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
   return (
     <thead
       data-slot="table-header"
-      className={cn("[&_tr]:border-b", className)}
+      className={cn(STICKY_HEAD, "[&_tr]:border-b", className)}
       {...props}
     />
   );

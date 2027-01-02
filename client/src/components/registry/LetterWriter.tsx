@@ -80,9 +80,9 @@ export function LetterWriter({ value, onChange, title, to, detail, on, number, o
     read(); look();
   };
   return (
-    <div className="min-w-0 overflow-hidden rounded-xl border border-[#D9E4E1] bg-white">
+    <div className="min-w-0 overflow-clip rounded-xl border border-[#D9E4E1] bg-white">
       <style>{FACES}</style>
-      <div role="toolbar" aria-label="Text tools" className="sticky top-0 z-10 flex flex-wrap gap-1 border-b border-[#D9E4E1] bg-[#F3F8F6] p-2">{TOOLS.map(([c, name, Icon]) => <button key={c} type="button" title={name} aria-label={name} aria-pressed={active[c] ?? undefined} className={`grid h-9 w-9 place-items-center rounded-md text-[#1B355E] hover:bg-white focus-visible:outline-2 focus-visible:outline-[#138A73] ${active[c] ? "bg-white shadow-sm ring-1 ring-[#138A73]" : ""}`} onMouseDown={(e) => e.preventDefault()} onClick={() => run(c)}><Icon className="h-4 w-4" aria-hidden /></button>)}</div>
+      <div role="toolbar" aria-label="Text tools" className="sticky top-14 z-10 flex flex-wrap gap-1 border-b border-[#D9E4E1] bg-[#F3F8F6] p-2">{TOOLS.map(([c, name, Icon]) => <button key={c} type="button" title={name} aria-label={name} aria-pressed={active[c] ?? undefined} className={`grid h-9 w-9 place-items-center rounded-md text-[#1B355E] hover:bg-white focus-visible:outline-2 focus-visible:outline-[#138A73] ${active[c] ? "bg-white shadow-sm ring-1 ring-[#138A73]" : ""}`} onMouseDown={(e) => e.preventDefault()} onClick={() => run(c)}><Icon className="h-4 w-4" aria-hidden /></button>)}</div>
       <div style={{ fontFamily: '"MSAP Letter", sans-serif' }} className="relative isolate text-[#23344E]">
         <svg aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 -z-10 w-2/3 -translate-x-1/2 -translate-y-1/2 opacity-[0.09]" viewBox={`${EMBLEM_BOX.x} ${EMBLEM_BOX.y} ${EMBLEM_BOX.w} ${EMBLEM_BOX.h}`} fill="#7A8490">{EMBLEM_PATHS.map((p, i) => <path key={i} d={p} />)}</svg>
         <div className="h-2 bg-gradient-to-r from-[#1B355E] to-[#138A73]" />

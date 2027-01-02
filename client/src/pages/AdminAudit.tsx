@@ -241,7 +241,7 @@ export default function AdminAudit() {
                 <p className="text-sm mt-1">Events will appear here as users interact with the system.</p>
               </div>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="overflow-clip">
                 <Table>
                   <TableHeader>
                     <TableRow className="bg-[#F4F8F7]">

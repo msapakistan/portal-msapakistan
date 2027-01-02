@@ -152,7 +152,7 @@ export default function AdminMembers() {
               <Button size="sm" variant="ghost" asChild><Link href="/admin/member-invites">Give them their sign-in links</Link></Button>
             </div>
           )}
-          <Card className="overflow-hidden py-0">
+          <Card className="overflow-clip py-0">
             <Table>
               <TableHeader>
                 <TableRow className="bg-[#F6F9F8]">

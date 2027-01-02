@@ -1,3 +1,4 @@
+import { STICKY_HEAD, TableBox } from "@/components/ui/table";
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import {
@@ -255,9 +256,9 @@ export default function AdminGoogleDrive() {
                 </div>
               ) : (
                 <Card>
-                  <CardContent className="p-0">
+                  <CardContent className="p-0"><TableBox>
                     <table className="w-full text-sm">
-                      <thead>
+                      <thead className={STICKY_HEAD}>
                         <tr className="border-b border-[#E7F4F0] bg-[#F6F9F8]">
                           <th className="px-4 py-2 text-left text-xs font-semibold text-[#1B355E]">Name</th>
                           <th className="px-4 py-2 text-left text-xs font-semibold text-[#1B355E]">Size</th>
@@ -286,7 +287,7 @@ export default function AdminGoogleDrive() {
                           </tr>
                         ))}
                       </tbody>
-                    </table>
+                    </table></TableBox>
                   </CardContent>
                 </Card>
               )}

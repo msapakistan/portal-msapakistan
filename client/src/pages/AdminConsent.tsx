@@ -42,7 +42,7 @@ export default function AdminConsent() {
         </select>
       </div>
       <Card>
-        <CardContent className="overflow-x-auto p-0">
+        <CardContent className="overflow-clip p-0">
           {list.isLoading ? <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-[#138A73]" aria-label="Loading" /></div>
             : list.error ? <p className="p-6 text-sm text-destructive">{list.error.message}</p>
             : !rows.length ? <p className="p-8 text-center text-sm text-[#5D7086]">{people.length ? "Nobody matches." : "Nobody has answered yet. Answers appear here when someone applies, opens their account or changes a choice in Settings."}</p>

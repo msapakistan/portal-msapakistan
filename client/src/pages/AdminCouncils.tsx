@@ -56,7 +56,7 @@ export default function AdminCouncils() {
       </div>
       {councils.error && <p role="alert" className="text-sm text-red-700">{councils.error.message}</p>}
       {councils.data && (
-        <div className="overflow-x-auto rounded-xl border border-[#D9E4E1] bg-white">
+        <div className="overflow-clip rounded-xl border border-[#D9E4E1] bg-white">
           <Table>
             <TableHeader><TableRow><TableHead>Code</TableHead><TableHead>Council</TableHead><TableHead>Status</TableHead><TableHead>Institute</TableHead><TableHead>President or Coordinator</TableHead><TableHead className="text-right">{term ? "New members" : "Members"}</TableHead><TableHead className="text-right">Activities</TableHead>{canEdit && <TableHead><span className="sr-only">Edit</span></TableHead>}</TableRow></TableHeader>
             <TableBody>

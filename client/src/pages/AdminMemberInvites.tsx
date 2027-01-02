@@ -276,7 +276,7 @@ export default function AdminMemberInvites() {
               </SelectContent>
             </Select>
           </div>
-          <div className="overflow-x-auto">
+          <div className="overflow-clip">
             <Table>
               <TableHeader>
                 <TableRow>

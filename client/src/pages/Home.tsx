@@ -79,10 +79,10 @@ export default function Home() {
   }
 
   return (
-    <div className="msap-page min-h-screen flex flex-col overflow-x-hidden">
+    <div className="msap-page min-h-screen flex flex-col overflow-x-clip">
       {/* Top bar */}
-      <header className="mx-auto w-full max-w-5xl px-4 pt-5 sm:px-6">
-        <div className="msap-landing-rise flex items-center justify-between rounded-2xl border border-[#D9E4E1] bg-white/85 px-4 py-3 shadow-[0_16px_40px_-32px_rgba(27,53,94,.45)] backdrop-blur-sm sm:px-6">
+      <header className="sticky top-0 z-40 mx-auto w-full max-w-5xl px-4 pt-3 sm:px-6">
+        <div className="msap-landing-rise flex items-center justify-between rounded-2xl border border-[#D9E4E1] bg-white px-4 py-3 shadow-[0_16px_40px_-32px_rgba(27,53,94,.45)] sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <MSAPLogo variant="horizontal-compact" tone="brand" className="w-36 sm:w-44" />
             <span className="hidden rounded-full bg-[#E7F4F0] px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#106E5B] sm:inline-block">

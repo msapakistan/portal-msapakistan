@@ -1,16 +1,17 @@
+import { STICKY_HEAD, TableBox } from "@/components/ui/table";
 import { useState } from "react";
 import { COUNCIL_POSTS } from "@shared/councilPosts";
 import { APPLICATION_STATUS } from "@shared/opportunities";
 import { trpc } from "@/lib/trpc";
 
-const box = "overflow-x-auto rounded-xl border border-[#D9E4E1] bg-white";
+const box = "overflow-clip rounded-xl border border-[#D9E4E1] bg-white";
 function Table({ title, heads, rows }: { title: string; heads: string[]; rows: Array<[string, ...number[]]> }) {
   return (
     <section className="space-y-2"><h2 className="text-lg font-bold text-[#1B355E]">{title}</h2>
-      <div className={box}><table className="w-full text-sm text-[#1B355E]">
-        <thead><tr className="border-b border-[#D9E4E1] text-left">{heads.map((h, i) => <th key={h} scope="col" className={`p-3 font-semibold ${i ? "text-right" : ""}`}>{h}</th>)}</tr></thead>
+      <div className={box}><TableBox><table className="w-full text-sm text-[#1B355E]">
+        <thead className={STICKY_HEAD}><tr className="border-b border-[#D9E4E1] text-left">{heads.map((h, i) => <th key={h} scope="col" className={`p-3 font-semibold ${i ? "text-right" : ""}`}>{h}</th>)}</tr></thead>
         <tbody className="divide-y divide-[#E7EFEC]">{rows.map(([name, ...n], r) => <tr key={`${name}-${r}`}><th scope="row" className="p-3 text-left font-normal">{name}</th>{n.map((v, i) => <td key={i} className={`p-3 text-right tabular-nums ${v ? "" : "text-[#5D7086]"}`}>{v}</td>)}</tr>)}</tbody>
-      </table></div></section>
+      </table></TableBox></div></section>
   );
 }
 

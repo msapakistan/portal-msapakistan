@@ -561,7 +561,7 @@ export default function AdminPageBuilder() {
 
           {/* Right: Settings Panel */}
           <div className="w-72 shrink-0">
-            <Card className="sticky top-8">
+            <Card className="sticky top-20">
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm text-[#1B355E]">
                   {selectedWidget ? "Widget Settings" : "Page Settings"}
