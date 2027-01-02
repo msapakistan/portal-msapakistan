@@ -1,7 +1,7 @@
 /** Official letters and MOUs on the letterhead: A4, as many pages as the text needs. */
 import QRCode from "qrcode";
 import { behalfLine, officeLine, SIGNER_ROLES, type OfficialDocument, type Signer } from "@shared/registry";
-import { closeLetterhead, drawLetterText, GREEN, INK, NAVY, openLetterhead, SOFT, WIDTH, X } from "./letterhead";
+import { closeLetterhead, drawLetterText, GREEN, INK, NAVY, openLetterhead, SOFT, W, WIDTH, X } from "./letterhead";
 
 type Picture = { signature: Buffer | null; stamp: Buffer | null };
 export type RegistryPdf = {
@@ -13,6 +13,14 @@ const showDay = (d: string) => new Date(d).toLocaleDateString("en-GB", { day: "n
 export async function renderRegistryPdf({ doc: d, partner, verifyUrl, pictures, draft, signing, termNow }: RegistryPdf): Promise<Buffer> {
   const mou = d.type === "mou";
   const { doc, finished, room } = openLetterhead(d.title, d.number ?? "Draft");
+
+  // The code sits in the middle of the letterhead, between the logo and the Bismillah.
+  if (verifyUrl) {
+    const qr = QRCode.create(verifyUrl, { errorCorrectionLevel: "M" }).modules, side = 52, m = side / qr.size, left = (W - side) / 2, y = 38;
+    for (let r = 0; r < qr.size; r++) for (let c = 0; c < qr.size; c++) if (qr.get(r, c)) doc.rect(left + c * m, y + r * m, m * 1.03, m * 1.03);
+    doc.fill(NAVY);
+    doc.font("text").fontSize(7).fillColor(SOFT).text("Scan to verify", X, y + side + 5, { width: WIDTH, align: "center", lineBreak: false });
+  }
 
   const office = mou ? null : officeLine(d.signers.find((s) => s.as === "signer")?.position ?? signing), top = office ? 155 : 141;
   if (office) {
@@ -71,13 +79,6 @@ export async function renderRegistryPdf({ doc: d, partner, verifyUrl, pictures, 
   const others = d.signers.filter((s) => s.as !== "signer");
   if (others.length) { label("Also signed by"); block(others.map(show)); }
   if (mou) { label(`For ${partner ?? d.recipient.name}`); block([{ name: "Name:", title: "Position and date:" }]); }
-  if (verifyUrl) {
-    room(66);
-    const qr = QRCode.create(verifyUrl, { errorCorrectionLevel: "M" }).modules, side = 48, m = side / qr.size, y = doc.y;
-    for (let r = 0; r < qr.size; r++) for (let c = 0; c < qr.size; c++) if (qr.get(r, c)) doc.rect(X + c * m, y + r * m, m * 1.03, m * 1.03);
-    doc.fill(NAVY);
-    doc.font("text").fontSize(8.5).fillColor(SOFT).text("Signed in the MSA-Pakistan portal.\nScan the code to check that this document is genuine.", X + side + 10, y + 12, { width: 260 });
-  }
 
   closeLetterhead(doc, d.number, draft ? "NOT SIGNED" : null);
   return finished;
