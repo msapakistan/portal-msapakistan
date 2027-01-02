@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import express from "express";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { courseCertificateRow, courseInput, markQuiz, mergeRanges, openLessons, readableOn, readYoutubeId, type CourseInput, type Lesson, type LessonOf } from "@shared/training";
+import { courseInput, markQuiz, mergeRanges, openLessons, readableOn, readYoutubeId, type CourseInput, type Lesson, type LessonOf } from "@shared/training";
 import { DEFAULT_WORDING } from "@shared/certificates";
 import { sdk } from "./_core/sdk";
 import type { TrpcContext } from "./_core/context";
@@ -56,7 +56,7 @@ describe("rules of a course", () => {
     expect(await as(member).training.open({ id })).toMatchObject(look);
     await as(member).training.read({ courseId: id, lessonId: reading.id });
     const { certificateNumber } = await as(member).training.open({ id });
-    expect(certificateNumber).toMatch(/^MSAP-T-MM-\d{5}-\d{2}$/);
+    expect(certificateNumber).toMatch(/^MSAP-T-MM-[B-DF-HJ-NP-TV-Z]{3}-[2-9]{3}-[B-DF-HJ-NP-TV-Z]{3}$/);
     expect(courseInput.safeParse(course([reading], { code: "M1" })).success).toBe(false);
     expect([readableOn("#102B46", "#D4AF37"), readableOn("#102B46", "#8B1538"), readableOn("#FFFFFF")]).toEqual(["#D4AF37", "#FFFFFF", "#12263F"]);
   });
@@ -146,14 +146,28 @@ describe("taking a course", () => {
     expect(noticesFor(member.id)).toHaveLength(2);
 
     const mine = await as(member).training.open({ id });
-    expect(mine.certificateNumber).toMatch(/^MSAP-T-PH-\d{5}-\d{2}$/);
-    expect(courseCertificateRow(mine.certificateNumber!)).toBeGreaterThan(0);
+    expect(mine.certificateNumber).toMatch(/^MSAP-T-PH-[B-DF-HJ-NP-TV-Z]{3}-[2-9]{3}-[B-DF-HJ-NP-TV-Z]{3}$/);
+    const [start, last] = [mine.certificateNumber!.slice(0, -1), mine.certificateNumber!.slice(-1)];
+    expect((await as(null).certificate.verify({ number: start + (last === "B" ? "C" : "B") })).valid).toBe(false);
     expect(await as(null).certificate.verify({ number: mine.certificateNumber! })).toMatchObject({ valid: true, cancelled: false, name: "Person M", activity: "First aid", url: null });
     expect((await as(null).certificate.verify({ number: mine.certificateNumber!, token: "wrong" })).valid).toBe(false);
     expect((await memberRecord(member as never, () => false)).certificates[0]).toMatchObject({ title: "First aid", url: mine.certificateUrl });
     await as(boss).admin.training.setCertificate({ courseId: id, userId: member.id, cancelled: true });
     expect(await as(null).certificate.verify({ number: mine.certificateNumber! })).toMatchObject({ valid: true, cancelled: true });
     expect((await as(member).training.open({ id })).certificateUrl).toBeNull();
+  });
+
+  it("never gives two certificates the same number", async () => {
+    await sign();
+    const ids = [await publish([reading]), await publish([reading])], other = person("other@example.com");
+    const numbers: string[] = [];
+    for (const id of ids) {
+      await as(other).training.join({ id });
+      for (const who of [member, other]) { await as(who).training.read({ courseId: id, lessonId: "read" }); numbers.push((await as(who).training.open({ id })).certificateNumber!); }
+    }
+    expect(new Set(numbers).size).toBe(4);
+    // Visiting the course again keeps the number.
+    expect((await as(member).training.open({ id: ids[0] })).certificateNumber).toBe(numbers[0]);
   });
 
   it("gives the certificate later when the term had no signatures yet", async () => {

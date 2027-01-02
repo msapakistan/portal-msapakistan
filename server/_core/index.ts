@@ -33,6 +33,7 @@ import {
 } from "../services/documentService";
 import { memberOfBoard } from "../councilMembersRouter";
 import { drawCertificate, findCertificate } from "../services/certificateService";
+import { checkCertificate } from "../activityCertificatesRouter";
 import { drawCourseCertificate, findCourseCertificate } from "../services/trainingService";
 import { registerTrainingVideo } from "../services/trainingVideo";
 import { mayWatch } from "../trainingRouter";
@@ -208,6 +209,21 @@ async function startServer() {
     }
   });
 
+  // The website's verify page asks here. All its visitors share the website's address, so the limit is wide.
+  app.get("/api/verify-certificate", async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const limit = checkRateLimit(`verify-certificate:${rateLimitKey(req)}`, 600, 15 * 60 * 1000);
+    const number = req.query.number;
+    if (!limit.allowed) return void res.status(429).json({ error: "Too many checks. Try again shortly." });
+    if (typeof number !== "string" || !number || number.length > 60) return void res.status(400).json({ error: "Give the number of a certificate." });
+    try {
+      const c = await checkCertificate(number);
+      res.json(c.valid ? { valid: true, cancelled: c.cancelled, number: c.number, name: c.name, type: c.role, title: c.activity, when: c.when, issuedAt: c.issuedAt } : { valid: false });
+    } catch (error) {
+      log.error({ err: error }, "A certificate could not be checked for the website");
+      res.status(503).json({ error: "This could not be checked right now." });
+    }
+  });
   // An activity certificate, for anyone holding its number and code: many of
   // the people who receive one have no account.
   app.get("/api/certificate-pdf", async (req, res) => {

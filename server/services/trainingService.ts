@@ -6,12 +6,12 @@
  * video that reports every few seconds rewrites only that learner's row;
  * training_enrollments holds the number of the enrolment and its state.
  */
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import { randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { desc, eq, inArray, like, sql } from "drizzle-orm";
 import { COMMITTEES } from "@shared/activities";
 import { signersOf } from "@shared/certificates";
 import {
-  courseCertificateNumber, courseCertificateRow, courseLook, type CourseLook, lessonsOf, progressOf, showLength, videoSeconds,
+  CODE_DIGITS, CODE_LETTERS, courseCertificateCode, courseCertificateNumber, courseLook, type CourseLook, lessonsOf, progressOf, showLength, videoSeconds,
   type CourseCertificate, type CourseInput, type CourseModule, type LearnerRecord,
 } from "@shared/training";
 import { portalSnapshots } from "../../drizzle/schema";
@@ -27,9 +27,9 @@ export class TrainingError extends Error {}
 export type Course = CourseInput & { id: number; createdAt: Date; updatedAt: Date };
 
 // Without a database, as in the tests and a first try on a computer.
-let memory = { next: 1, courses: [] as Course[], records: new Map<string, LearnerRecord>() };
+let memory = { next: 1, courses: [] as Course[], records: new Map<string, LearnerRecord>(), codes: new Map<string, string>() };
 export function resetTrainingForTests(): void {
-  memory = { next: 1, courses: [], records: new Map() };
+  memory = { next: 1, courses: [], records: new Map(), codes: new Map() };
 }
 
 type Row = typeof trainingCourses.$inferSelect;
@@ -146,7 +146,7 @@ export const changeRecord = <T>(course: Course, userId: number, change: (r: Lear
   const result = await change(record);
   const { done, total } = progressOf(course, record.lessons);
   if (!record.completedAt && total > 0 && done === total) record.completedAt = new Date().toISOString();
-  if (record.completedAt && !record.certificate && course.certificate) record.certificate = newCertificate(course, record);
+  if (record.completedAt && !record.certificate && course.certificate) record.certificate = await newCertificate(course, record);
   await saveRecord(course, record);
   return { record, result };
 });
@@ -157,12 +157,30 @@ const designOn = (day: Date) => certificateDesign(letterTermFor(day).id);
 /** The officials who sign the association's other certificates in the same term. */
 export const certificateReady = (on = new Date()): boolean => signersOf(designOn(on), false).length > 0;
 
+const codeKey = (code: string) => `course-certificate:${code}`;
+/** Takes a random code for this learner. The name is the table's primary key, so the database itself refuses a code that is taken. */
+async function uniqueCode(r: LearnerRecord): Promise<string> {
+  const pick = (from: string) => Array.from({ length: 3 }, () => from[randomInt(from.length)]).join("");
+  const db = getDb(), data = JSON.stringify({ courseId: r.courseId, userId: r.userId });
+  for (let n = 0; n < 5; n++) {
+    const code = `${pick(CODE_LETTERS)}-${pick(CODE_DIGITS)}-${pick(CODE_LETTERS)}`;
+    if (!db) {
+      if (memory.codes.has(code)) continue;
+      memory.codes.set(code, data);
+      return code;
+    }
+    const [done] = await db.insert(portalSnapshots).ignore().values({ name: codeKey(code), data });
+    if (done.affectedRows === 1) return code;
+  }
+  throw new Error("No free certificate code was found.");
+}
+
 /** Null until the signatures of the term are saved; the next visit to the course tries again. */
-function newCertificate(course: Course, r: LearnerRecord): CourseCertificate | null {
+async function newCertificate(course: Course, r: LearnerRecord): Promise<CourseCertificate | null> {
   const name = accounts.findUserById(r.userId)?.name?.trim(), at = new Date(r.completedAt!);
   if (!name || !certificateReady(at)) return null;
   return {
-    number: courseCertificateNumber(r.enrolmentId, course, at.getUTCFullYear()), token: randomBytes(18).toString("base64url"),
+    number: courseCertificateNumber(course, await uniqueCode(r)), token: randomBytes(18).toString("base64url"),
     name, course: course.title, length: videoSeconds(course), issuedAt: new Date().toISOString(), cancelledAt: null,
   };
 }
@@ -186,12 +204,11 @@ export const courseCertificateUrl = (c: CourseCertificate, inline = true): strin
 
 /** By the printed number; with the code from its QR when there is one. */
 export async function findCourseCertificate(number: string, token?: string): Promise<{ course: Course; record: LearnerRecord; certificate: CourseCertificate } | null> {
-  const id = courseCertificateRow(number), db = getDb();
-  if (!id) return null;
-  const at = db
-    ? (await db.select({ courseId: trainingEnrollments.courseId, userId: trainingEnrollments.userId }).from(trainingEnrollments).where(eq(trainingEnrollments.id, id)).limit(1))[0]
-    : Array.from(memory.records.values()).find((r) => r.enrolmentId === id);
-  if (!at) return null;
+  const code = courseCertificateCode(number), db = getDb();
+  if (!code) return null;
+  const held = db ? (await db.select({ data: portalSnapshots.data }).from(portalSnapshots).where(eq(portalSnapshots.name, codeKey(code))).limit(1))[0]?.data : memory.codes.get(code);
+  if (!held) return null;
+  const at = JSON.parse(held) as { courseId: number; userId: number };
   const [course, record] = await Promise.all([findCourse(at.courseId), findRecord(at.courseId, at.userId)]);
   const certificate = record?.certificate;
   if (!course || !certificate || certificate.number !== number.trim().toUpperCase()) return null;

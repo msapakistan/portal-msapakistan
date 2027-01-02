@@ -173,12 +173,11 @@ export function markQuiz(l: LessonOf<"quiz">, answers: Record<string, string[]>)
   return { score, passed: score >= l.passMark, answers: given, wrong };
 }
 
-/** MSAP-T-PH-00012-27: training, the course's short code or else its committee, the enrolment's own number, year. */
-export const courseCertificateNumber = (enrolmentId: number, course: { code: string; committee: string | null }, year: number): string => `MSAP-T-${course.code || course.committee?.slice(3) || "GEN"}-${String(enrolmentId).padStart(5, "0")}-${String(year % 100).padStart(2, "0")}`;
-export const courseCertificateRow = (number: string): number | null => {
-  const m = /^MSAP-T-[A-Z]{2,5}-(\d{5,10})-\d{2}$/.exec(number.trim().toUpperCase());
-  return m ? Number(m[1]) : null;
-};
+/** Letters and digits that can't be mistaken for each other on paper, and no vowels, so no words. */
+export const CODE_LETTERS = "BCDFGHJKMNPQRSTVWXYZ", CODE_DIGITS = "23456789";
+/** MSAP-T-MM-XYF-345-GHT: training, the course's short code or else its committee, and a code no other certificate has. */
+export const courseCertificateNumber = (course: { code: string; committee: string | null }, unique: string): string => `MSAP-T-${course.code || course.committee?.slice(3) || "GEN"}-${unique}`;
+export const courseCertificateCode = (number: string): string | null => /^MSAP-T-[A-Z]{2,5}-([A-Z]{3}-\d{3}-[A-Z]{3})$/.exec(number.trim().toUpperCase())?.[1] ?? null;
 
 const light = (hex: string): number => {
   const [r, g, b] = [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
