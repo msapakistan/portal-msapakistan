@@ -11,6 +11,7 @@ import * as disciplinary from "./services/disciplinaryService";
 import * as assets from "./services/assetsService";
 import * as safeguarding from "./services/safeguardingService";
 import { departuresWaiting } from "./departureRouter";
+import { reportsWaiting } from "./reportRouter";
 import { waitingFor } from "./services/registryService";
 import { councilApplications, listOpportunities, waitingApplications } from "./services/opportunityService";
 import { isModuleEnabled } from "./config/modulePermissionService";
@@ -71,6 +72,8 @@ export const attentionRouter = router({
     add({ key: "signatures", label: "Documents to sign", count: waitingFor(user.id).length, detail: "Letters or MOUs waiting for your signature", path: "/admin/registry" });
     const own = memberAccounts.findUserById(user.id);
     if (own) add({ key: "departures", label: "Resignations and removals", count: departuresWaiting(own), detail: "Cases waiting for your answer, decision or vote", path: "/admin/departures", urgent: true });
+    const reports = reportsWaiting(user.id);
+    add({ key: "reports", label: "Reports to hand in", count: reports.count, detail: reports.late ? `${reports.late} overdue under the bylaws` : "Reports the bylaws ask you for", path: "/admin/reports", urgent: reports.late > 0 });
 
     if (userCanUseModule(user, "card-queue") || userCanUseModule(user, "cards")) {
       const pending = memberAccounts.listPendingCardApprovals().length;

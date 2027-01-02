@@ -16,7 +16,7 @@ import { letterTermFor } from "./services/letterDesignService";
 const procedure = officialModuleProcedure("activities");
 const of = z.object({ term: z.string().trim().min(1).max(20), council: z.string().trim().max(255) });
 
-async function rows(): Promise<ReportRow[]> {
+export async function activityRows(): Promise<ReportRow[]> {
   const db = getDb();
   if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "The database is not available." });
   const [list, reports] = await Promise.all([
@@ -32,9 +32,9 @@ async function rows(): Promise<ReportRow[]> {
 }
 
 export const activityReportRouter = router({
-  rows: procedure.query(async () => ({ rows: await rows(), now: termKey(letterTermFor(new Date()).name) })),
+  rows: procedure.query(async () => ({ rows: await activityRows(), now: termKey(letterTermFor(new Date()).name) })),
   note: procedure.input(of).query(({ input }) => reportNote(input.term, input.council)),
   saveNote: procedure.input(of.extend({ text: z.string().trim().max(6_000) })).mutation(({ ctx, input }) => saveReportNote(input.term, input.council, input.text, ctx.user!.name ?? "An official")),
   pdf: procedure.input(of.extend({ list: z.boolean() })).query(async ({ input }) =>
-    `data:application/pdf;base64,${(await renderActivityReport(await rows(), input.term, input.council, input.list, showPartialDate(pakistanDay(new Date())))).toString("base64")}`),
+    `data:application/pdf;base64,${(await renderActivityReport(await activityRows(), input.term, input.council, input.list, showPartialDate(pakistanDay(new Date())))).toString("base64")}`),
 });

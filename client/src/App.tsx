@@ -44,6 +44,7 @@ const AdminModulePermissions = lazy(() => import("./pages/AdminModulePermissions
 const AdminGovernanceDashboard = lazy(() => import("./pages/AdminGovernanceDashboard"));
 const Bylaws = lazy(() => import("./pages/Bylaws"));
 const PublicBylaws = lazy(() => import("./pages/Bylaws").then((m) => ({ default: m.PublicBylaws })));
+const ReportsPage = lazy(() => import("./pages/ReportsPage"));
 const AdminModules = lazy(() => import("./pages/AdminModules"));
 const AdminCertificateDesign = lazy(() => import("./pages/AdminCertificateDesign"));
 const AdminCertificates = lazy(() => import("./pages/AdminCertificates"));
@@ -370,6 +371,11 @@ function Router() {
         <MemberLayout>
           <Bylaws />
         </MemberLayout>
+      </Route>
+      <Route path={"/admin/reports"}>
+        <OfficialLayout>
+          <ReportsPage />
+        </OfficialLayout>
       </Route>
       <Route path={"/admin/bylaws"}>
         <OfficialLayout>

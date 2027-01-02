@@ -100,6 +100,7 @@ export const OFFICIAL_MENU: MenuGroup[] = [
       { module: "nga", label: "Decisions", path: "/admin/nga/decisions", icon: Gavel },
       { module: "nga", label: "Minutes", path: "/admin/nga/minutes", icon: FileText },
       { module: "plenary", label: "Plenary", description: "Plenary sessions, quorum and resolutions", path: "/admin/plenary", icon: Gavel },
+      { module: null, label: "Reports", description: "The reports the bylaws ask for: write yours, read the others, see what is overdue", path: "/admin/reports", icon: FileText },
       { module: null, label: "Constitution and Bylaws", description: "The text in force, motions to change it, and the history of changes", path: "/admin/bylaws", icon: BookOpen },
       { module: "governance", label: "Governance", description: "Positions, terms and the governance overview", path: "/admin/governance", icon: Scale },
     ],

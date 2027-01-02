@@ -109,7 +109,7 @@ function SessionForm({ id, today }: { id: number; today: string }) {
   );
 }
 
-function FilePick({ id, files, onFiles }: { id: string; files: Saved[]; onFiles: (f: Saved[]) => void }) {
+export function FilePick({ id, files, onFiles }: { id: string; files: Saved[]; onFiles: (f: Saved[]) => void }) {
   const pick = async (list: FileList | null) => {
     try { const next = await Promise.all(Array.from(list ?? []).map(async (f) => { if (f.type === "application/pdf") { if (f.size > 1_500_000) throw new Error("Each PDF must be under 1.5 MB."); return readPdf(f); } return { name: f.name.slice(0, 120), data: await shrinkImage(f, 1600, "image/jpeg") }; })); onFiles([...files, ...next].slice(0, 5)); } catch (e) { toast.error((e as Error).message); }
   };

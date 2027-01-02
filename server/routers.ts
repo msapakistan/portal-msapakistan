@@ -33,6 +33,7 @@ import { MEMBERSHIP_ID_EXAMPLE, MEMBERSHIP_ID_FORMAT } from "@shared/localCounci
 import { partnerRouter } from "./partnerRouter";
 import { departureRouter } from "./departureRouter";
 import { bylawsRouter } from "./bylawsRouter";
+import { reportRouter } from "./reportRouter";
 import { registryRouter } from "./registryRouter";
 import { certificateRouter } from "./activityCertificatesRouter";
 import { adminMemberRecordRouter, myRecordRouter } from "./memberRecordRouter";
@@ -796,6 +797,7 @@ export const appRouter = router({
   partner: partnerRouter,
   departure: departureRouter,
   bylaws: bylawsRouter,
+  bylawReports: reportRouter,
   card: router({
     /**
      * Verify a card via its QR payload (membership ID + HMAC token).
